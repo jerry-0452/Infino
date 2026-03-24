@@ -1,0 +1,209 @@
+import bcrypt from 'bcryptjs';
+import jwt from 'jsonwebtoken';
+import { v4 as uuidv4 } from 'uuid';
+import { User } from '../models/User';
+import { Organization } from '../models/Organization';
+import { EmailToken } from '../models/EmailToken';
+import { CustomError } from '../utils/CustomError';
+import { HTTP_STATUS } from '../constants';
+import { isBusinessEmail, validatePasswordStrength, checkEmailUnique } from '../utils/validation';
+import { sendVerificationEmail, sendResetPasswordEmail } from './emailService';
+
+/**
+ * Auto-creates an organization from the email domain if the user has no memberships.
+ * e.g. user@rannkly.com => Org name "Rannkly"
+ */
+const autoCreateOrgForUser = async (userId: string, email: string) => {
+  const domain = email.split('@')[1];
+  const orgName = domain.split('.')[0].charAt(0).toUpperCase() + domain.split('.')[0].slice(1);
+
+  // Check if org already exists for this domain
+  let org = await Organization.findOne({ domain: domain.toLowerCase() });
+
+  if (!org) {
+    org = await Organization.create({
+      name: orgName,
+      domain: domain.toLowerCase(),
+      createdBy: userId,
+    });
+  }
+
+  // Add user as ADMIN member
+  await User.findByIdAndUpdate(userId, {
+    $push: {
+      memberships: {
+        organizationId: org._id,
+        role: 'ADMIN',
+        joinedAt: new Date(),
+      },
+    },
+  });
+
+  // Return updated user
+  return User.findById(userId);
+};
+
+export const registerUserService = async (data: any) => {
+  const { name, email, password, firstName: reqFirstName, lastName: reqLastName } = data;
+
+  if (!isBusinessEmail(email)) {
+    throw new CustomError('Only business email addresses are allowed', HTTP_STATUS.BAD_REQUEST);
+  }
+  const lowerEmail = email.toLowerCase();
+  await checkEmailUnique(lowerEmail);
+  validatePasswordStrength(password);
+
+  const hashed = await bcrypt.hash(password, 10);
+  
+  // Extract or fallback to split
+  const firstName = reqFirstName || (name ? name.split(' ')[0] : '');
+  const lastName = reqLastName || (name ? name.split(' ').slice(1).join(' ') : '');
+
+  const nameRegex = /^[A-Za-z\s]+$/;
+  if (!firstName || !nameRegex.test(firstName)) {
+    throw new CustomError('First name must contain only standard alphabet characters', HTTP_STATUS.BAD_REQUEST);
+  }
+  if (!lastName || !nameRegex.test(lastName)) {
+    throw new CustomError('Last name must contain only standard alphabet characters', HTTP_STATUS.BAD_REQUEST);
+  }
+
+  const user = await User.create({ firstName, lastName, email: lowerEmail, password: hashed, isVerified: true });
+
+  // Send verification email
+  const token = uuidv4();
+  const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24h
+  await EmailToken.create({ userId: user._id, token, type: 'verify', expiresAt });
+  await sendVerificationEmail(email, token);
+
+  return { message: `Verification email sent via security protocol to ${email}. Please check your inbox and spam folder.` };
+};
+
+export const verifyEmailService = async (token: string) => {
+  const record = await EmailToken.findOne({ token, type: 'verify' });
+  if (!record) {
+    console.warn(`[Verification-Debug] Token not found or invalid: ${token}`);
+    throw new CustomError('Invalid or expired token', HTTP_STATUS.BAD_REQUEST);
+  }
+  if (record.expiresAt < new Date()) {
+    console.warn(`[Verification-Debug] Token expired for user: ${record.userId}`);
+    throw new CustomError('Token expired', HTTP_STATUS.BAD_REQUEST);
+  }
+
+  await User.findByIdAndUpdate(record.userId, { isVerified: true });
+  await EmailToken.findByIdAndDelete(record._id);
+
+  return { message: 'Email verified successfully. You can now log in.' };
+};
+
+import { OAuth2Client } from 'google-auth-library';
+const client = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
+
+export const loginUserService = async (data: any) => {
+  const { email, password } = data;
+  const lowerEmail = email.toLowerCase();
+
+  let user = await User.findOne({ email: lowerEmail });
+  if (!user) throw new CustomError('No account found with this email address. Please sign up or check for typos.', HTTP_STATUS.UNAUTHORIZED);
+
+  const match = await bcrypt.compare(password, user.password as string);
+  if (!match) throw new CustomError('The password you entered is incorrect. Please try again.', HTTP_STATUS.UNAUTHORIZED);
+
+  // if (!user.isVerified) throw new CustomError('Your account is not activated. Please verify your email first.', HTTP_STATUS.UNAUTHORIZED);
+
+  // If user has no org, auto-create from email domain
+  if (!user.memberships || user.memberships.length === 0) {
+    user = await autoCreateOrgForUser(user._id.toString(), lowerEmail) || user;
+  }
+
+  const token = jwt.sign(
+    { userId: user._id, memberships: user.memberships },
+    process.env.JWT_SECRET || 'secret',
+    { expiresIn: '1d' }
+  );
+
+  return { token, user: { userId: user._id, firstName: user.firstName, lastName: user.lastName, email: user.email, memberships: user.memberships } };
+};
+
+export const googleLoginService = async (googleToken: string) => {
+  try {
+    const ticket = await client.verifyIdToken({
+      idToken: googleToken,
+      audience: process.env.GOOGLE_CLIENT_ID,
+    });
+    const payload = ticket.getPayload();
+    if (!payload?.email) throw new CustomError('Incomplete Google Profile data.', HTTP_STATUS.BAD_REQUEST);
+
+    const email = payload.email.toLowerCase();
+    
+    // Strict Business Email Enforcement
+    if (!isBusinessEmail(email)) {
+      throw new CustomError('Only authorized business accounts can synchronize with Infino.', HTTP_STATUS.FORBIDDEN);
+    }
+
+    let user = await User.findOne({ email });
+
+    if (!user) {
+      // Create account automatically for valid business emails
+      const firstName = payload.given_name || 'Inbound';
+      const lastName = payload.family_name || 'Node';
+      const randomPassword = await bcrypt.hash(uuidv4(), 10);
+      
+      user = await User.create({ 
+        firstName, 
+        lastName, 
+        email, 
+        password: randomPassword, 
+        isVerified: true
+      });
+
+      // Auto-create org from email domain
+      user = await autoCreateOrgForUser(user._id.toString(), email) || user;
+    }
+
+    // If existing user has no org, auto-create one
+    if (!user.memberships || user.memberships.length === 0) {
+      user = await autoCreateOrgForUser(user._id.toString(), email) || user;
+    }
+
+    const token = jwt.sign(
+      { userId: user._id, memberships: user.memberships },
+      process.env.JWT_SECRET || 'secret',
+      { expiresIn: '1d' }
+    );
+
+    return { token, user: { userId: user._id, firstName: user.firstName, lastName: user.lastName, email: user.email, memberships: user.memberships } };
+  } catch (error: any) {
+    throw new CustomError(error.message || 'Google synchronization failed.', HTTP_STATUS.UNAUTHORIZED);
+  }
+};
+
+export const forgotPasswordService = async (email: string) => {
+  if (!isBusinessEmail(email)) throw new CustomError('Only business emails are allowed', HTTP_STATUS.BAD_REQUEST);
+
+  const user = await User.findOne({ email });
+  if (!user) throw new CustomError('No account found with this email', HTTP_STATUS.NOT_FOUND);
+
+  // Invalidate previous reset tokens
+  await EmailToken.deleteMany({ userId: user._id, type: 'reset' });
+
+  const token = uuidv4();
+  const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // 1h
+  await EmailToken.create({ userId: user._id, token, type: 'reset', expiresAt });
+  await sendResetPasswordEmail(email, token);
+
+  return { message: 'Password reset link sent to your email.' };
+};
+
+export const resetPasswordService = async (token: string, newPassword: string) => {
+  validatePasswordStrength(newPassword);
+
+  const record = await EmailToken.findOne({ token, type: 'reset' });
+  if (!record) throw new CustomError('Invalid or expired reset token', HTTP_STATUS.BAD_REQUEST);
+  if (record.expiresAt < new Date()) throw new CustomError('Reset token has expired', HTTP_STATUS.BAD_REQUEST);
+
+  const hashed = await bcrypt.hash(newPassword, 10);
+  await User.findByIdAndUpdate(record.userId, { password: hashed });
+  await EmailToken.findByIdAndDelete(record._id);
+
+  return { message: 'Password reset successful. You can now log in.' };
+};

@@ -1,0 +1,33 @@
+import mongoose, { Schema } from 'mongoose';
+import { v4 as uuidv4 } from 'uuid';
+import { IUser } from '../types';
+
+const UserSchema = new Schema(
+  {
+    _id: { type: String, default: uuidv4 },
+    firstName: { type: String, required: true },
+    lastName: { type: String, required: true },
+    email: { type: String, required: true, unique: true, index: true },
+    password: { type: String, required: true },
+    isVerified: { type: Boolean, default: false },
+    memberships: [
+      {
+        organizationId: { type: String, ref: 'Organization' },
+        role: { type: String, enum: ['ADMIN', 'MEMBER', 'VIEWER'], required: true },
+        joinedAt: { type: Date, default: Date.now },
+      },
+    ],
+    preferences: {
+      theme: { 
+        type: String, 
+        enum: ['light', 'dark', 'nord', 'dracula', 'solarized', 'oceanic', 'synthwave', 'high_contrast'], 
+        default: 'light' 
+      },
+      language: { type: String, default: 'en' },
+      notifications: { type: Boolean, default: true }
+    }
+  },
+  { timestamps: true }
+);
+
+export const User = mongoose.model<IUser>('User', UserSchema);

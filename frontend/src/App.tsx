@@ -1,0 +1,95 @@
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { useAuthStore } from './store/authStore';
+import { useUIStore } from './store/uiStore';
+import { useEffect, Suspense, lazy, type ReactElement } from 'react';
+import { GoogleOAuthProvider } from '@react-oauth/google';
+import { getMyOrganizations } from './services/organization.service';
+
+const AuthPage = lazy(() => import('./pages/AuthPage'));
+const DashboardOverview = lazy(() => import('./pages/DashboardOverview'));
+const ProjectBoard = lazy(() => import('./pages/ProjectBoard'));
+const TicketsPage = lazy(() => import('./pages/TicketsPage'));
+const CalendarPage = lazy(() => import('./pages/CalendarPage'));
+const TeamsPage = lazy(() => import('./pages/TeamsPage'));
+const SettingsPage = lazy(() => import('./pages/SettingsPage'));
+const VerifyEmailPage = lazy(() => import('./pages/VerifyEmailPage'));
+const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage'));
+const AcceptInvitePage = lazy(() => import('./pages/AcceptInvitePage'));
+const SharedTicketPage = lazy(() => import('./pages/SharedTicketPage'));
+
+/**
+ * Simple auth guard — non-logged-in users always go to /login.
+ */
+const AuthGuard = ({ children }: { children: ReactElement }) => {
+  const token = useAuthStore(state => state.token);
+  if (!token) return <Navigate to="/login" replace />;
+  return children;
+};
+
+const FallbackLoader = () => (
+  <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950 text-slate-400 font-medium text-sm font-inter">
+    <div className="flex flex-col items-center gap-4">
+       <div className="w-12 h-12 border-4 border-blue-600/20 border-t-blue-600 rounded-full animate-spin" />
+       <span className="text-[10px] font-black uppercase tracking-widest text-slate-500">Initializing Nexus...</span>
+    </div>
+  </div>
+);
+
+const AppRoutes = () => (
+  <Suspense fallback={<FallbackLoader />}>
+    <Routes>
+      <Route path="/login" element={<AuthPage />} />
+      <Route path="/verify-email" element={<VerifyEmailPage />} />
+      <Route path="/reset-password" element={<ResetPasswordPage />} />
+      <Route path="/accept-invite" element={<AcceptInvitePage />} />
+      <Route path="/tickets/share/:token" element={<SharedTicketPage />} />
+      <Route path="/" element={<AuthGuard><DashboardOverview /></AuthGuard>} />
+      <Route path="/project/:id" element={<AuthGuard><ProjectBoard /></AuthGuard>} />
+      <Route path="/tickets" element={<AuthGuard><TicketsPage /></AuthGuard>} />
+      <Route path="/calendar" element={<AuthGuard><CalendarPage /></AuthGuard>} />
+      <Route path="/teams" element={<AuthGuard><TeamsPage /></AuthGuard>} />
+      <Route path="/settings" element={<AuthGuard><SettingsPage /></AuthGuard>} />
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  </Suspense>
+);
+
+export default function App() {
+  const { loading, token, currentOrg, setOrg } = useAuthStore();
+  const { theme } = useUIStore();
+
+  useEffect(() => {
+    const darkThemes = ['dark', 'soft_dark', 'nord', 'dracula', 'synthwave', 'mocha'];
+    if (darkThemes.includes(theme)) {
+      document.documentElement.classList.add('dark');
+    } else {
+      document.documentElement.classList.remove('dark');
+    }
+    document.documentElement.setAttribute('data-theme', theme);
+  }, [theme]);
+
+  // Fetch only if we don't have a valid org object (check for .name)
+  useEffect(() => {
+    if (token && (!currentOrg || typeof currentOrg === 'string')) {
+      getMyOrganizations().then(res => {
+        if (res.success && res.data?.length > 0) {
+          // Find if we matches currentOrg ID or just take first
+          const match = res.data.find((o: any) => o._id === currentOrg) || res.data[0];
+          setOrg(match);
+        }
+      }).catch(() => {});
+    }
+  }, [token, currentOrg, setOrg]);
+
+  if (loading) return <FallbackLoader />;
+
+  const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID || '';
+  
+  return (
+    <GoogleOAuthProvider clientId={googleClientId}>
+      <BrowserRouter>
+        <AppRoutes />
+      </BrowserRouter>
+    </GoogleOAuthProvider>
+  );
+}

@@ -1,0 +1,26 @@
+import mongoose, { Schema } from 'mongoose';
+import { v4 as uuidv4 } from 'uuid';
+import { INotification } from '../types/Notification';
+
+const NotificationSchema = new Schema(
+  {
+    _id: { type: String, default: uuidv4 },
+    recipientId: { type: String, ref: 'User', required: true, index: true },
+    senderId: { type: String, ref: 'User' },
+    organizationId: { type: String, required: true, index: true },
+    projectId: { type: String, ref: 'Project' },
+    ticketId: { type: String, ref: 'Ticket' },
+    type: { 
+      type: String, 
+      required: true,
+      enum: ['MENTION', 'ASSIGNMENT', 'STATUS_CHANGE', 'DUE_SOON', 'DEPENDENCY_BLOCKED', 'SPRINT_STARTED', 'SPRINT_COMPLETED']
+    },
+    title: { type: String, required: true },
+    message: { type: String, required: true },
+    isRead: { type: Boolean, default: false },
+    link: String,
+  },
+  { timestamps: true }
+);
+
+export const Notification = mongoose.model<INotification>('Notification', NotificationSchema);

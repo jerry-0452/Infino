@@ -1,0 +1,288 @@
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
+import { useDroppable } from '@dnd-kit/core';
+import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
+import type { TicketColumn, Ticket } from '../../types';
+import { TicketCard } from '../ticket/TicketCard';
+import { MoreHorizontal, Trash2, Edit2, Plus, GripVertical, Copy, ClipboardPaste } from 'lucide-react';
+import api from '../../services/api';
+import { useProjectStore } from '../../store/projectStore';
+interface Props {
+  column: TicketColumn;
+  tickets: Ticket[];
+  onTicketClick: (id: string) => void;
+  onQuickAdd?: (column: TicketColumn) => void;
+  isMoveArmed?: boolean;
+  onArmMove?: (columnId: string) => void;
+  style?: CSSProperties;
+  isMoving?: boolean;
+  onMoveStart?: (event: ReactPointerEvent<HTMLDivElement>, column: TicketColumn) => void;
+}
+
+export const ColumnContainer = ({ column, tickets, onTicketClick, onQuickAdd, isMoveArmed = false, onArmMove, style, isMoving = false, onMoveStart }: Props) => {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const { isOver, setNodeRef: setDroppableRef } = useDroppable({
+    id: column._id,
+    data: { type: 'Column', column }
+  });
+
+  const { removeColumnLocal, updateColumnLocal, activeProject, activeBoard, copiedColumnIds, addCopiedColumn, clearCopiedColumns, fetchColumns } = useProjectStore();
+  
+  const [isEditing, setIsEditing] = useState(false);
+  const [editedName, setEditedName] = useState(column.name || (column as any).title || '');
+  const [showMenu, setShowMenu] = useState(false);
+  const [showColorPicker, setShowColorPicker] = useState(false);
+  const [showCopyPicker, setShowCopyPicker] = useState(false);
+  const hasCards = tickets.length > 0;
+  const isExpanded = hasCards;
+
+  const COLUMN_COLORS = ['#005bc4', '#0f766e', '#7c3aed', '#d97706', '#dc2626', '#4b5563'];
+  const allBoards = useProjectStore((state) => state.boards);
+
+  useEffect(() => {
+    const handlePointerDownOutside = (event: PointerEvent) => {
+      if (!containerRef.current) return;
+      if (containerRef.current.contains(event.target as Node)) return;
+      setShowMenu(false);
+      setShowColorPicker(false);
+      setShowCopyPicker(false);
+    };
+
+    document.addEventListener('pointerdown', handlePointerDownOutside);
+    return () => document.removeEventListener('pointerdown', handlePointerDownOutside);
+  }, []);
+
+  const handleRename = async () => {
+    if (!editedName.trim() || editedName === column.name) {
+      setIsEditing(false);
+      return;
+    }
+    try {
+      const name = editedName.trim().toUpperCase();
+      const res = await api.put(`/columns/${column._id}`, { name }) as any;
+      if (res.data?.success || res.success) {
+        updateColumnLocal(column._id, { name });
+        setShowMenu(false);
+      }
+    } catch (err) {}
+    setIsEditing(false);
+  };
+
+  const handleDelete = async () => {
+    if (!window.confirm('Delete this column? Existing tickets will need to be re-assigned or they will disappear from the board.')) return;
+    try {
+      const res = await api.delete(`/columns/${column._id}`) as any;
+      if (res.data?.success || res.success) {
+        removeColumnLocal(column._id);
+      }
+    } catch (err) {}
+  };
+
+  return (
+    <>
+    <div 
+      ref={(node) => {
+        setDroppableRef(node);
+        containerRef.current = node;
+      }}
+      style={style}
+      data-no-pan="true"
+      className={`absolute touch-none bg-[#1f1f28]/94 backdrop-blur rounded-[18px] w-[246px] min-w-[246px] max-w-[246px] flex flex-col border shadow-[0_10px_24px_rgba(15,23,42,0.16)] overflow-visible transition-all duration-200 ${isExpanded ? 'max-h-[460px]' : 'min-h-[84px]'} ${showMenu || showColorPicker || showCopyPicker ? 'z-[70]' : ''} ${isMoving ? 'opacity-90 ring-2 ring-blue-500 z-[90]' : isMoveArmed ? 'ring-2 ring-amber-400/70 border-amber-300/40 z-[75]' : 'border-white/10'}`}
+    >
+      <div 
+        className="sticky top-0 z-10 rounded-t-[18px] group shrink-0 px-3.5 py-3"
+        style={{ backgroundColor: column.color || '#2f2f3a' }}
+        onDoubleClick={() => onArmMove?.(column._id)}
+        onPointerDown={(event) => {
+          const target = event.target as HTMLElement;
+          if (target.closest('button, input, textarea, select')) return;
+          if (!isMoveArmed) return;
+          onMoveStart?.(event, column);
+        }}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0 flex-1">
+            <div
+              data-no-pan="true"
+              onDoubleClick={() => onArmMove?.(column._id)}
+              onPointerDown={(event) => {
+                if (!isMoveArmed) return;
+                event.preventDefault();
+                event.stopPropagation();
+                onMoveStart?.(event, column);
+              }}
+              className="cursor-grab active:cursor-grabbing p-1 -ml-1 rounded text-white/80 hover:bg-white/10"
+            >
+              <GripVertical className="w-3.5 h-3.5" />
+            </div>
+            {isEditing ? (
+              <input 
+                autoFocus
+                className="flex-1 bg-black/20 border border-white/20 rounded px-2 py-1 text-[12px] font-semibold text-white outline-none w-full"
+                value={editedName}
+                onChange={e => setEditedName(e.target.value)}
+                onBlur={handleRename}
+                onKeyDown={e => e.key === 'Enter' && handleRename()}
+              />
+            ) : (
+              <h3 
+                onClick={() => setIsEditing(true)}
+              className="font-bold text-white text-[14px] truncate cursor-text"
+              >
+                {column.name || (column as any).title}
+              </h3>
+            )}
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <span className="bg-black/20 text-white/80 text-[11px] font-semibold px-1.5 py-0.5 rounded-full">
+              {tickets.length}
+            </span>
+            <button 
+              onClick={() => setShowMenu(!showMenu)}
+              className="p-1 rounded text-white/80 hover:bg-white/10 transition-colors"
+            >
+              <MoreHorizontal className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+        <button
+          data-no-pan="true"
+          onClick={() => onQuickAdd?.(column)}
+          className="mt-2.5 w-full text-left text-[12px] font-semibold text-white/85 hover:text-white"
+        >
+          <Plus className="w-3.5 h-3.5 inline mr-1" />
+          Add a card
+        </button>
+        {showMenu && (
+          <>
+            <div
+              className="absolute right-3 top-[44px] w-44 border border-white/10 rounded-xl shadow-[0_18px_36px_rgba(0,0,0,0.22)] z-[80] py-1 overflow-hidden backdrop-blur-xl"
+              style={{ background: `linear-gradient(rgba(15,23,42,0.82), rgba(15,23,42,0.82)), ${activeBoard?.color || '#161b22'}` }}
+            >
+              <button 
+                onClick={() => { setIsEditing(true); setShowMenu(false); }}
+                className="w-full text-left px-3 py-2 text-sm text-white hover:bg-white/10 flex items-center gap-2 transition-colors"
+              >
+                <Edit2 className="w-3.5 h-3.5" /> Rename
+              </button>
+                <button
+                  onClick={() => setShowColorPicker((value) => !value)}
+                  className="w-full text-left px-3 py-2 text-sm text-white hover:bg-white/10 flex items-center gap-2 transition-colors"
+                >
+                  <div className="w-3.5 h-3.5 rounded-full border border-white/20" style={{ backgroundColor: column.color || '#ffffff' }} />
+                  Color
+                </button>
+                <button
+                  onClick={() => {
+                    addCopiedColumn(column._id, column.name);
+                    setShowMenu(false);
+                  }}
+                  className="w-full text-left px-3 py-2 text-sm text-white hover:bg-white/10 flex items-center gap-2 transition-colors"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                  Copy column
+                </button>
+                <button
+                  onClick={() => setShowCopyPicker((value) => !value)}
+                  className="w-full text-left px-3 py-2 text-sm text-white hover:bg-white/10 flex items-center gap-2 transition-colors"
+                >
+                  <ClipboardPaste className="w-3.5 h-3.5" />
+                  Copy to board
+                </button>
+                {copiedColumnIds.length > 0 && activeBoard?._id && !copiedColumnIds.includes(column._id) && (
+                  <button
+                    onClick={async () => {
+                      await Promise.all(
+                        copiedColumnIds.map((copiedId) => api.post(`/columns/${copiedId}/copy`, { targetBoardId: activeBoard._id }))
+                      );
+                      if (activeProject?._id && activeBoard?._id) {
+                        await fetchColumns(activeProject._id, activeBoard._id);
+                      }
+                      clearCopiedColumns();
+                      setShowMenu(false);
+                    }}
+                    className="w-full text-left px-3 py-2 text-sm text-white hover:bg-white/10 flex items-center gap-2 transition-colors"
+                  >
+                    <ClipboardPaste className="w-3.5 h-3.5" />
+                    Paste here ({copiedColumnIds.length})
+                  </button>
+                )}
+                <button 
+                  onClick={() => { handleDelete(); setShowMenu(false); }}
+                  className="w-full text-left px-3 py-2 text-sm text-red-500 hover:bg-red-500/10 flex items-center gap-2 transition-colors"
+              >
+                <Trash2 className="w-3.5 h-3.5" /> Delete
+              </button>
+            </div>
+            {showColorPicker && (
+              <div
+                className="absolute right-3 top-[136px] w-40 border border-white/10 rounded-xl shadow-lg z-[80] p-3 backdrop-blur-xl"
+                style={{ background: `linear-gradient(rgba(15,23,42,0.82), rgba(15,23,42,0.82)), ${activeBoard?.color || '#161b22'}` }}
+              >
+                <div className="grid grid-cols-3 gap-2">
+                  {COLUMN_COLORS.map((color) => (
+                    <button
+                      key={color}
+                      onClick={async () => {
+                        const res: any = await api.put(`/columns/${column._id}`, { color });
+                        if (res.success) {
+                          updateColumnLocal(column._id, { color });
+                        }
+                        setShowColorPicker(false);
+                        setShowMenu(false);
+                      }}
+                      className="w-8 h-8 rounded-md border border-main"
+                      style={{ backgroundColor: color }}
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
+            {showCopyPicker && (
+              <div
+                className="absolute right-3 top-[136px] w-48 border border-white/10 rounded-xl shadow-[0_18px_36px_rgba(0,0,0,0.22)] z-[80] p-3 space-y-2 backdrop-blur-xl"
+                style={{ background: `linear-gradient(rgba(15,23,42,0.82), rgba(15,23,42,0.82)), ${activeBoard?.color || '#161b22'}` }}
+              >
+                <p className="text-xs font-semibold text-white/70">Copy this column with tickets</p>
+                {allBoards
+                  .filter((board) => board._id !== activeBoard?._id && board.projectId === activeProject?._id)
+                  .map((board) => (
+                    <button
+                      key={board._id}
+                      onClick={async () => {
+                        const res: any = await api.post(`/columns/${column._id}/copy`, { targetBoardId: board._id });
+                        if (res.success) {
+                          setShowCopyPicker(false);
+                          setShowMenu(false);
+                        }
+                      }}
+                      className="w-full text-left px-3 py-2 rounded-md text-sm text-white hover:bg-white/10"
+                    >
+                      {board.name}
+                    </button>
+                  ))}
+              </div>
+            )}
+          </>
+        )}
+      </div>
+
+      {isExpanded ? (
+        <div className={`overflow-y-auto overscroll-contain scroll-smooth px-2 py-2 flex flex-col gap-2 custom-scrollbar transition-colors duration-150 min-h-0 flex-1 max-h-[340px] ${isOver ? 'bg-white/5' : ''}`}>
+          <SortableContext items={tickets.filter(Boolean).map(t => t._id)} strategy={verticalListSortingStrategy}>
+            {tickets.filter(Boolean).map(ticket => (
+              <TicketCard key={ticket._id} ticket={ticket} onClick={() => onTicketClick(ticket._id)} />
+            ))}
+          </SortableContext>
+          
+          {!hasCards && (
+            <div className={`rounded-xl border border-dashed flex flex-col items-center justify-center px-3 py-6 transition-colors duration-150 ${isOver ? 'border-[var(--accent)] bg-[var(--accent)]/10 opacity-100' : 'border-white/10 opacity-80'}`}>
+               <div className="text-[11px] font-medium text-muted">{isOver ? 'Drop here' : 'Empty'}</div>
+            </div>
+          )}
+        </div>
+      ) : null}
+
+    </div>
+    </>
+  );
+};

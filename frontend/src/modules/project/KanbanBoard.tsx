@@ -1,0 +1,297 @@
+import {
+  DndContext,
+  DragOverlay,
+  KeyboardSensor,
+  PointerSensor,
+  closestCorners,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+  type DragOverEvent,
+  type DragStartEvent,
+} from '@dnd-kit/core';
+import type { PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { Ticket, TicketColumn } from '../../types';
+import api from '../../services/api';
+import { useProjectStore } from '../../store/projectStore';
+import { useTicketStore } from '../../store/ticketStore';
+import { TicketCard } from '../ticket/TicketCard';
+import { ColumnContainer } from './ColumnContainer';
+
+interface KanbanBoardProps {
+  columns: TicketColumn[];
+  tickets: Ticket[];
+  onTicketClick?: (id: string) => void;
+  onQuickAdd?: (column: TicketColumn) => void;
+}
+
+const NON_PAN_SELECTOR = 'button, input, textarea, select, [data-no-pan="true"], [role="dialog"]';
+const COLUMN_WIDTH = 258;
+const COLUMN_GAP = 14;
+const DEFAULT_TOP = 12;
+
+export const KanbanBoard = ({ columns, tickets, onTicketClick, onQuickAdd }: KanbanBoardProps) => {
+  const { updateTicketLocal } = useTicketStore();
+  const { updateColumnLocal } = useProjectStore();
+  const [activeTicket, setActiveTicket] = useState<Ticket | null>(null);
+  const [workspaceOffset, setWorkspaceOffset] = useState({ x: 0, y: 0 });
+  const [isPanning, setIsPanning] = useState(false);
+  const [movingColumnId, setMovingColumnId] = useState<string | null>(null);
+  const [armedColumnId, setArmedColumnId] = useState<string | null>(null);
+  const dragStartColRef = useRef<string | null>(null);
+  const panStateRef = useRef<{ pointerId: number | null; startX: number; startY: number; originX: number; originY: number }>({
+    pointerId: null,
+    startX: 0,
+    startY: 0,
+    originX: 0,
+    originY: 0,
+  });
+  const columnDragRef = useRef<{ columnId: string; pointerId: number; offsetX: number; offsetY: number } | null>(null);
+  const canvasRef = useRef<HTMLDivElement | null>(null);
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(KeyboardSensor)
+  );
+
+  const ticketMap = useMemo(() => new Map(tickets.map((ticket) => [ticket._id, ticket])), [tickets]);
+
+  const normalizedColumns = useMemo(
+    () =>
+      columns.map((column, index) => ({
+        ...column,
+        posX: typeof column.posX === 'number' ? column.posX : index * (COLUMN_WIDTH + COLUMN_GAP),
+        posY: typeof column.posY === 'number' ? column.posY : DEFAULT_TOP,
+      })),
+    [columns]
+  );
+
+  const canvasSize = useMemo(() => {
+    const maxX = normalizedColumns.reduce((value, column) => Math.max(value, (column.posX || 0) + COLUMN_WIDTH), 0);
+    const maxY = normalizedColumns.reduce((value, column) => Math.max(value, (column.posY || DEFAULT_TOP) + 480), 0);
+    return {
+      width: Math.max(maxX + 120, normalizedColumns.length * (COLUMN_WIDTH + COLUMN_GAP) + 140, 1200),
+      height: Math.max(maxY + 120, 620),
+    };
+  }, [normalizedColumns]);
+
+  useEffect(() => {
+    const handlePointerMove = (event: PointerEvent) => {
+      if (!columnDragRef.current || !canvasRef.current) return;
+
+      const rect = canvasRef.current.getBoundingClientRect();
+      const nextX = Math.max(8, event.clientX - rect.left - columnDragRef.current.offsetX - workspaceOffset.x);
+      const nextY = Math.max(8, event.clientY - rect.top - columnDragRef.current.offsetY - workspaceOffset.y);
+      updateColumnLocal(columnDragRef.current.columnId, { posX: nextX, posY: nextY });
+    };
+
+    const handlePointerUp = async () => {
+      if (!columnDragRef.current) return;
+
+      const columnId = columnDragRef.current.columnId;
+      const latestColumn = normalizedColumns.find((column) => column._id === columnId);
+      columnDragRef.current = null;
+      setMovingColumnId(null);
+      setArmedColumnId(null);
+
+      if (!latestColumn) return;
+      try {
+        await api.put(`/columns/${columnId}`, {
+          posX: latestColumn.posX,
+          posY: latestColumn.posY,
+        });
+      } catch {}
+    };
+
+    window.addEventListener('pointermove', handlePointerMove);
+    window.addEventListener('pointerup', handlePointerUp);
+    return () => {
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', handlePointerUp);
+    };
+  }, [normalizedColumns, updateColumnLocal, workspaceOffset.x, workspaceOffset.y]);
+
+  const handleColumnMoveStart = (event: ReactPointerEvent<HTMLDivElement>, column: TicketColumn) => {
+    if (!canvasRef.current) return;
+    if (event.button !== 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+
+    const rect = canvasRef.current.getBoundingClientRect();
+    const currentX = typeof column.posX === 'number' ? column.posX : 0;
+    const currentY = typeof column.posY === 'number' ? column.posY : DEFAULT_TOP;
+
+      columnDragRef.current = {
+      columnId: column._id,
+      pointerId: event.pointerId,
+      offsetX: event.clientX - rect.left - workspaceOffset.x - currentX,
+      offsetY: event.clientY - rect.top - workspaceOffset.y - currentY,
+    };
+    try {
+      (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+    } catch {}
+    setMovingColumnId(column._id);
+  };
+
+  const handleWorkspacePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return;
+    if ((event.target as HTMLElement).closest(NON_PAN_SELECTOR)) return;
+    setArmedColumnId(null);
+
+    panStateRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      originX: workspaceOffset.x,
+      originY: workspaceOffset.y,
+    };
+    setIsPanning(true);
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+
+  const handleWorkspacePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!isPanning || panStateRef.current.pointerId !== event.pointerId) return;
+    const nextX = panStateRef.current.originX + (event.clientX - panStateRef.current.startX);
+    const nextY = panStateRef.current.originY + (event.clientY - panStateRef.current.startY);
+    setWorkspaceOffset({ x: nextX, y: nextY });
+  };
+
+  const handleWorkspacePointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (panStateRef.current.pointerId !== event.pointerId) return;
+    setIsPanning(false);
+    panStateRef.current.pointerId = null;
+    event.currentTarget.releasePointerCapture(event.pointerId);
+  };
+
+  const handleDragStart = (event: DragStartEvent) => {
+    const { active } = event;
+    if (active.data.current?.type === 'Ticket') {
+      const ticket = active.data.current.ticket as Ticket;
+      setActiveTicket(ticket);
+      dragStartColRef.current = ticket.columnId || null;
+    }
+  };
+
+  const handleDragOver = (event: DragOverEvent) => {
+    const { active, over } = event;
+    if (!over || active.data.current?.type !== 'Ticket') return;
+
+    const activeId = active.id as string;
+    const overId = over.id as string;
+    const activeTicketData = ticketMap.get(activeId);
+    if (!activeTicketData) return;
+
+    const activeColumnId = activeTicketData.columnId as string;
+    let overColumnId = '';
+
+    const isOverColumn = normalizedColumns.some((column) => column._id === overId);
+    if (isOverColumn) {
+      overColumnId = overId;
+    } else {
+      const overTicket = ticketMap.get(overId);
+      if (overTicket) overColumnId = overTicket.columnId as string;
+    }
+
+    if (!overColumnId || activeColumnId === overColumnId) return;
+    const overColumn = normalizedColumns.find((column) => column._id === overColumnId);
+    updateTicketLocal(activeId, {
+      columnId: overColumnId,
+      ...(overColumn ? { status: overColumn.name, boardId: overColumn.boardId } : {}),
+    });
+  };
+
+  const handleDragEnd = async (event: DragEndEvent) => {
+    const { active } = event;
+    setActiveTicket(null);
+
+    if (active.data.current?.type !== 'Ticket') {
+      dragStartColRef.current = null;
+      return;
+    }
+
+    const ticketId = active.id as string;
+    const ticket = ticketMap.get(ticketId);
+    if (!ticket) {
+      dragStartColRef.current = null;
+      return;
+    }
+
+    const originalColumnId = dragStartColRef.current;
+    const originalColumn = normalizedColumns.find((column) => column._id === originalColumnId);
+    const finalColumnId = ticket.columnId as string;
+
+    if (originalColumnId && finalColumnId !== originalColumnId) {
+      try {
+        await api.patch(`/tickets/${ticketId}/move`, { columnId: finalColumnId });
+      } catch {
+        updateTicketLocal(ticketId, {
+          columnId: originalColumnId,
+          ...(originalColumn ? { status: originalColumn.name, boardId: originalColumn.boardId } : {}),
+        });
+      }
+    }
+
+    dragStartColRef.current = null;
+  };
+
+  return (
+    <DndContext
+      sensors={sensors}
+      collisionDetection={closestCorners}
+      onDragStart={handleDragStart}
+      onDragOver={handleDragOver}
+      onDragEnd={handleDragEnd}
+    >
+      <div
+        className={`relative flex-1 overflow-auto custom-scrollbar ${isPanning ? 'cursor-grabbing' : 'cursor-grab'}`}
+        onPointerDown={handleWorkspacePointerDown}
+        onPointerMove={handleWorkspacePointerMove}
+        onPointerUp={handleWorkspacePointerUp}
+        onPointerCancel={handleWorkspacePointerUp}
+      >
+        <div
+          className="absolute inset-0 pointer-events-none opacity-25"
+          style={{
+            backgroundImage:
+              'linear-gradient(rgba(148,163,184,0.12) 1px, transparent 1px), linear-gradient(90deg, rgba(148,163,184,0.12) 1px, transparent 1px)',
+            backgroundSize: '24px 24px',
+          }}
+        />
+
+        <div
+          ref={canvasRef}
+          className="relative will-change-transform"
+          style={{
+            width: `${canvasSize.width}px`,
+            height: `${canvasSize.height}px`,
+            transform: `translate(${workspaceOffset.x}px, ${workspaceOffset.y}px)`,
+          }}
+        >
+          {normalizedColumns.map((column) => (
+            <ColumnContainer
+              key={column._id}
+              column={column}
+              tickets={tickets.filter((ticket) => ticket.columnId === column._id)}
+              onTicketClick={onTicketClick || (() => {})}
+              onQuickAdd={onQuickAdd}
+              isMoveArmed={armedColumnId === column._id}
+              onArmMove={setArmedColumnId}
+              isMoving={movingColumnId === column._id}
+              onMoveStart={handleColumnMoveStart}
+              style={{ left: column.posX, top: column.posY }}
+            />
+          ))}
+        </div>
+      </div>
+
+      <DragOverlay dropAnimation={null}>
+        {activeTicket ? (
+          <div className="rotate-2 opacity-90 pointer-events-none scale-105 shadow-2xl">
+            <TicketCard ticket={activeTicket} />
+          </div>
+        ) : null}
+      </DragOverlay>
+    </DndContext>
+  );
+};

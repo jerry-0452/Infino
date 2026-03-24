@@ -1,0 +1,226 @@
+import { v4 as uuidv4 } from 'uuid';
+import bcrypt from 'bcryptjs';
+import jwt from 'jsonwebtoken';
+import { Invite } from '../models/Invite';
+import { User } from '../models/User';
+import { Project } from '../models/Project';
+import { Notification } from '../models/Notification';
+import { CustomError } from '../utils/CustomError';
+import { HTTP_STATUS } from '../constants';
+import { isBusinessEmail, validatePasswordStrength } from '../utils/validation';
+import { sendInviteEmail } from './emailService';
+import { io } from '../socket';
+
+const DEFAULT_MEMBER_PERMISSIONS = {
+  canView: true,
+  canCreateTicket: true,
+  canEditTicket: true,
+  canDeleteTicket: false,
+};
+
+const expireStaleInvite = async (invite: any) => {
+  if (!invite || invite.status !== 'PENDING' || invite.expiresAt >= new Date()) return invite;
+
+  invite.status = 'EXPIRED';
+  await invite.save();
+  return invite;
+};
+
+const emitInviteLifecycleEvent = (organizationId: string, payload: Record<string, unknown>) => {
+  if (!io) return;
+  io.to(organizationId).emit('invite:lifecycle', payload);
+  io.to(organizationId).emit('organization:members-updated', payload);
+};
+
+export const sendInviteService = async (
+  email: string,
+  organizationId: string,
+  role: string = 'MEMBER',
+  invitedBy?: string
+) => {
+  const normalizedEmail = email.toLowerCase().trim();
+
+  if (!isBusinessEmail(normalizedEmail)) {
+    throw new CustomError('Only business email addresses can be invited', HTTP_STATUS.BAD_REQUEST);
+  }
+
+  const existing = await User.findOne({ email: normalizedEmail });
+  if (existing) {
+    const isMember = existing.memberships?.some(m => m.organizationId.toString() === organizationId);
+    if (isMember) throw new CustomError('User is already a member of this organization', HTTP_STATUS.BAD_REQUEST);
+  }
+
+  const existingInvite = await Invite.findOne({ email: normalizedEmail, organizationId, status: 'PENDING' }).sort({ createdAt: -1 });
+  await expireStaleInvite(existingInvite);
+
+  if (existingInvite && existingInvite.status === 'PENDING' && existingInvite.expiresAt > new Date()) {
+    throw new CustomError('A pending invitation already exists for this email', HTTP_STATUS.BAD_REQUEST);
+  }
+
+  const token = uuidv4();
+  const expiresAt = new Date(Date.now() + 48 * 60 * 60 * 1000);
+  const invite = await Invite.create({
+    email: normalizedEmail,
+    organizationId,
+    token,
+    expiresAt,
+    role,
+    invitedBy,
+    status: 'PENDING',
+    isUsed: false,
+  });
+
+  await sendInviteEmail(normalizedEmail, token);
+  emitInviteLifecycleEvent(organizationId, { inviteId: invite._id, email: invite.email, status: invite.status });
+
+  return invite;
+};
+
+export const getInviteByTokenService = async (token: string) => {
+  const invite = await Invite.findOne({ token });
+  if (!invite) throw new CustomError('Invalid or expired invitation', HTTP_STATUS.BAD_REQUEST);
+
+  await expireStaleInvite(invite);
+
+  if (invite.status !== 'PENDING' || invite.isUsed) {
+    throw new CustomError('Invitation has already been used', HTTP_STATUS.BAD_REQUEST);
+  }
+  if (invite.expiresAt < new Date()) throw new CustomError('Invitation has expired', HTTP_STATUS.BAD_REQUEST);
+
+  return {
+    email: invite.email,
+    organizationId: invite.organizationId,
+    role: invite.role,
+    status: invite.status,
+    expiresAt: invite.expiresAt,
+  };
+};
+
+export const acceptInviteService = async (token: string, firstName: string, lastName: string, password: string) => {
+  const invite = await Invite.findOne({ token });
+  if (!invite) throw new CustomError('Invalid or expired invitation', HTTP_STATUS.BAD_REQUEST);
+
+  await expireStaleInvite(invite);
+
+  if (invite.status !== 'PENDING' || invite.isUsed) {
+    throw new CustomError('Invitation has already been used', HTTP_STATUS.BAD_REQUEST);
+  }
+  if (invite.expiresAt < new Date()) throw new CustomError('Invitation has expired', HTTP_STATUS.BAD_REQUEST);
+
+  validatePasswordStrength(password);
+
+  const normalizedEmail = invite.email.toLowerCase().trim();
+  let user = await User.findOne({ email: normalizedEmail });
+
+  if (user) {
+    const isMember = user.memberships?.some(m => m.organizationId.toString() === invite.organizationId.toString());
+    if (isMember) {
+      invite.isUsed = true;
+      invite.status = 'ACCEPTED';
+      invite.acceptedAt = new Date();
+      await invite.save();
+      throw new CustomError('User is already part of this organization', HTTP_STATUS.BAD_REQUEST);
+    }
+
+    await User.findByIdAndUpdate(user._id, {
+      $push: {
+        memberships: {
+          organizationId: invite.organizationId,
+          role: invite.role,
+          joinedAt: new Date()
+        }
+      },
+      $set: {
+        firstName: firstName.trim(),
+        lastName: lastName.trim(),
+        isVerified: true,
+      }
+    });
+    user = await User.findById(user._id);
+  } else {
+    const hashed = await bcrypt.hash(password, 10);
+    user = await User.create({
+      firstName: firstName.trim(),
+      lastName: lastName.trim(),
+      email: normalizedEmail,
+      password: hashed,
+      isVerified: true,
+      memberships: [
+        {
+          organizationId: invite.organizationId,
+          role: invite.role,
+          joinedAt: new Date()
+        }
+      ],
+    });
+  }
+
+  await Project.updateMany(
+    { organizationId: invite.organizationId, 'members.userId': { $ne: user!._id } },
+    {
+      $push: {
+        members: {
+          userId: user!._id,
+          permissions: DEFAULT_MEMBER_PERMISSIONS,
+        },
+      },
+    }
+  );
+
+  invite.isUsed = true;
+  invite.status = 'ACCEPTED';
+  invite.acceptedAt = new Date();
+  await invite.save();
+
+  if (invite.invitedBy) {
+    await Notification.create({
+      recipientId: invite.invitedBy,
+      organizationId: invite.organizationId,
+      type: 'MENTION',
+      title: 'Invitation Accepted',
+      message: `${firstName.trim()} ${lastName.trim()} joined the workspace.`,
+      isRead: false,
+    }).catch(console.error);
+  }
+
+  emitInviteLifecycleEvent(invite.organizationId, {
+    inviteId: invite._id,
+    email: invite.email,
+    status: invite.status,
+    userId: user!._id,
+  });
+
+  const refreshedUser = await User.findById(user!._id);
+  const authToken = jwt.sign(
+    { userId: refreshedUser!._id, memberships: refreshedUser!.memberships },
+    process.env.JWT_SECRET || 'secret',
+    { expiresIn: '1d' }
+  );
+
+  return {
+    token: authToken,
+    user: {
+      userId: refreshedUser!._id,
+      firstName: refreshedUser!.firstName,
+      lastName: refreshedUser!.lastName,
+      email: refreshedUser!.email,
+      memberships: refreshedUser!.memberships,
+    },
+    organizationId: invite.organizationId,
+  };
+};
+
+export const listOrganizationInvitesService = async (organizationId: string) => {
+  const invites = await Invite.find({ organizationId }).sort({ createdAt: -1 }).lean();
+
+  const now = new Date();
+  return invites.map(invite => {
+    const computedStatus =
+      invite.status === 'PENDING' && invite.expiresAt < now ? 'EXPIRED' : invite.status;
+
+    return {
+      ...invite,
+      status: computedStatus,
+    };
+  });
+};

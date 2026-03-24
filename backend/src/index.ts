@@ -1,0 +1,45 @@
+import express from 'express';
+import cors from 'cors';
+import dotenv from 'dotenv';
+import cron from 'node-cron';
+import { createServer } from 'http';
+import { connectDB } from './database';
+import { errorHandler } from './middlewares/error';
+import routes from './routes';
+import { initSocket } from './socket';
+import './workers/emailWorker';
+import { cleanupDeletedTicketsService } from './services/ticketService';
+
+dotenv.config();
+
+const app = express();
+const server = createServer(app);
+const PORT = process.env.PORT || 5000;
+
+// Initialize WebSockets
+initSocket(server);
+
+app.use(cors());
+app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
+
+// Connect to MongoDB
+connectDB();
+
+cron.schedule('0 3 * * *', async () => {
+  try {
+    await cleanupDeletedTicketsService();
+  } catch (error) {
+    console.error('Ticket cleanup job failed:', error);
+  }
+});
+
+// API Routes
+app.use('/api', routes);
+
+// Global Error Handler
+app.use(errorHandler);
+
+server.listen(PORT, () => {
+  console.log(`Server running on port ${PORT} [REAL-TIME ENABLED]`);
+});

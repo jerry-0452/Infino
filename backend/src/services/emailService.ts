@@ -1,0 +1,73 @@
+import nodemailer from 'nodemailer';
+import { addEmailJob } from '../jobs/emailJob';
+import { EmailJobType } from '../types/Queue';
+import { verificationTemplate, inviteTemplate, resetPasswordTemplate } from '../templates/emailTemplates';
+
+const transporter = nodemailer.createTransport({
+  host: process.env.EMAIL_HOST || 'smtp.gmail.com',
+  port: parseInt(process.env.EMAIL_PORT || '587'),
+  secure: false,
+  auth: {
+    user: process.env.EMAIL_USER,
+    pass: process.env.EMAIL_PASS,
+  },
+});
+
+export const sendEmail = async (to: string | string[], subject: string, html: string) => {
+  if (process.env.NODE_ENV === 'test') {
+    console.log(`[TEST-MAIL] Sending ${subject} to ${to}`);
+    return;
+  }
+  
+  await transporter.sendMail({
+    from: `"Infino Registry" <${process.env.EMAIL_FROM || 'noreply@infino.com'}>`,
+    sender: 'Infino Security Engine',
+    replyTo: 'security@infino.com',
+    to: Array.isArray(to) ? to.join(', ') : to,
+    subject,
+    html,
+  });
+};
+
+const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:5173';
+
+export const sendInviteEmail = async (email: string, token: string): Promise<void> => {
+  const link = `${FRONTEND_URL}/accept-invite?token=${token}`;
+  const subject = "You're invited to Infino 🚀";
+  const html = inviteTemplate(link, 'A workspace member');
+  
+  await addEmailJob(EmailJobType.SEND_INVITE, email, subject, html);
+};
+
+export const sendVerificationEmail = async (email: string, token: string): Promise<void> => {
+  const link = `${FRONTEND_URL}/verify-email?token=${token}`;
+  const subject = 'Verify your Infino email';
+  const html = verificationTemplate(link);
+  
+  await addEmailJob(EmailJobType.SEND_VERIFICATION, email, subject, html);
+};
+
+export const sendResetPasswordEmail = async (email: string, token: string): Promise<void> => {
+  const link = `${FRONTEND_URL}/reset-password?token=${token}`;
+  const subject = 'Reset your Infino password';
+  const html = resetPasswordTemplate(link);
+  
+  await addEmailJob(EmailJobType.SEND_FORGOT_PASSWORD, email, subject, html);
+};
+
+export const sendShareTicketEmail = async (emails: string[], ticketTitle: string, shareLink: string, message?: string): Promise<void> => {
+  const subject = `Collaborate on Ticket: ${ticketTitle} 🎫`;
+  const html = `
+    <div style="font-family: sans-serif; max-width: 600px; border: 1px solid #e2e8f0; border-radius: 12px; padding: 24px;">
+      <h2 style="color: #1e293b; margin-top: 0;">Infino Ticket Sharing</h2>
+      <p style="color: #475569; font-size: 16px; line-height: 1.5;">You have been invited to collaborate on the ticket: <strong>${ticketTitle}</strong></p>
+      ${message ? `<div style="background: #f8fafc; padding: 16px; border-left: 4px solid #3b82f6; margin: 20px 0; font-style: italic; color: #334155;">"${message}"</div>` : ''}
+      <a href="${shareLink}" style="display: inline-block; background-color: #2563eb; color: white; padding: 12px 24px; border-radius: 8px; text-decoration: none; font-weight: bold; margin-top: 10px;">
+        View Ticket Details
+      </a>
+      <p style="color: #94a3b8; font-size: 12px; margin-top: 30px; border-top: 1px solid #f1f5f9; pt: 10px;">This is an automated share invitation from Infino Enterprise.</p>
+    </div>
+  `;
+  
+  await addEmailJob(EmailJobType.SEND_INVITE, emails.join(','), subject, html);
+};

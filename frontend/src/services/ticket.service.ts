@@ -1,0 +1,54 @@
+import api from './api';
+
+export const getTickets = (filters: any): Promise<any> => {
+  return api.get('/tickets', { params: filters });
+};
+
+export const getTicketDetails = (id: string): Promise<any> => {
+  return api.get(`/tickets/${id}`);
+};
+
+export const createTicket = (data: any): Promise<any> => {
+  return api.post('/tickets', data);
+};
+
+export const updateTicket = (id: string, data: any): Promise<any> => {
+  return api.put(`/tickets/${id}`, data);
+};
+
+export const updateTicketStatus = (id: string, columnId: string): Promise<any> => {
+  return api.put(`/tickets/${id}/status`, { columnId });
+};
+
+export const deleteTicket = (id: string): Promise<any> => {
+  return api.delete(`/tickets/${id}`);
+};
+
+export const getDeletedTickets = (projectId: string): Promise<any> => {
+  return api.get('/tickets/deleted/list', { params: { projectId } });
+};
+
+export const restoreTicket = (id: string): Promise<any> => {
+  return api.post(`/tickets/${id}/restore`);
+};
+
+export const permanentlyDeleteTicket = (id: string): Promise<any> => {
+  return api.delete(`/tickets/${id}/permanent`);
+};
+
+// Checklist
+export const addChecklistItem = (ticketId: string, title: string): Promise<any> => {
+  return api.post(`/tickets/${ticketId}/checklist`, { title });
+};
+
+export const updateChecklistItem = (ticketId: string, itemId: string, data: any): Promise<any> => {
+  return api.put(`/tickets/${ticketId}/checklist/${itemId}`, data);
+};
+
+export const toggleChecklistItem = (ticketId: string, itemId: string): Promise<any> => {
+  return api.patch(`/tickets/${ticketId}/checklist/${itemId}/toggle`);
+};
+
+export const deleteChecklistItem = (ticketId: string, itemId: string): Promise<any> => {
+  return api.delete(`/tickets/${ticketId}/checklist/${itemId}`);
+};

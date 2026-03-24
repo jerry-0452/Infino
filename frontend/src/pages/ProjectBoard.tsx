@@ -1,0 +1,604 @@
+import { useEffect, useMemo, useState } from 'react';
+import { useParams } from 'react-router-dom';
+import { Sidebar } from '../modules/dashboard/Sidebar';
+import { Navbar } from '../modules/dashboard/Navbar';
+import { KanbanBoard } from '../modules/project/KanbanBoard';
+import { CreateTicketModal } from '../modules/ticket/CreateTicketModal';
+import { TicketDetailModal } from '../modules/ticket/TicketDetailModal';
+import { CreateProjectModal } from '../modules/project/CreateProjectModal';
+import { useProjectStore } from '../store/projectStore';
+import { useTicketStore } from '../store/ticketStore';
+import { useUIStore } from '../store/uiStore';
+import { restoreTicket, permanentlyDeleteTicket } from '../services/ticket.service';
+import { duplicateBoard as duplicateBoardRemote } from '../services/project.service';
+import { getSocket } from '../services/socket';
+import api from '../services/api';
+import { Plus, Search, Loader2, MoreHorizontal, ArchiveRestore, Trash2, LayoutGrid, PanelBottomOpen, ChevronDown, Palette, Pencil, ClipboardPaste, Copy } from 'lucide-react';
+
+const DEFAULT_BOARD_COLOR = '#6d4aa2';
+const CANVAS_COLORS = ['#6d4aa2', '#8b5cf6', '#1e3a8a', '#2563eb', '#0f766e', '#065f46', '#7c2d12', '#9a3412', '#4c1d95', '#334155', '#7f1d1d', '#14532d'];
+
+export default function ProjectBoard() {
+  const { id } = useParams();
+  const {
+    fetchProjects,
+    projects,
+    boards,
+    activeBoard,
+    setActiveBoard,
+    fetchBoards,
+    columns,
+    fetchColumns,
+    addColumnLocal,
+    createBoardRemote,
+    updateBoardRemote,
+    copiedColumnIds,
+    copiedColumnNames,
+    clearCopiedColumns,
+    copiedBoardId,
+    copiedBoardName,
+    setCopiedBoard,
+    clearCopiedBoard,
+  } = useProjectStore();
+  const {
+    tickets,
+    deletedTickets,
+    searchQuery,
+    setSearchQuery,
+    setTickets,
+    fetchTickets,
+    fetchDeletedTickets,
+    restoreTicketLocal,
+    removeDeletedTicketLocal,
+  } = useTicketStore();
+  const { isProjectModalOpen, setProjectModal, isTicketModalOpen, setTicketModal } = useUIStore();
+
+  const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
+  const [showHistory, setShowHistory] = useState(false);
+  const [historyBusyId, setHistoryBusyId] = useState<string | null>(null);
+  const [showBoardCreator, setShowBoardCreator] = useState(false);
+  const [newBoardName, setNewBoardName] = useState('');
+  const [showColumnCreator, setShowColumnCreator] = useState(false);
+  const [newColumnName, setNewColumnName] = useState('');
+  const [showCanvasColors, setShowCanvasColors] = useState(false);
+  const [showBoardMenu, setShowBoardMenu] = useState(false);
+  const [boardNameDraft, setBoardNameDraft] = useState('');
+  const [showRenameBoardModal, setShowRenameBoardModal] = useState(false);
+  const [showDeleteBoardModal, setShowDeleteBoardModal] = useState(false);
+  const [isDeletingBoard, setIsDeletingBoard] = useState(false);
+  const [quickCreateColumnId, setQuickCreateColumnId] = useState<string | null>(null);
+  const [quickCreateStatus, setQuickCreateStatus] = useState<string>('TO DO');
+
+  const project = useMemo(() => projects.find((item) => item._id === id), [projects, id]);
+
+  useEffect(() => {
+    fetchProjects();
+  }, [fetchProjects]);
+
+  useEffect(() => {
+    if (!id) return;
+    fetchBoards(id);
+  }, [id, fetchBoards]);
+
+  useEffect(() => {
+    if (!id || !activeBoard?._id) return;
+    fetchColumns(id, activeBoard._id);
+    fetchTickets(id, activeBoard._id);
+    if (showHistory) fetchDeletedTickets(id);
+  }, [id, activeBoard?._id, showHistory, fetchColumns, fetchTickets, fetchDeletedTickets]);
+
+  useEffect(() => {
+    if (!id) return;
+    const authStorage = localStorage.getItem('infino-auth-storage');
+    if (!authStorage) return;
+
+    let orgId: string | null = null;
+    try {
+      const parsed = JSON.parse(authStorage);
+      const currentOrg = parsed?.state?.currentOrg;
+      orgId = typeof currentOrg === 'string' ? currentOrg : currentOrg?._id;
+    } catch {}
+    if (!orgId) return;
+
+    const socket = getSocket();
+    socket.emit('join-org', orgId);
+    const refresh = (payload?: any) => {
+      if (payload?.projectId && payload.projectId !== id) return;
+      fetchBoards(id);
+      if (activeBoard?._id) {
+        fetchColumns(id, activeBoard._id);
+        fetchTickets(id, activeBoard._id);
+      }
+    };
+
+    socket.on('project:board-updated', refresh);
+    socket.on('ticket:lifecycle', refresh);
+    return () => {
+      socket.off('project:board-updated', refresh);
+      socket.off('ticket:lifecycle', refresh);
+    };
+  }, [id, activeBoard?._id, fetchBoards, fetchColumns, fetchTickets]);
+
+  useEffect(() => {
+    if (!id) return;
+    const timeout = setTimeout(async () => {
+      if (!activeBoard?._id) return;
+      try {
+        const res: any = await api.get('/tickets', {
+          params: { projectId: id, boardId: activeBoard._id, search: searchQuery || undefined },
+        });
+        if (res.success) {
+          const nextTickets = Array.isArray(res.data) ? res.data : res.data?.columns?.flatMap((column: any) => column.tickets || []) || [];
+          setTickets(nextTickets);
+        }
+      } catch {}
+    }, 250);
+    return () => clearTimeout(timeout);
+  }, [id, activeBoard?._id, searchQuery, setTickets]);
+
+  const boardTickets = useMemo(
+    () => tickets.filter((ticket) => ticket.projectId === id && (!activeBoard?._id || ticket.boardId === activeBoard._id)),
+    [tickets, id, activeBoard?._id]
+  );
+
+  const handleCreateBoard = async () => {
+    if (!id || !newBoardName.trim()) return;
+    const board = await createBoardRemote(id, { name: newBoardName.trim(), color: DEFAULT_BOARD_COLOR });
+    if (board) {
+      setActiveBoard(board);
+      setNewBoardName('');
+      setShowBoardCreator(false);
+    }
+  };
+
+  const handleRenameBoard = async () => {
+    if (!activeBoard?._id || !boardNameDraft.trim()) return;
+    await updateBoardRemote(activeBoard._id, { name: boardNameDraft.trim() });
+    setShowBoardMenu(false);
+    setShowRenameBoardModal(false);
+  };
+
+  const handleDeleteBoard = async () => {
+    if (!activeBoard?._id || isDeletingBoard) return;
+    setIsDeletingBoard(true);
+    try {
+      const res: any = await api.delete(`/boards/${activeBoard._id}`);
+      if (res.success && id) {
+        await fetchBoards(id);
+      }
+    } catch {}
+    setIsDeletingBoard(false);
+    setShowBoardMenu(false);
+    setShowDeleteBoardModal(false);
+  };
+
+  const handleAddColumn = async () => {
+    if (!newColumnName.trim() || !id || !activeBoard?._id) return;
+    try {
+      const res: any = await api.post(`/columns/${id}`, {
+        name: newColumnName.trim().toUpperCase(),
+        order: columns.length,
+        boardId: activeBoard._id,
+        posX: columns.length * 272,
+        posY: 12,
+      });
+      if (res.success) {
+        addColumnLocal(res.data);
+        setNewColumnName('');
+        setShowColumnCreator(false);
+      }
+    } catch {}
+  };
+
+  const handlePasteColumn = async () => {
+    if (copiedColumnIds.length === 0 || !activeBoard?._id || !id) return;
+    try {
+      await Promise.all(
+        copiedColumnIds.map((columnId) => api.post(`/columns/${columnId}/copy`, { targetBoardId: activeBoard._id }))
+      );
+      clearCopiedColumns();
+      if (activeBoard?._id) {
+        await fetchColumns(id, activeBoard._id);
+      }
+    } catch {}
+  };
+
+  const handlePasteBoard = async () => {
+    if (!copiedBoardId || !id) return;
+    try {
+      const res: any = await duplicateBoardRemote(copiedBoardId, { targetProjectId: id });
+      if (res.success) {
+        clearCopiedBoard();
+        await fetchBoards(id);
+        setActiveBoard(res.data);
+      }
+    } catch {}
+  };
+
+  const handleOpenQuickCreate = (column: any) => {
+    setQuickCreateColumnId(column._id);
+    setQuickCreateStatus(column.name || 'TO DO');
+  };
+
+  const handleRestoreTicket = async (ticketId: string) => {
+    setHistoryBusyId(ticketId);
+    try {
+      const res = await restoreTicket(ticketId);
+      if (res.success) restoreTicketLocal(res.data);
+    } finally {
+      setHistoryBusyId(null);
+    }
+  };
+
+  const handlePermanentDelete = async (ticketId: string) => {
+    if (!window.confirm('Permanently delete this ticket from history?')) return;
+    setHistoryBusyId(ticketId);
+    try {
+      const res = await permanentlyDeleteTicket(ticketId);
+      if (res.success) removeDeletedTicketLocal(ticketId);
+    } finally {
+      setHistoryBusyId(null);
+    }
+  };
+
+  if (!project && projects.length > 0) {
+    return (
+      <div className="h-screen w-full bg-main flex items-center justify-center font-inter">
+        <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex h-screen w-full overflow-hidden bg-[#1e1d22] text-white font-inter">
+      <Sidebar />
+
+      <main className="flex-1 flex flex-col min-w-0 overflow-hidden">
+        <Navbar onNewTicket={() => setTicketModal(true)} />
+
+        <div
+          className="flex-1 flex flex-col overflow-hidden p-3"
+          style={{ background: activeBoard?.color || DEFAULT_BOARD_COLOR }}
+        >
+          <div className="rounded-[24px] border border-white/10 bg-black/10 backdrop-blur-md flex-1 flex overflow-hidden">
+            <aside className="w-[250px] shrink-0 bg-[#1c3156] text-white p-4 flex flex-col border-r border-white/10">
+              <div className="flex items-center justify-between mb-4">
+                <div className="flex items-center gap-2 font-semibold">
+                  <LayoutGrid className="w-4 h-4" />
+                  {activeBoard?.name || 'Boards'}
+                </div>
+                <button onClick={() => setShowBoardCreator((value) => !value)} className="p-1 rounded hover:bg-white/10">
+                  <Plus className="w-4 h-4" />
+                </button>
+              </div>
+
+              {showBoardCreator && (
+                <div className="mb-3 space-y-2">
+                  <input
+                    className="w-full h-9 rounded-lg bg-black/20 border border-white/10 px-3 text-sm text-white outline-none placeholder:text-white/50"
+                    placeholder="Create board"
+                    value={newBoardName}
+                    onChange={(event) => setNewBoardName(event.target.value)}
+                    onKeyDown={(event) => event.key === 'Enter' && handleCreateBoard()}
+                  />
+                  <button onClick={handleCreateBoard} className="w-full h-9 rounded-lg bg-white/15 text-sm font-semibold">
+                    Save board
+                  </button>
+                </div>
+              )}
+
+              <div className="space-y-2 overflow-y-auto custom-scrollbar">
+                {boards.map((board) => (
+                  <button
+                    key={board._id}
+                    onClick={() => setActiveBoard(board)}
+                    className={`w-full text-left rounded-xl px-3 py-3 transition border ${activeBoard?._id === board._id ? 'bg-white/10 border-white/20' : 'bg-transparent border-transparent hover:bg-white/5'}`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-semibold truncate text-white">{board.name}</span>
+                      <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: board.color || DEFAULT_BOARD_COLOR }} />
+                    </div>
+                    {board.description && <p className="text-xs text-white/60 mt-1 line-clamp-2">{board.description}</p>}
+                  </button>
+                ))}
+              </div>
+            </aside>
+
+            <section className="flex-1 min-w-0 flex flex-col bg-transparent">
+              {!activeBoard ? (
+                <div className="flex-1 flex items-center justify-center p-8">
+                  <div className="w-full max-w-xl rounded-[28px] border border-white/10 bg-black/10 backdrop-blur-xl p-8 text-center">
+                    <h2 className="text-2xl font-bold text-white">Add your board</h2>
+                    <p className="mt-2 text-sm text-white/70">This project does not have any board right now. Create one to start adding columns and tickets.</p>
+                    <button
+                      onClick={() => setShowBoardCreator(true)}
+                      className="mt-6 h-11 px-5 rounded-xl bg-white text-slate-900 text-sm font-semibold"
+                    >
+                      <Plus className="w-4 h-4 inline mr-2" />
+                      Create board
+                    </button>
+                  </div>
+                </div>
+              ) : (
+              <>
+              <div className="h-16 shrink-0 px-5 flex items-center justify-between border-b border-white/10 bg-black/10">
+                <div className="flex items-center gap-4 min-w-0">
+                  <div className="min-w-0">
+                    <h1 className="text-xl font-bold truncate">{project?.name || 'Project'}</h1>
+                    <div className="flex items-center gap-2 text-sm text-white/70 relative">
+                      <button onClick={() => { setShowCanvasColors(false); setShowBoardMenu((value) => !value); }} className="flex items-center gap-2 relative z-50">
+                        <span>{activeBoard?.name || 'Board'}</span>
+                        <ChevronDown className="w-4 h-4" />
+                      </button>
+                      {showBoardMenu && (
+                        <div className="absolute left-0 top-full mt-2 w-48 rounded-xl border border-white/10 bg-[#2b2b31] p-2 shadow-2xl z-50">
+                          <button
+                            onClick={() => {
+                              setBoardNameDraft(activeBoard?.name || '');
+                              setShowBoardMenu(false);
+                              setShowRenameBoardModal(true);
+                            }}
+                            className="w-full text-left px-3 py-2 rounded-md text-sm hover:bg-white/10 flex items-center gap-2"
+                          >
+                            <Pencil className="w-4 h-4" />
+                            Rename board
+                          </button>
+                          <button
+                            onClick={() => {
+                              if (!activeBoard?._id) return;
+                              setCopiedBoard(activeBoard._id, activeBoard.name);
+                              setShowBoardMenu(false);
+                            }}
+                            className="w-full text-left px-3 py-2 rounded-md text-sm hover:bg-white/10 flex items-center gap-2"
+                          >
+                            <Copy className="w-4 h-4" />
+                            Copy board
+                          </button>
+                          <button
+                            onClick={async () => {
+                              if (!activeBoard?._id || !id) return;
+                              const res: any = await duplicateBoardRemote(activeBoard._id, { targetProjectId: id });
+                              if (res.success) {
+                                await fetchBoards(id);
+                                setActiveBoard(res.data);
+                              }
+                              setShowBoardMenu(false);
+                            }}
+                            className="w-full text-left px-3 py-2 rounded-md text-sm hover:bg-white/10 flex items-center gap-2"
+                          >
+                            <ClipboardPaste className="w-4 h-4" />
+                            Duplicate board
+                          </button>
+                          <button
+                            onClick={() => {
+                              setShowBoardMenu(false);
+                              setShowDeleteBoardModal(true);
+                            }}
+                            className="w-full text-left px-3 py-2 rounded-md text-sm hover:bg-white/10 flex items-center gap-2 text-red-200"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                            Remove board
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  {(showCanvasColors || showBoardMenu) && (
+                    <div className="fixed inset-0 z-40" onClick={() => { setShowCanvasColors(false); setShowBoardMenu(false); }} />
+                  )}
+                  <div className="relative">
+                    <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-white/60" />
+                    <input
+                      className="h-10 w-60 rounded-xl bg-white/10 border border-white/10 pl-9 pr-3 text-sm outline-none placeholder:text-white/50"
+                      placeholder="Search cards..."
+                      value={searchQuery}
+                      onChange={(event) => setSearchQuery(event.target.value)}
+                    />
+                  </div>
+                  <button onClick={() => setShowColumnCreator((value) => !value)} className="h-10 px-4 rounded-xl bg-white/15 text-sm font-semibold">
+                    <Plus className="w-4 h-4 inline mr-1" />
+                    Add list
+                  </button>
+                  {copiedColumnIds.length > 0 && (
+                    <button onClick={handlePasteColumn} className="h-10 px-4 rounded-xl bg-white/10 text-sm font-semibold relative z-50">
+                      <ClipboardPaste className="w-4 h-4 inline mr-1" />
+                      Paste columns ({copiedColumnIds.length})
+                    </button>
+                  )}
+                  {copiedBoardId && (
+                    <button onClick={handlePasteBoard} className="h-10 px-4 rounded-xl bg-white/10 text-sm font-semibold relative z-50">
+                      <ClipboardPaste className="w-4 h-4 inline mr-1" />
+                      Paste board
+                    </button>
+                  )}
+                  <div className="relative">
+                    <button onClick={() => { setShowBoardMenu(false); setShowCanvasColors((value) => !value); }} className="h-10 px-4 rounded-xl bg-white/10 text-sm font-semibold relative z-50">
+                      <Palette className="w-4 h-4 inline mr-1" />
+                      Canvas
+                    </button>
+                    {showCanvasColors && (
+                      <div className="absolute right-0 top-full mt-2 w-64 rounded-xl border border-white/10 bg-[#2b2b31] p-3 shadow-2xl z-50">
+                        <p className="text-xs text-white/60 mb-3">Choose canvas color</p>
+                        <div className="grid grid-cols-4 gap-2">
+                          {CANVAS_COLORS.map((color) => (
+                            <button
+                              key={color}
+                              onClick={async () => {
+                                if (!activeBoard?._id) return;
+                                await updateBoardRemote(activeBoard._id, { color });
+                                setShowCanvasColors(false);
+                              }}
+                              className="h-10 rounded-lg border border-white/10"
+                              style={{ backgroundColor: color }}
+                            />
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                  <button onClick={() => setShowHistory((value) => !value)} className="h-10 px-4 rounded-xl bg-white/10 text-sm font-semibold">
+                    <PanelBottomOpen className="w-4 h-4 inline mr-1" />
+                    History
+                  </button>
+                </div>
+              </div>
+
+              {showColumnCreator && (
+                <div className="px-5 py-3 border-b border-white/10 bg-black/10 flex items-center gap-2">
+                  <input
+                    className="h-9 w-52 rounded-lg bg-white/10 border border-white/10 px-3 text-sm text-white outline-none placeholder:text-white/50"
+                    placeholder="List name"
+                    value={newColumnName}
+                    onChange={(event) => setNewColumnName(event.target.value)}
+                    onKeyDown={(event) => event.key === 'Enter' && handleAddColumn()}
+                  />
+                  <button onClick={handleAddColumn} className="h-9 px-3 rounded-lg bg-white text-slate-900 text-sm font-semibold">
+                    Save
+                  </button>
+                </div>
+              )}
+
+              <div className="flex-1 overflow-hidden p-3">
+                <KanbanBoard columns={columns} tickets={boardTickets} onTicketClick={setSelectedTicketId} onQuickAdd={handleOpenQuickCreate} />
+              </div>
+              </>
+              )}
+            </section>
+
+            {showHistory && (
+              <aside className="w-[300px] shrink-0 bg-[#2b2b31] border-l border-white/10 flex flex-col">
+                <div className="px-4 py-3 border-b border-white/10 flex items-center justify-between">
+                  <div>
+                    <h3 className="text-sm font-semibold">History</h3>
+                    <p className="text-[11px] text-white/50">Deleted cards for 35 days</p>
+                  </div>
+                  <button onClick={() => setShowHistory(false)} className="p-1 rounded hover:bg-white/10">
+                    <MoreHorizontal className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="flex-1 overflow-y-auto custom-scrollbar p-3 space-y-3">
+                  {deletedTickets.length === 0 ? (
+                    <div className="rounded-xl border border-white/10 p-4 text-sm text-white/60">No deleted cards yet.</div>
+                  ) : (
+                    deletedTickets.map((ticket) => (
+                      <div key={ticket._id} className="rounded-xl bg-white/5 border border-white/10 p-3 space-y-3">
+                        <div>
+                          <h4 className="text-sm font-semibold">{ticket.title}</h4>
+                          <p className="text-[11px] text-white/50 mt-1">
+                            {ticket.deletedAt ? new Date(ticket.deletedAt).toLocaleString() : 'recently deleted'}
+                          </p>
+                        </div>
+                        <div className="flex gap-2">
+                          <button
+                            onClick={() => handleRestoreTicket(ticket._id)}
+                            disabled={historyBusyId === ticket._id}
+                            className="flex-1 h-9 rounded-lg bg-white text-slate-900 text-xs font-semibold"
+                          >
+                            <ArchiveRestore className="w-3.5 h-3.5 inline mr-1" />
+                            Restore
+                          </button>
+                          <button
+                            onClick={() => handlePermanentDelete(ticket._id)}
+                            disabled={historyBusyId === ticket._id}
+                            className="h-9 px-3 rounded-lg bg-red-500/20 text-red-200 text-xs font-semibold"
+                          >
+                            <Trash2 className="w-3.5 h-3.5 inline" />
+                          </button>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </aside>
+            )}
+          </div>
+        </div>
+      </main>
+
+      <CreateTicketModal
+        isOpen={isTicketModalOpen}
+        onClose={() => setTicketModal(false)}
+        projectId={id}
+        boardId={activeBoard?._id}
+      />
+      <CreateTicketModal
+        isOpen={Boolean(quickCreateColumnId)}
+        onClose={() => setQuickCreateColumnId(null)}
+        projectId={id}
+        boardId={activeBoard?._id}
+        columnId={quickCreateColumnId || undefined}
+        initialStatus={quickCreateStatus}
+      />
+      <CreateProjectModal isOpen={isProjectModalOpen} onClose={() => setProjectModal(false)} />
+      <TicketDetailModal ticketId={selectedTicketId} onClose={() => setSelectedTicketId(null)} />
+
+      {showRenameBoardModal && (
+        <div className="fixed inset-0 z-[250] flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={() => setShowRenameBoardModal(false)} />
+          <div className="relative w-full max-w-md rounded-2xl bg-[#16181f] border border-white/10 shadow-2xl p-6">
+            <h3 className="text-lg font-bold text-white">Rename Board?</h3>
+            <p className="text-sm text-white/60 mt-2">Update the board name for this project workspace.</p>
+            {copiedColumnNames.length > 0 && (
+              <p className="text-xs text-white/40 mt-2">
+                Copied columns ready: {copiedColumnNames.filter(Boolean).join(', ')}
+              </p>
+            )}
+            {copiedBoardName && <p className="text-xs text-white/40 mt-2">Copied board ready: {copiedBoardName}</p>}
+            <input
+              autoFocus
+              className="mt-5 h-11 w-full rounded-xl bg-white/10 border border-white/10 px-3 text-sm text-white outline-none"
+              value={boardNameDraft}
+              onChange={(event) => setBoardNameDraft(event.target.value)}
+              onKeyDown={(event) => event.key === 'Enter' && handleRenameBoard()}
+            />
+            <div className="mt-6 flex justify-end gap-3">
+              <button
+                onClick={() => setShowRenameBoardModal(false)}
+                className="h-10 px-4 rounded-lg border border-white/10 text-sm font-semibold text-white/80"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleRenameBoard}
+                className="h-10 px-4 rounded-lg bg-white text-slate-900 text-sm font-semibold"
+              >
+                Save
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showDeleteBoardModal && (
+        <div className="fixed inset-0 z-[250] flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={() => setShowDeleteBoardModal(false)} />
+          <div className="relative w-full max-w-md rounded-2xl bg-[#16181f] border border-white/10 shadow-2xl p-6">
+            <h3 className="text-lg font-bold text-white">Delete Board?</h3>
+            <p className="text-sm text-white/60 mt-2">
+              Are you sure you want to delete this board? All columns and tickets inside this board will be removed.
+            </p>
+            <div className="mt-6 flex justify-end gap-3">
+              <button
+                onClick={() => setShowDeleteBoardModal(false)}
+                className="h-10 px-4 rounded-lg border border-white/10 text-sm font-semibold text-white/80"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleDeleteBoard}
+                disabled={isDeletingBoard}
+                className="h-10 px-4 rounded-lg bg-red-600 text-white text-sm font-semibold disabled:opacity-60"
+              >
+                {isDeletingBoard ? 'Deleting...' : 'Delete'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
