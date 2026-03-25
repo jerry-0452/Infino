@@ -1,4 +1,5 @@
 import { Response } from 'express';
+import { User } from '../models/User';
 import { HTTP_STATUS } from '../constants';
 import { CustomError } from '../utils/CustomError';
 import { sendResponse } from '../utils/response';
@@ -26,7 +27,7 @@ export const inviteMember = async (req: AuthRequest, res: Response) => {
 
   if (!req.activeOrgId) throw new CustomError('Active Organization ID required in headers', HTTP_STATUS.FORBIDDEN);
 
-  const data = await sendInviteService(value.email, req.activeOrgId, value.role, req.user?.userId);
+  const data = await sendInviteService(value.email, req.activeOrgId, value.role, value.designation, req.user?.userId);
   sendResponse(res, HTTP_STATUS.OK, true, `Invitation sent to ${value.email}`, data);
 };
 
@@ -49,7 +50,8 @@ export const getInviteInfoDetails = async (req: AuthRequest, res: Response) => {
 
 export const getOrganizationMembers = async (req: AuthRequest, res: Response) => {
   if (!req.activeOrgId) throw new CustomError('Active Organization ID required in headers', HTTP_STATUS.FORBIDDEN);
-  const data = await getOrganizationMembersService(req.activeOrgId);
+  const { search } = req.query;
+  const data = await getOrganizationMembersService(req.activeOrgId, search as string);
   sendResponse(res, HTTP_STATUS.OK, true, 'Organization members retrieved', data);
 };
 
@@ -57,4 +59,20 @@ export const getOrganizationInvites = async (req: AuthRequest, res: Response) =>
   if (!req.activeOrgId) throw new CustomError('Active Organization ID required in headers', HTTP_STATUS.FORBIDDEN);
   const data = await listOrganizationInvitesService(req.activeOrgId);
   sendResponse(res, HTTP_STATUS.OK, true, 'Organization invitations retrieved', data);
+};
+
+export const removeMember = async (req: AuthRequest, res: Response) => {
+  const { userId } = req.params;
+  if (!req.activeOrgId) throw new CustomError('Active Organization ID required in headers', HTTP_STATUS.FORBIDDEN);
+  
+  if (userId === req.user?.userId) {
+    throw new CustomError('You cannot remove yourself from the organization', HTTP_STATUS.BAD_REQUEST);
+  }
+
+  // Remove the membership from the user
+  await User.findByIdAndUpdate(userId, {
+    $pull: { memberships: { organizationId: req.activeOrgId } }
+  });
+
+  sendResponse(res, HTTP_STATUS.OK, true, 'Member removed successfully');
 };

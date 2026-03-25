@@ -3,6 +3,7 @@ import cors from 'cors';
 import dotenv from 'dotenv';
 import cron from 'node-cron';
 import { createServer } from 'http';
+import path from 'path';
 import { connectDB } from './database';
 import { errorHandler } from './middlewares/error';
 import routes from './routes';
@@ -22,6 +23,7 @@ initSocket(server);
 app.use(cors());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
+app.use('/uploads', express.static(path.join(process.cwd(), 'uploads')));
 
 // Connect to MongoDB
 connectDB();

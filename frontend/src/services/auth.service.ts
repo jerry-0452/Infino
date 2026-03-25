@@ -6,4 +6,3 @@ export const verifyEmail = (token: string): Promise<any> => api.get(`/auth/verif
 export const forgotPassword = (email: string): Promise<any> => api.post('/auth/forgot-password', { email });
 export const resetPassword = (token: string, password: string): Promise<any> =>
   api.post('/auth/reset-password', { token, password });
-export const googleLogin = (token: string): Promise<any> => api.post('/auth/google', { token });

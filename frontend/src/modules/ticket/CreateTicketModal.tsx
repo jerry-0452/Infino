@@ -1,8 +1,26 @@
-import { useState, useEffect } from 'react';
-import { X, Plus, Server, Layout, Database, Terminal, Shield, Brain, Loader2, AlertTriangle } from 'lucide-react';
+import { useState, useEffect, useRef } from 'react';
+import { X, Plus, Loader2, AlertTriangle, Image as ImageIcon, Briefcase, Layout, Mic, MicOff, Sparkles, BrainCircuit } from 'lucide-react';
 import { useTicketStore } from '../../store/ticketStore';
 import { useProjectStore } from '../../store/projectStore';
-import { createTicket as apiCreateTicket } from '../../services/ticket.service';
+import { useUIStore } from '../../store/uiStore';
+import { createTicket as apiCreateTicket, uploadAttachments } from '../../services/ticket.service';
+import { createColumn as apiCreateColumn } from '../../services/project.service';
+import { generateTicket as apiGenerateTicket } from '../../services/ai.service';
+import { useMetadataStore } from '../../store/metadataStore';
+import { CustomDatePicker } from '../../components/ui/CustomCalendar';
+import { clsx, type ClassValue } from 'clsx';
+import { twMerge } from 'tailwind-merge';
+
+function cn(...inputs: ClassValue[]) {
+  return twMerge(clsx(inputs));
+}
+
+declare global {
+  interface Window {
+    webkitSpeechRecognition: any;
+    SpeechRecognition: any;
+  }
+}
 
 interface Props {
   isOpen: boolean;
@@ -13,22 +31,7 @@ interface Props {
   initialStatus?: string;
 }
 
-const SCOPE_OPTIONS = [
-  { value: 'FRONTEND', label: 'Frontend', icon: Layout },
-  { value: 'BACKEND', label: 'Backend', icon: Server },
-  { value: 'DATABASE', label: 'Database', icon: Database },
-  { value: 'DEVOPS', label: 'DevOps', icon: Terminal },
-  { value: 'UI/UX', label: 'UI/UX', icon: Brain },
-  { value: 'QA', label: 'QA', icon: Shield },
-  { value: 'OTHER', label: 'General', icon: Plus },
-];
-
-const PRIORITY_OPTIONS = [
-  { value: 'LOW' as const, label: 'Low' },
-  { value: 'MEDIUM' as const, label: 'Medium' },
-  { value: 'HIGH' as const, label: 'High' },
-  { value: 'CRITICAL' as const, label: 'Critical' },
-];
+// Unused ICON_MAP removed as it was not needed for scope selection dropdowns yet.
 
 const TICKET_COLORS = ['#60a5fa', '#34d399', '#f59e0b', '#f472b6', '#a78bfa', '#f87171'];
 
@@ -41,56 +44,87 @@ const appendChecklistSubpoint = (value: string) => {
 
 export const CreateTicketModal = ({ isOpen, onClose, projectId: initialProjectId, boardId: initialBoardId, columnId: initialColumnId, initialStatus }: Props) => {
   const { addTicket } = useTicketStore();
-  const { projects, boards, activeBoard } = useProjectStore();
+  const { projects, boards, activeBoard, columns, fetchProjects, fetchBoards, fetchColumns, addColumnLocal } = useProjectStore();
+  const { priorities, scopes, fetchMetadata, createMetadata } = useMetadataStore();
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [selectedProjectId, setSelectedProjectId] = useState(initialProjectId || '');
   const [selectedBoardId, setSelectedBoardId] = useState(initialBoardId || '');
-  const [scope, setScope] = useState('OTHER');
-  const [priority, setPriority] = useState<'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL'>('MEDIUM');
+  const [scope, setScope] = useState('');
+  const [priority, setPriority] = useState('');
   const [ticketColor, setTicketColor] = useState('');
   const [dueDate, setDueDate] = useState('');
   const [expectedDate, setExpectedDate] = useState('');
   const [status, setStatus] = useState(initialStatus || 'TO DO');
   const [checklist, setChecklist] = useState<{ title: string; isDone: boolean }[]>([]);
   const [newCheckItem, setNewCheckItem] = useState('');
+  const [newStatusName, setNewStatusName] = useState('');
+  const [isAddingStatus, setIsAddingStatus] = useState(false);
+  const [newPriorityName, setNewPriorityName] = useState('');
+  const [isAddingPriority, setIsAddingPriority] = useState(false);
+  const [newScopeName, setNewScopeName] = useState('');
+  const [isAddingScope, setIsAddingScope] = useState(false);
+  const [attachedFiles, setAttachedFiles] = useState<File[]>([]);
   const [creating, setCreating] = useState(false);
+  const [generatingAI, setGeneratingAI] = useState(false);
+  const [isRecording, setIsRecording] = useState(false);
   const [error, setError] = useState('');
 
+  const modalRef = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
+    if (projects.length === 0) fetchProjects();
     if (!selectedProjectId && projects.length > 0) {
       setSelectedProjectId(projects[0]._id);
     }
-  }, [projects, selectedProjectId]);
+    fetchMetadata();
+  }, [projects, selectedProjectId, fetchMetadata, fetchProjects]);
+
+  useEffect(() => {
+    if (selectedProjectId) {
+      fetchBoards(selectedProjectId);
+    }
+  }, [selectedProjectId, fetchBoards]);
 
   useEffect(() => {
     if (!selectedProjectId) return;
     const availableBoards = boards.filter((board) => board.projectId === selectedProjectId);
     if (availableBoards.length === 0) return;
     if (!selectedBoardId || !availableBoards.some((board) => board._id === selectedBoardId)) {
-      setSelectedBoardId(initialBoardId && availableBoards.some((board) => board._id === initialBoardId) ? initialBoardId : availableBoards[0]._id);
+      const bId = initialBoardId && availableBoards.some((board) => board._id === initialBoardId) ? initialBoardId : availableBoards[0]._id;
+      setSelectedBoardId(bId);
+      fetchColumns(selectedProjectId, bId);
+    } else {
+      fetchColumns(selectedProjectId, selectedBoardId);
     }
-  }, [boards, selectedProjectId, selectedBoardId, initialBoardId]);
+  }, [boards, selectedProjectId, selectedBoardId, initialBoardId, fetchColumns]);
 
   useEffect(() => {
     if (isOpen) {
       setTitle('');
       setDescription('');
-      setPriority('MEDIUM');
+      setPriority(priorities.find(p => p.name === 'MEDIUM')?.name || priorities[0]?.name || '');
       setTicketColor('');
-      setScope('OTHER');
+      setScope(scopes.find(s => s.name === 'OTHER')?.name || scopes[0]?.name || '');
       setDueDate('');
       setExpectedDate('');
       setStatus(initialStatus || 'TO DO');
       setChecklist([]);
       setNewCheckItem('');
+      setAttachedFiles([]);
       setError('');
+      setIsAddingStatus(false);
+      setIsAddingPriority(false);
+      setIsAddingScope(false);
+      setNewStatusName('');
+      setNewPriorityName('');
+      setNewScopeName('');
       if (initialProjectId) setSelectedProjectId(initialProjectId);
       if (initialBoardId) setSelectedBoardId(initialBoardId);
       else if (activeBoard?._id) setSelectedBoardId(activeBoard._id);
     }
-  }, [isOpen, initialProjectId, initialBoardId, initialStatus, activeBoard]);
+  }, [isOpen, initialProjectId, initialBoardId, initialStatus, activeBoard, priorities, scopes]);
 
   const handleAddCheckItem = () => {
     if (!newCheckItem.trim()) return;
@@ -108,6 +142,16 @@ export const CreateTicketModal = ({ isOpen, onClose, projectId: initialProjectId
     setError('');
     
     try {
+      let uploadedFileUrls: string[] = [];
+      if (attachedFiles.length > 0) {
+        const formData = new FormData();
+        attachedFiles.forEach(f => formData.append('attachments', f));
+        const uploadRes: any = await uploadAttachments(formData);
+        if (uploadRes.success) {
+          uploadedFileUrls = uploadRes.data;
+        }
+      }
+
       const payload: Record<string, unknown> = {
         title: title.trim(),
         description: description.trim(),
@@ -117,7 +161,8 @@ export const CreateTicketModal = ({ isOpen, onClose, projectId: initialProjectId
         boardId: selectedBoardId,
         ...(initialColumnId ? { columnId: initialColumnId } : {}),
         color: ticketColor,
-        status: status || 'TO DO'
+        status: status || 'TO DO',
+        attachedFiles: uploadedFileUrls,
       };
       
       if (dueDate) payload.dueDate = dueDate;
@@ -126,7 +171,7 @@ export const CreateTicketModal = ({ isOpen, onClose, projectId: initialProjectId
         payload.checklist = checklist.map((c, i) => ({ title: c.title, isDone: false, order: i }));
       }
 
-      const res = await apiCreateTicket(payload);
+      const res: any = await apiCreateTicket(payload);
       if (res.success) {
         addTicket(res.data);
         onClose();
@@ -140,13 +185,83 @@ export const CreateTicketModal = ({ isOpen, onClose, projectId: initialProjectId
     }
   };
 
+  const toggleRecording = () => {
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      setError('Voice recording not supported in this browser.');
+      return;
+    }
+
+    if (isRecording) {
+      setIsRecording(false);
+      return;
+    }
+
+    const recognition = new SpeechRecognition();
+    recognition.lang = 'en-US';
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 1;
+
+    recognition.onstart = () => setIsRecording(true);
+    recognition.onend = () => setIsRecording(false);
+    recognition.onerror = () => setIsRecording(false);
+    
+    recognition.onresult = (event: any) => {
+      const transcript = event.results[0][0].transcript;
+      setTitle(prev => prev ? `${prev} ${transcript}` : transcript);
+    };
+
+    recognition.start();
+  };
+
+  const handleHandleAIGenerate = async () => {
+    if (!title.trim()) { setError('Please enter a prompt in title input first'); return; }
+    setGeneratingAI(true);
+    setError('');
+    try {
+      const res: any = await apiGenerateTicket({ title: title.trim(), model: 'auto' });
+      if (res.success && res.data) {
+        const aiData = res.data;
+        if (aiData.description) setDescription(aiData.description);
+        if (aiData.priority) setPriority(aiData.priority);
+        if (aiData.checklist && Array.isArray(aiData.checklist)) {
+          setChecklist(aiData.checklist.map((item: string) => ({ title: item, isDone: false })));
+        }
+      }
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to generate ticket details via AI');
+    } finally {
+      setGeneratingAI(false);
+    }
+  };
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files) {
+      const newFiles = Array.from(e.target.files);
+      if (attachedFiles.length + newFiles.length > 10) {
+        setError('Maximum 10 attachments are allowed.');
+        return;
+      }
+      setAttachedFiles(prev => [...prev, ...newFiles]);
+    }
+  };
+
   if (!isOpen) return null;
+
+  // Hierarchy Checks
+  const hasProjects = projects.length > 0;
+  const availableBoards = selectedProjectId ? boards.filter(b => b.projectId === selectedProjectId) : [];
+  const hasBoards = availableBoards.length > 0;
+  const hasColumns = columns.length > 0;
 
   return (
     <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 md:p-10">
       <div className="absolute inset-0 bg-black/30 dark:bg-black/60 backdrop-blur-sm" onClick={onClose} />
       
-      <div className="relative w-full max-w-2xl max-h-[90vh] bg-card rounded-2xl shadow-2xl border border-main flex flex-col font-inter overflow-hidden">
+      <div 
+        ref={modalRef}
+        className="bg-card w-full max-w-4xl max-h-[92vh] flex flex-col relative z-20 shadow-2xl rounded-3xl border border-main overflow-hidden animate-in fade-in zoom-in-95 duration-200"
+      >
         
         {/* Progress Bar */}
         {creating && (
@@ -156,22 +271,142 @@ export const CreateTicketModal = ({ isOpen, onClose, projectId: initialProjectId
         )}
 
         {/* Header */}
-        <div className="px-6 py-5 flex justify-between items-center border-b border-main">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 bg-gradient-to-br from-[#005bc4] to-[#4388fd] rounded-xl flex items-center justify-center text-white">
-              <Plus className="w-4 h-4" />
-            </div>
-            <div>
-              <h2 className="text-lg font-bold text-main">Create Ticket</h2>
-              <p className="text-xs text-muted">Add a new task to your project</p>
-            </div>
+        <div className="px-10 py-8 border-b border-main flex items-center justify-between bg-card shrink-0">
+          <div>
+            <h2 className="text-2xl font-black text-main flex items-center gap-3">
+              <span className="w-10 h-10 rounded-2xl bg-blue-600/10 flex items-center justify-center">
+                <Plus className="w-6 h-6 text-blue-600" />
+              </span>
+              Create Ticket
+            </h2>
+            <p className="text-sm text-muted mt-1.5 font-medium px-1">Add a new task to your project and start collaborating.</p>
           </div>
-          <button onClick={onClose} className="w-8 h-8 flex items-center justify-center hover:bg-input rounded-lg text-muted transition-colors">
-            <X className="w-4 h-4" />
+          <button 
+            onClick={onClose} 
+            className="w-10 h-10 flex items-center justify-center hover:bg-input rounded-xl text-muted transition-colors hover:text-main"
+          >
+            <X className="w-5 h-5" />
           </button>
         </div>
 
-        <form id="create-ticket-form" onSubmit={handleCreate} className="flex-1 overflow-y-auto p-6 space-y-5 custom-scrollbar">
+        {!hasProjects ? (
+           <div className="p-12 flex flex-col items-center text-center space-y-4">
+              <div className="w-16 h-16 bg-blue-50 dark:bg-blue-900/20 rounded-2xl flex items-center justify-center text-blue-600">
+                 <Briefcase className="w-8 h-8"/>
+              </div>
+              <div>
+                <h3 className="text-lg font-bold text-main">No Projects Found</h3>
+                <p className="text-sm text-muted">You must create a project before adding tickets.</p>
+              </div>
+              <button 
+                onClick={() => { onClose(); useUIStore.getState().setProjectModal(true); }}
+                className="h-10 px-6 bg-blue-600 text-white rounded-xl text-sm font-bold hover:bg-blue-700 transition-all"
+              >
+                Create My First Project
+              </button>
+           </div>
+        ) : !selectedProjectId ? (
+           <div className="p-12 flex flex-col items-center text-center space-y-4">
+              <p className="text-sm text-muted">Please select a project to continue.</p>
+              <select 
+                className="h-10 bg-input border border-main rounded-xl px-4 text-sm font-semibold text-main outline-none focus:border-blue-500"
+                value={selectedProjectId}
+                onChange={(e) => setSelectedProjectId(e.target.value)}
+              >
+                <option value="">Select Project</option>
+                {projects.map(p => <option key={p._id} value={p._id}>{p.name}</option>)}
+              </select>
+           </div>
+        ) : !hasBoards ? (
+          <div className="p-12 flex flex-col items-center text-center space-y-4">
+              <div className="w-16 h-16 bg-amber-50 dark:bg-amber-900/20 rounded-2xl flex items-center justify-center text-amber-600">
+                 <Layout className="w-8 h-8"/>
+              </div>
+              <div>
+                <h3 className="text-lg font-bold text-main">No Boards Found</h3>
+                <p className="text-sm text-muted">A board is required to organize your tickets within this project.</p>
+              </div>
+              <button 
+                onClick={async () => {
+                   const name = prompt('Board Name (e.g. Engineering, Marketing)?');
+                   if (name) {
+                     const board = await useProjectStore.getState().createBoardRemote(selectedProjectId, { name });
+                     if (board) setSelectedBoardId(board._id);
+                   }
+                }}
+                className="h-10 px-6 bg-amber-600 text-white rounded-xl text-sm font-bold hover:bg-amber-700 transition-all"
+              >
+                Create Board
+              </button>
+           </div>
+        ) : !selectedBoardId ? (
+          <div className="p-12 flex flex-col items-center text-center space-y-4">
+              <p className="text-sm text-muted">Please select a board to continue.</p>
+              <select 
+                className="h-10 bg-input border border-main rounded-xl px-4 text-sm font-semibold text-main outline-none focus:border-blue-500"
+                value={selectedBoardId}
+                onChange={(e) => setSelectedBoardId(e.target.value)}
+              >
+                <option value="" disabled>Select Board</option>
+                {availableBoards.map(b => <option key={b._id} value={b._id}>{b.name}</option>)}
+              </select>
+           </div>
+        ) : !hasColumns ? (
+          <div className="p-12 flex flex-col items-center text-center space-y-6">
+              <div className="w-16 h-16 bg-emerald-50 dark:bg-emerald-900/20 rounded-2xl flex items-center justify-center text-emerald-600">
+                 <Plus className="w-8 h-8"/>
+              </div>
+              <div>
+                <h3 className="text-lg font-bold text-main">No Columns Found</h3>
+                <p className="text-sm text-muted">You need at least one column (status) to add tickets.</p>
+              </div>
+              {isAddingStatus ? (
+                <div className="flex flex-col gap-4 w-full max-w-sm">
+                  <div className="flex items-center gap-3">
+                    <input 
+                      autoFocus
+                      className="flex-1 h-10 bg-card border-2 border-blue-500 rounded-xl px-4 text-sm font-bold text-main outline-none placeholder:text-muted"
+                      placeholder="Enter status name (e.g. Backlog, Testing)"
+                      value={newStatusName}
+                      onChange={e => setNewStatusName(e.target.value)}
+                      onKeyDown={e => e.key === 'Enter' && setIsAddingStatus(false)}
+                    />
+                    <button 
+                      onClick={async () => {
+                        if (newStatusName.trim()) {
+                          try {
+                            const res: any = await apiCreateColumn(selectedProjectId, { name: newStatusName.trim(), boardId: selectedBoardId, order: columns.length });
+                            if (res.success) {
+                              useProjectStore.getState().addColumnLocal(res.data);
+                              setStatus(res.data.name);
+                              setNewStatusName('');
+                              setIsAddingStatus(false);
+                            }
+                          } catch {}
+                        } else {
+                          setIsAddingStatus(false);
+                        }
+                      }}
+                      className="h-10 px-4 bg-emerald-600 text-white rounded-xl text-xs font-bold hover:bg-emerald-700 transition-all"
+                    >
+                      Add
+                    </button>
+                    <button onClick={() => setIsAddingStatus(false)} className="text-xs font-bold text-muted hover:text-main">Cancel</button>
+                  </div>
+                  <p className="text-[11px] text-muted font-medium">This will create a new workflow stage for your board.</p>
+                </div>
+              ) : (
+                <button 
+                  onClick={() => setIsAddingStatus(true)}
+                  className="h-10 px-8 bg-blue-600 text-white rounded-2xl text-sm font-bold hover:bg-blue-700 transition-all shadow-lg shadow-blue-500/20 active:scale-[0.98]"
+                >
+                  Create Status Column
+                </button>
+              )}
+           </div>
+        ) : (
+          <>
+          <form id="create-ticket-form" onSubmit={handleCreate} className="flex-1 overflow-y-auto p-10 space-y-8 custom-scrollbar">
           
           {error && (
             <div className="p-4 bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900/50 text-red-700 dark:text-red-400 rounded-xl text-sm font-medium flex items-center gap-3">
@@ -180,17 +415,53 @@ export const CreateTicketModal = ({ isOpen, onClose, projectId: initialProjectId
             </div>
           )}
 
-          {/* Title */}
-          <div className="space-y-1.5">
-            <label className="text-sm font-semibold text-main">Title *</label>
-            <input 
-              autoFocus
-              className="w-full bg-input border border-main rounded-xl px-4 py-3 text-sm font-medium text-main focus:outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/20 transition-all placeholder:text-[var(--text-muted)]" 
-              placeholder="What needs to be done?" 
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              required
-            />
+          {/* Title and AI Actions */}
+          <div className="space-y-3">
+             <div className="flex justify-between items-center px-1">
+                <label className="text-sm font-bold text-main flex items-center gap-2">
+                   {isRecording ? <div className="w-2 h-2 bg-red-500 rounded-full animate-pulse" /> : <div className="w-2 h-2 bg-blue-500 rounded-full" />}
+                   Mission Title / AI Prompt *
+                </label>
+                <div className="flex items-center gap-2">
+                   <button
+                     type="button"
+                     onClick={toggleRecording}
+                     className={cn(
+                       "h-8 px-3 rounded-lg text-[10px] font-black uppercase tracking-widest flex items-center gap-2 transition-all active:scale-95 border border-main shadow-sm",
+                       isRecording ? "bg-red-500 text-white border-red-500" : "bg-input text-muted hover:text-red-500 hover:border-red-500/30"
+                     )}
+                   >
+                     {isRecording ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
+                     {isRecording ? 'Stop' : 'Voice'}
+                   </button>
+
+                   <button
+                     type="button"
+                     onClick={handleHandleAIGenerate}
+                     disabled={generatingAI || !title.trim()}
+                     className="h-8 px-3 bg-blue-600/10 text-blue-600 hover:bg-blue-600 hover:text-white rounded-lg text-[10px] font-black uppercase tracking-widest flex items-center gap-2 transition-all active:scale-95 border border-blue-600/20 disabled:opacity-50"
+                   >
+                     {generatingAI ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <BrainCircuit className="w-3.5 h-3.5" />}
+                     AI Brain
+                   </button>
+                </div>
+             </div>
+             <div className="relative group">
+                <input 
+                  autoFocus
+                  className="w-full bg-input border-2 border-transparent group-focus-within:border-blue-500/50 bg-card rounded-[1.5rem] px-6 py-4 text-base font-bold text-main focus:outline-none shadow-sm transition-all placeholder:text-muted/40 placeholder:font-medium" 
+                  placeholder="Describe your task or speak it out..." 
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  required
+                />
+                <div className="absolute right-6 top-1/2 -translate-y-1/2 flex items-center gap-2">
+                   <Sparkles className="w-5 h-5 text-blue-500/20 group-focus-within:text-blue-500 transition-colors" />
+                </div>
+             </div>
+             <p className="text-[10px] text-muted font-bold uppercase tracking-widest px-2 opacity-60">
+                PRO TIP: Type "Create a bug for login page" and click <span className="text-blue-600">AI BRAIN</span>
+             </p>
           </div>
 
           {/* Description */}
@@ -204,11 +475,11 @@ export const CreateTicketModal = ({ isOpen, onClose, projectId: initialProjectId
             />
           </div>
 
-          <div className="grid grid-cols-3 gap-4">
-            <div className="space-y-1.5">
-              <label className="text-sm font-semibold text-main">Project *</label>
+          <div className="grid grid-cols-2 gap-8">
+            <div className="space-y-2">
+              <label className="text-sm font-bold text-main px-1">Project *</label>
               <select 
-                className="w-full h-10 bg-input border border-main rounded-xl px-3 text-sm font-medium text-main outline-none focus:border-[var(--accent)] transition-all cursor-pointer"
+                className="w-full h-12 bg-input border border-main rounded-2xl px-4 text-sm font-semibold text-main outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 transition-all cursor-pointer shadow-sm"
                 value={selectedProjectId}
                 onChange={(e) => setSelectedProjectId(e.target.value)}
                 required
@@ -220,10 +491,10 @@ export const CreateTicketModal = ({ isOpen, onClose, projectId: initialProjectId
               </select>
             </div>
 
-            <div className="space-y-1.5">
-              <label className="text-sm font-semibold text-main">Board *</label>
+            <div className="space-y-2">
+              <label className="text-sm font-bold text-main px-1">Board *</label>
               <select
-                className="w-full h-10 bg-input border border-main rounded-xl px-3 text-sm font-medium text-main outline-none focus:border-[var(--accent)] transition-all cursor-pointer"
+                className="w-full h-12 bg-input border border-main rounded-2xl px-4 text-sm font-semibold text-main outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 transition-all cursor-pointer shadow-sm"
                 value={selectedBoardId}
                 onChange={(e) => setSelectedBoardId(e.target.value)}
                 required
@@ -236,94 +507,215 @@ export const CreateTicketModal = ({ isOpen, onClose, projectId: initialProjectId
                   ))}
               </select>
             </div>
-
-            <div className="space-y-1.5">
-              <label className="text-sm font-semibold text-main">Status</label>
-              <select 
-                className="w-full h-10 bg-input border border-main rounded-xl px-3 text-sm font-medium text-main outline-none focus:border-[var(--accent)] transition-all cursor-pointer"
-                value={status}
-                onChange={(e) => setStatus(e.target.value)}
-              >
-                {['TO DO', 'IN PROGRESS', 'QA', 'DONE'].map(s => (
-                  <option key={s} value={s}>{s}</option>
-                ))}
-              </select>
-            </div>
           </div>
 
-          {/* Priority */}
-          <div className="space-y-1.5">
-            <label className="text-sm font-semibold text-main">Priority</label>
-            <div className="flex gap-2">
-              {PRIORITY_OPTIONS.map(p => (
+          <div className="grid grid-cols-2 gap-8">
+            <div className="space-y-2 flex flex-col">
+              <label className="text-sm font-bold text-main flex justify-between px-1">
+                Status
                 <button 
-                  key={p.value} 
-                  type="button"
-                  onClick={() => setPriority(p.value)}
-                  className={`flex-1 h-9 rounded-lg text-xs font-semibold transition-all border ${priority === p.value ? 'bg-accent text-white border-transparent' : 'bg-input border-main text-muted hover:border-[var(--text-muted)]'}`}
+                   type="button"
+                   onClick={() => setIsAddingStatus(true)}
+                   className="text-[10px] font-black text-blue-600 uppercase tracking-widest hover:underline flex items-center gap-1"
                 >
-                  {p.label}
+                  <Plus className="w-2.5 h-2.5" /> New Status
                 </button>
-              ))}
+              </label>
+              {isAddingStatus ? (
+                <div className="flex gap-2">
+                  <input 
+                    autoFocus
+                    placeholder="New status..." 
+                    className="flex-1 h-12 bg-card border-2 border-blue-500 rounded-2xl px-4 text-sm font-bold text-main outline-none"
+                    value={newStatusName}
+                    onChange={e => setNewStatusName(e.target.value)}
+                  />
+                  <button 
+                    type="button"
+                    onClick={async () => {
+                      if (newStatusName.trim() && selectedProjectId && selectedBoardId) {
+                        try {
+                          const res: any = await apiCreateColumn(selectedProjectId, { name: newStatusName.trim(), boardId: selectedBoardId, order: columns.length });
+                          if (res.success) {
+                            addColumnLocal(res.data);
+                            setStatus(res.data.name);
+                            setNewStatusName('');
+                            setIsAddingStatus(false);
+                          }
+                        } catch {}
+                      } else {
+                        setIsAddingStatus(false);
+                      }
+                    }}
+                    className="h-12 px-4 bg-blue-600 text-white rounded-2xl text-xs font-bold"
+                  >
+                    Add
+                  </button>
+                </div>
+              ) : (
+                <select 
+                  className="w-full h-12 bg-input border border-main rounded-2xl px-4 text-sm font-semibold text-main outline-none focus:border-blue-500 transition-all cursor-pointer shadow-sm"
+                  value={status}
+                  onChange={(e) => setStatus(e.target.value)}
+                >
+                  {columns.map(c => (
+                    <option key={c._id} value={c.name}>{c.name}</option>
+                  ))}
+                  {columns.length === 0 && (
+                    <>
+                      <option value="TO DO">TO DO</option>
+                      <option value="IN PROGRESS">IN PROGRESS</option>
+                      <option value="QA">QA</option>
+                      <option value="DONE">DONE</option>
+                    </>
+                  )}
+                </select>
+              )}
+            </div>
+
+            <div className="space-y-2">
+              <label className="text-sm font-bold text-main flex justify-between px-1">
+                Priority
+                <button 
+                  type="button"
+                  onClick={() => setIsAddingPriority(true)}
+                  className="text-[10px] font-black text-blue-600 uppercase tracking-widest hover:underline flex items-center gap-1"
+                >
+                  <Plus className="w-2.5 h-2.5" /> New Priority
+                </button>
+              </label>
+              <div className="flex flex-col gap-2">
+                {isAddingPriority ? (
+                  <div className="flex gap-2">
+                    <input 
+                      autoFocus
+                      placeholder="Enter new priority name (e.g. URGENT)..." 
+                      className="flex-1 h-12 bg-card border-2 border-blue-500 rounded-2xl px-4 text-sm font-bold text-main outline-none"
+                      value={newPriorityName}
+                      onChange={e => setNewPriorityName(e.target.value)}
+                    />
+                    <button 
+                      type="button"
+                      onClick={() => {
+                        if (newPriorityName.trim()) {
+                          createMetadata({ name: newPriorityName.trim().toUpperCase(), label: newPriorityName.trim(), type: 'PRIORITY', color: 'bg-blue-500', order: priorities.length });
+                          setPriority(newPriorityName.trim().toUpperCase());
+                          setNewPriorityName('');
+                        }
+                        setIsAddingPriority(false);
+                      }}
+                      className="h-12 px-4 bg-blue-600 text-white rounded-2xl text-xs font-bold"
+                    >
+                      Add
+                    </button>
+                  </div>
+                ) : (
+                  <select 
+                    className="w-full h-12 bg-input border border-main rounded-2xl px-4 text-sm font-semibold text-main outline-none focus:border-blue-500 transition-all cursor-pointer shadow-sm"
+                    value={priority}
+                    onChange={(e) => setPriority(e.target.value)}
+                    required
+                  >
+                    <option value="" disabled>Select priority</option>
+                    {priorities.map(p => (
+                      <option key={p._id} value={p.name}>{p.label}</option>
+                    ))}
+                  </select>
+                )}
+              </div>
             </div>
           </div>
 
-          {/* Scope */}
-          <div className="space-y-1.5">
-            <label className="text-sm font-semibold text-main">Scope</label>
-            <select 
-              className="w-full h-10 bg-input border border-main rounded-xl px-3 text-sm font-medium text-main outline-none focus:border-[var(--accent)] transition-all cursor-pointer"
-              value={scope}
-              onChange={(e) => setScope(e.target.value)}
-            >
-              {SCOPE_OPTIONS.map(opt => (
-                <option key={opt.value} value={opt.value}>{opt.label}</option>
-              ))}
-            </select>
-          </div>
-
-          <div className="space-y-1.5">
-            <label className="text-sm font-semibold text-main">Card Color</label>
-            <div className="flex items-center gap-2 flex-wrap">
-              <button
-                type="button"
-                onClick={() => setTicketColor('')}
-                className={`h-9 px-3 rounded-lg border text-xs font-semibold ${ticketColor ? 'bg-input border-main text-muted' : 'bg-accent text-white border-transparent'}`}
-              >
-                Default
-              </button>
-              {TICKET_COLORS.map((color) => (
-                <button
-                  key={color}
+          <div className="grid grid-cols-2 gap-8">
+            <div className="space-y-2">
+              <label className="text-sm font-bold text-main flex justify-between px-1">
+                Scope
+                <button 
                   type="button"
-                  onClick={() => setTicketColor(color)}
-                  className={`w-9 h-9 rounded-lg border-2 ${ticketColor === color ? 'border-main scale-105' : 'border-transparent'}`}
-                  style={{ backgroundColor: color }}
-                />
-              ))}
+                  onClick={() => setIsAddingScope(true)}
+                  className="text-[10px] font-black text-blue-600 uppercase tracking-widest hover:underline flex items-center gap-1"
+                >
+                  <Plus className="w-2.5 h-2.5" /> New Scope
+                </button>
+              </label>
+              {isAddingScope ? (
+                <div className="flex gap-2">
+                  <input 
+                    autoFocus
+                    placeholder="Enter new scope (e.g. MOBILE)..." 
+                    className="flex-1 h-12 bg-card border-2 border-blue-500 rounded-2xl px-4 text-sm font-bold text-main outline-none"
+                    value={newScopeName}
+                    onChange={e => setNewScopeName(e.target.value)}
+                  />
+                  <button 
+                    type="button"
+                    onClick={() => {
+                      if (newScopeName.trim()) {
+                         createMetadata({ name: newScopeName.trim().toUpperCase(), label: newScopeName.trim(), type: 'SCOPE', icon: 'Plus', order: scopes.length });
+                         setScope(newScopeName.trim().toUpperCase());
+                         setNewScopeName('');
+                      }
+                      setIsAddingScope(false);
+                    }}
+                    className="h-12 px-4 bg-blue-600 text-white rounded-2xl text-xs font-bold"
+                  >
+                    Add
+                  </button>
+                </div>
+              ) : (
+                <select 
+                  className="w-full h-12 bg-input border border-main rounded-2xl px-4 text-sm font-semibold text-main outline-none focus:border-blue-500 transition-all cursor-pointer shadow-sm"
+                  value={scope}
+                  onChange={(e) => setScope(e.target.value)}
+                  required
+                >
+                  <option value="" disabled>Select scope</option>
+                  {scopes.map(opt => (
+                    <option key={opt._id} value={opt.name}>{opt.label}</option>
+                  ))}
+                </select>
+              )}
+            </div>
+
+            <div className="space-y-2">
+              <label className="text-sm font-bold text-main px-1">Card Accent Color</label>
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => setTicketColor('')}
+                  className={`h-11 px-4 rounded-xl border text-[10px] font-black uppercase tracking-widest ${ticketColor ? 'bg-input border-main text-muted hover:border-blue-400' : 'bg-blue-600 text-white border-transparent shadow-lg shadow-blue-500/20'}`}
+                >
+                  None
+                </button>
+                <div className="flex items-center gap-2.5 flex-wrap flex-1">
+                  {TICKET_COLORS.map((color) => (
+                    <button
+                      key={color}
+                      type="button"
+                      onClick={() => setTicketColor(color)}
+                      className={`w-9 h-9 rounded-2xl border-4 transition-all hover:scale-110 ${ticketColor === color ? 'border-card ring-2 ring-blue-500 shadow-md' : 'border-transparent'}`}
+                      style={{ backgroundColor: color }}
+                    />
+                  ))}
+                </div>
+              </div>
             </div>
           </div>
 
           {/* Dates Row */}
           <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-1.5">
-              <label className="text-sm font-semibold text-main">Due Date</label>
-              <input 
-                type="date"
-                className="w-full h-10 bg-input border border-main rounded-xl px-3 text-sm text-main outline-none focus:border-[var(--accent)] transition-all"
-                value={dueDate}
-                onChange={(e) => setDueDate(e.target.value)}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <label className="text-sm font-semibold text-main">Expected Date</label>
-              <input 
-                type="date"
-                className="w-full h-10 bg-input border border-main rounded-xl px-3 text-sm text-main outline-none focus:border-[var(--accent)] transition-all"
-                value={expectedDate}
-                onChange={(e) => setExpectedDate(e.target.value)}
-              />
-            </div>
+            <CustomDatePicker 
+              label="Due Date"
+              value={dueDate}
+              onChange={setDueDate}
+              placeholder="Select due date"
+            />
+            <CustomDatePicker 
+              label="Expected Date"
+              value={expectedDate}
+              onChange={setExpectedDate}
+              placeholder="Select expected date"
+            />
           </div>
 
           {/* Checklist */}
@@ -379,27 +771,72 @@ export const CreateTicketModal = ({ isOpen, onClose, projectId: initialProjectId
               </div>
             )}
           </div>
-        </form>
 
-        {/* Footer */}
-        <div className="px-6 py-4 bg-input border-t border-main flex gap-3 justify-end">
-          <button 
-            type="button"
-            onClick={onClose} 
-            className="h-10 px-5 bg-card border border-main text-muted text-sm font-semibold rounded-xl hover:bg-input transition-all"
-          >
-            Cancel
-          </button>
-          <button 
-            form="create-ticket-form"
-            type="submit"
-            disabled={creating || !selectedProjectId || !selectedBoardId || !title.trim()}
-            className="h-10 px-7 bg-gradient-to-r from-[#005bc4] to-[#4388fd] text-white text-sm font-semibold rounded-xl transition-all disabled:opacity-40 shadow-lg shadow-blue-500/20 hover:shadow-xl active:scale-[0.98] flex items-center gap-2"
-          >
-            {creating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
-            Create Ticket
-          </button>
-        </div>
+          {/* Attachments */}
+          <div className="space-y-1.5">
+            <label className="text-sm font-semibold text-main flex items-center justify-between">
+              Attachments (Up to 10 Items)
+              <span className="text-xs font-normal text-muted">{attachedFiles.length}/10 uploaded</span>
+            </label>
+            <div className="border border-dashed border-main rounded-xl p-4 flex flex-col items-center justify-center gap-2 hover:bg-input transition-colors relative flex-1 min-h-[100px]">
+              <input 
+                type="file" 
+                multiple 
+                accept="image/png, image/jpeg, image/jpg, application/pdf" 
+                onChange={handleFileChange}
+                disabled={attachedFiles.length >= 10}
+                className="absolute inset-0 w-full h-full opacity-0 cursor-pointer disabled:cursor-not-allowed"
+              />
+              <ImageIcon className="w-6 h-6 text-muted" />
+              <p className="text-sm font-medium text-main text-center">Drag and drop or click to upload</p>
+              <p className="text-[11px] text-muted text-center font-medium">PNG, JPG, PDF up to 5MB</p>
+            </div>
+            
+            {attachedFiles.length > 0 && (
+              <div className="flex flex-wrap gap-2 mt-2">
+                {attachedFiles.map((file, idx) => (
+                  <div key={idx} className="relative w-16 h-16 rounded overflow-hidden border border-main group bg-input shrink-0">
+                    {file.type === 'application/pdf' ? (
+                      <div className="w-full h-full flex items-center justify-center text-[10px] font-black tracking-widest uppercase text-red-500 bg-red-50 dark:bg-red-950/20">
+                        PDF
+                      </div>
+                    ) : (
+                      <img src={URL.createObjectURL(file)} alt="preview" className="w-full h-full object-cover" />
+                    )}
+                    <button 
+                      type="button"
+                      onClick={() => setAttachedFiles(prev => prev.filter((_, i) => i !== idx))}
+                      className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center"
+                    >
+                      <X className="w-4 h-4 text-white" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+          </form>
+          {/* Footer */}
+          <div className="px-6 py-4 bg-input border-t border-main flex gap-3 justify-end">
+            <button 
+              type="button"
+              onClick={onClose} 
+              className="h-10 px-5 bg-card border border-main text-muted text-sm font-semibold rounded-xl hover:bg-input transition-all"
+            >
+              Cancel
+            </button>
+            <button 
+              form="create-ticket-form"
+              type="submit"
+              disabled={creating || !selectedProjectId || !selectedBoardId || !title.trim()}
+              className="h-10 px-7 bg-gradient-to-r from-[#005bc4] to-[#4388fd] text-white text-sm font-semibold rounded-xl transition-all disabled:opacity-40 shadow-lg shadow-blue-500/20 hover:shadow-xl active:scale-[0.98] flex items-center gap-2"
+            >
+              {creating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
+              Create Ticket
+            </button>
+          </div>
+        </>
+        )}
       </div>
     </div>
   );

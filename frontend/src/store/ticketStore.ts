@@ -15,7 +15,7 @@ interface TicketState {
   setLoading: (loading: boolean) => void;
   setError: (error: string | null) => void;
   setTickets: (tickets: Ticket[]) => void;
-  fetchTickets: (projectId?: string, boardId?: string) => Promise<void>;
+  fetchTickets: (filters?: any) => Promise<void>;
   fetchDeletedTickets: (projectId: string) => Promise<void>;
   addTicket: (ticket: Ticket) => void;
   updateTicketLocal: (ticketId: string, data: Partial<Ticket>) => void;
@@ -47,10 +47,10 @@ export const useTicketStore = create<TicketState>((set) => ({
     loading: false 
   }),
 
-  fetchTickets: async (projectId, boardId) => {
+  fetchTickets: async (filters: any = {}) => {
     set({ loading: true, error: null });
     try {
-      const res = await getTickets(projectId ? { projectId, boardId } : {});
+      const res = await getTickets(filters);
       if (res.success) {
         let ticketData: Ticket[] = [];
         if (Array.isArray(res.data)) {

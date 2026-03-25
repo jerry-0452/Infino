@@ -7,6 +7,9 @@ import { CustomError } from '../utils/CustomError';
 import { HTTP_STATUS } from '../constants';
 import { addEmailJob } from '../jobs/emailJob';
 import { EmailJobType } from '../types/Queue';
+import { User } from '../models/User';
+import bcrypt from 'bcryptjs';
+import jwt from 'jsonwebtoken';
 
 export const createShareLinkService = async (
   ticketId: string, 
@@ -41,7 +44,10 @@ export const getSharedTicketService = async (token: string) => {
   }
 
   const ticket = await Ticket.findById(share.ticketId)
-    .populate('projectId')
+    .populate({
+      path: 'projectId',
+      populate: { path: 'members.userId', select: 'firstName lastName email' }
+    })
     .populate('assignedUsers', 'firstName lastName email');
     
   if (!ticket || (ticket as any).isDeleted) throw new CustomError('Ticket is no longer available', HTTP_STATUS.NOT_FOUND);
@@ -93,4 +99,75 @@ export const revokeShareLinkService = async (token: string, userId: string) => {
   share.isActive = false;
   await share.save();
   return { success: true };
+};
+
+export const joinThroughShareService = async (token: string, userData: any) => {
+  const share = await TicketShare.findOne({ token, isActive: true });
+  if (!share) throw new CustomError('Invalid or inactive share link', HTTP_STATUS.NOT_FOUND);
+  if (new Date() > share.expiresAt) throw new CustomError('Share link has expired', HTTP_STATUS.GONE);
+
+  const ticket = await Ticket.findById(share.ticketId);
+  if (!ticket) throw new CustomError('Ticket not found', HTTP_STATUS.NOT_FOUND);
+
+  let user = await User.findOne({ email: userData.email.toLowerCase() });
+
+  if (!user) {
+    // Create new user for onboarding
+    const hashed = await bcrypt.hash(userData.password, 10);
+    user = await User.create({
+      firstName: userData.firstName,
+      lastName: userData.lastName,
+      email: userData.email.toLowerCase(),
+      password: hashed,
+      isVerified: 'verified' // Auto-verify for share-based onboarding as requested
+    });
+  }
+
+  // Add user to project if not already a member
+  const project = await Project.findById(ticket.projectId);
+  if (project) {
+    const isProjectMember = project.members.some(m => m.userId.toString() === user!._id.toString());
+    if (!isProjectMember) {
+      project.members.push({
+        userId: user._id as string,
+        permissions: {
+          canView: true,
+          canCreateTicket: true,
+          canEditTicket: share.permission === 'EDIT',
+          canDeleteTicket: false
+        }
+      });
+      await project.save();
+    }
+
+    // Ensure user has membership in the organization too
+    const isOrgMember = user.memberships?.some(m => m.organizationId.toString() === project.organizationId.toString());
+    if (!isOrgMember) {
+      if (!user.memberships) user.memberships = [];
+      user.memberships.push({
+        organizationId: project.organizationId,
+        role: 'MEMBER',
+        joinedAt: new Date()
+      });
+      await user.save();
+    }
+  }
+
+  // Generate JWT
+  const authToken = jwt.sign(
+    { userId: user._id, memberships: user.memberships },
+    process.env.JWT_SECRET || 'secret',
+    { expiresIn: '1d' }
+  );
+
+  return { 
+    token: authToken, 
+    user: { 
+      userId: user._id, 
+      firstName: user.firstName, 
+      lastName: user.lastName, 
+      email: user.email, 
+      memberships: user.memberships 
+    } 
+  };
 };

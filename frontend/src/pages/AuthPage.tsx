@@ -44,27 +44,25 @@ export default function AuthPage() {
             <Logo size="lg" />
          </div>
 
-         <div className="w-full max-w-[420px] animate-in fade-in slide-in-from-bottom-4 duration-700 mt-12 lg:mt-0">
-            <div className="mb-10 space-y-3">
-              <h2 className="text-3xl font-bold tracking-tight text-slate-900">
-                {view === 'login' ? 'Welcome back' : view === 'signup' ? 'Create an account' : 'Reset password'}
-              </h2>
-              <p className="text-slate-500 text-sm">
-                {view === 'login' ? 'Enter your credentials to access your workspace.' : view === 'signup' ? 'Get started with Infino today. It takes less than a minute.' : 'Enter your email to receive a recovery link.'}
-              </p>
-            </div>
+         <div className="w-full max-w-[520px] animate-in fade-in slide-in-from-bottom-4 duration-700 mt-12 lg:mt-0">
+            <div className="bg-white border border-slate-200 rounded-3xl p-10 shadow-xl shadow-slate-200/50">
+              <div className="mb-8 space-y-3">
+                <h2 className="text-3xl font-black tracking-tight text-slate-900 translate-x-[-1px]">
+                  {view === 'login' ? 'Welcome back' : view === 'signup' ? 'Create an account' : 'Reset password'}
+                </h2>
+                <p className="text-slate-500 text-sm font-medium">
+                  {view === 'login' ? 'Enter your credentials to access your workspace.' : view === 'signup' ? 'Get started with Infino today. It takes less than a minute.' : 'Enter your email to receive a recovery link.'}
+                </p>
+              </div>
 
-            <div className="bg-white border border-slate-200 rounded-3xl p-8 shadow-xl shadow-slate-200/50">
-              {view === 'login' && <LoginForm onForgot={() => setView('forgot')} />}
-              {view === 'signup' && <SignupForm />}
+              {view === 'login' && <LoginForm onForgot={() => setView('forgot')} onSignup={() => setView('signup')} />}
+              {view === 'signup' && <SignupForm onLogin={() => setView('login')} />}
               {view === 'forgot' && <ForgotPasswordForm onBack={() => setView('login')} />}
             </div>
 
             <div className="mt-8 text-center text-sm text-slate-500">
-              {view === 'login' ? (
-                <p>Don't have an account? <button onClick={() => setView('signup')} className="text-blue-600 hover:text-blue-800 font-semibold transition-colors">Sign up</button></p>
-              ) : (
-                <p>Already have an account? <button onClick={() => setView('login')} className="text-blue-600 hover:text-blue-800 font-semibold transition-colors">Sign in</button></p>
+              {view === 'forgot' && (
+                <p>Remembered your password? <button onClick={() => setView('login')} className="text-blue-600 hover:text-blue-800 font-semibold transition-colors">Sign in</button></p>
               )}
             </div>
          </div>

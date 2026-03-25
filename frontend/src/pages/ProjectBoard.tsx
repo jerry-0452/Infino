@@ -45,7 +45,6 @@ export default function ProjectBoard() {
     deletedTickets,
     searchQuery,
     setSearchQuery,
-    setTickets,
     fetchTickets,
     fetchDeletedTickets,
     restoreTicketLocal,
@@ -83,7 +82,7 @@ export default function ProjectBoard() {
   useEffect(() => {
     if (!id || !activeBoard?._id) return;
     fetchColumns(id, activeBoard._id);
-    fetchTickets(id, activeBoard._id);
+    fetchTickets({ projectId: id, boardId: activeBoard._id });
     if (showHistory) fetchDeletedTickets(id);
   }, [id, activeBoard?._id, showHistory, fetchColumns, fetchTickets, fetchDeletedTickets]);
 
@@ -107,7 +106,7 @@ export default function ProjectBoard() {
       fetchBoards(id);
       if (activeBoard?._id) {
         fetchColumns(id, activeBoard._id);
-        fetchTickets(id, activeBoard._id);
+        fetchTickets({ projectId: id, boardId: activeBoard._id });
       }
     };
 
@@ -120,21 +119,12 @@ export default function ProjectBoard() {
   }, [id, activeBoard?._id, fetchBoards, fetchColumns, fetchTickets]);
 
   useEffect(() => {
-    if (!id) return;
-    const timeout = setTimeout(async () => {
-      if (!activeBoard?._id) return;
-      try {
-        const res: any = await api.get('/tickets', {
-          params: { projectId: id, boardId: activeBoard._id, search: searchQuery || undefined },
-        });
-        if (res.success) {
-          const nextTickets = Array.isArray(res.data) ? res.data : res.data?.columns?.flatMap((column: any) => column.tickets || []) || [];
-          setTickets(nextTickets);
-        }
-      } catch {}
-    }, 250);
+    if (!id || !activeBoard?._id) return;
+    const timeout = setTimeout(() => {
+      fetchTickets({ projectId: id, boardId: activeBoard._id, search: searchQuery || undefined });
+    }, 400);
     return () => clearTimeout(timeout);
-  }, [id, activeBoard?._id, searchQuery, setTickets]);
+  }, [id, activeBoard?._id, searchQuery, fetchTickets]);
 
   const boardTickets = useMemo(
     () => tickets.filter((ticket) => ticket.projectId === id && (!activeBoard?._id || ticket.boardId === activeBoard._id)),

@@ -11,6 +11,9 @@ import collaborationRoutes from './collaborationRoutes';
 import notificationRoutes from './notificationRoutes';
 import aiRoutes from './aiRoutes';
 import boardRoutes from './boardRoutes';
+import uploadRoutes from './uploadRoutes';
+import metadataRoutes from './metadataRoutes';
+import userRoutes from './userRoutes';
 
 const router = Router();
 
@@ -26,5 +29,8 @@ router.use('/collaboration', collaborationRoutes);
 router.use('/notifications', notificationRoutes);
 router.use('/ai', aiRoutes);
 router.use('/boards', boardRoutes);
+router.use('/upload', uploadRoutes);
+router.use('/metadata', metadataRoutes);
+router.use('/users', userRoutes);
 
 export default router;

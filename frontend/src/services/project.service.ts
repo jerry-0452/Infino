@@ -17,3 +17,9 @@ export const updateBoard = (boardId: string, data: { name?: string; description?
 export const deleteBoard = (boardId: string): Promise<any> => api.delete(`/boards/${boardId}`);
 export const duplicateBoard = (boardId: string, data?: { targetProjectId?: string; name?: string }): Promise<any> =>
   api.post(`/boards/${boardId}/duplicate`, data || {});
+
+export const createColumn = (projectId: string, data: { name: string; boardId: string; order?: number; color?: string }): Promise<any> =>
+  api.post(`/columns/${projectId}`, data);
+
+export const updateColumn = (columnId: string, data: { name?: string; order?: number; color?: string }): Promise<any> =>
+  api.put(`/columns/${columnId}`, data);

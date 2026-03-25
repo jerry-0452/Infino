@@ -22,6 +22,7 @@ export const createTicketSchema = Joi.object({
     isDone: Joi.boolean().default(false),
     order: Joi.number().default(0)
   })).default([]),
+  attachedFiles: Joi.array().items(Joi.string()).max(10).default([]),
 });
 
 export const updateTicketSchema = Joi.object({
@@ -44,6 +45,7 @@ export const updateTicketSchema = Joi.object({
     assignedTo: Joi.string().optional().allow(null, ''),
     createdAt: Joi.date().optional(),
   })).optional(),
+  attachedFiles: Joi.array().items(Joi.string()).max(10).optional(),
 });
 
 export const updateTicketStatusSchema = Joi.object({

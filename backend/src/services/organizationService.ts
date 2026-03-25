@@ -3,12 +3,16 @@ import { User } from '../models/User';
 import { Invite } from '../models/Invite';
 import { CustomError } from '../utils/CustomError';
 import { HTTP_STATUS } from '../constants';
+import { seedDefaults } from './metadataService';
 
 export const createOrganizationService = async (name: string, userId: string) => {
   const organization = await Organization.create({
     name,
     createdBy: userId,
   });
+
+  // Seed default priorities and scopes
+  await seedDefaults(organization._id);
 
   // Add the creator as an ADMIN member immediately
   await User.findByIdAndUpdate(userId, {
@@ -37,24 +41,41 @@ export const getUserOrganizationsService = async (userId: string) => {
   return orgs;
 };
 
-export const getOrganizationMembersService = async (orgId: string) => {
-  const users = await User.find({ 'memberships.organizationId': orgId }).select('firstName lastName email memberships');
-  const invites = await Invite.find({
+export const getOrganizationMembersService = async (orgId: string, search?: string) => {
+  const query: any = { 'memberships.organizationId': orgId };
+  const inviteQuery: any = {
     organizationId: orgId,
     status: 'PENDING',
     expiresAt: { $gt: new Date() }
-  }).select('email role status createdAt expiresAt');
+  };
+
+  if (search) {
+    const searchRegex = { $regex: search, $options: 'i' };
+    query.$or = [
+      { firstName: searchRegex },
+      { lastName: searchRegex },
+      { email: searchRegex }
+    ];
+    inviteQuery.email = searchRegex;
+  }
+
+  const users = await User.find(query).select('firstName lastName email memberships');
+  const invites = await Invite.find(inviteQuery).select('email role status designation createdAt expiresAt');
 
   // Format to return members with their specific roles for this org
-  const activeMembers = users.map(u => ({
-    _id: u._id,
-    firstName: u.firstName,
-    lastName: u.lastName,
-    email: u.email,
-    role: u.memberships.find(m => m.organizationId.toString() === orgId.toString())?.role || 'MEMBER',
-    status: 'ACTIVE',
-    type: 'MEMBER'
-  }));
+  const activeMembers = users.map(u => {
+    const membership = u.memberships.find(m => m.organizationId.toString() === orgId.toString());
+    return {
+      _id: u._id,
+      firstName: u.firstName,
+      lastName: u.lastName,
+      email: u.email,
+      role: membership?.role || 'MEMBER',
+      designation: membership?.designation || '',
+      status: 'ACTIVE',
+      type: 'MEMBER'
+    };
+  });
 
   const pendingMembers = invites.map(invite => ({
     _id: invite._id,
@@ -62,6 +83,7 @@ export const getOrganizationMembersService = async (orgId: string) => {
     lastName: '',
     email: invite.email,
     role: invite.role,
+    designation: invite.designation,
     status: invite.status,
     type: 'INVITE',
     invitedAt: invite.createdAt,

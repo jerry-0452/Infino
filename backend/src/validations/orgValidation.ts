@@ -12,6 +12,9 @@ export const inviteMemberSchema = Joi.object({
     'string.email': 'Invalid email address',
   }),
   role: Joi.string().valid('ADMIN', 'MEMBER', 'VIEWER').default('MEMBER'),
+  designation: Joi.string().trim().required().messages({
+    'string.empty': 'Designation is required',
+  }),
 });
 
 export const acceptInviteSchema = Joi.object({

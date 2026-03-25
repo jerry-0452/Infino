@@ -9,11 +9,12 @@ const UserSchema = new Schema(
     lastName: { type: String, required: true },
     email: { type: String, required: true, unique: true, index: true },
     password: { type: String, required: true },
-    isVerified: { type: Boolean, default: false },
+    isVerified: { type: Schema.Types.Mixed, default: false },
     memberships: [
       {
         organizationId: { type: String, ref: 'Organization' },
         role: { type: String, enum: ['ADMIN', 'MEMBER', 'VIEWER'], required: true },
+        designation: { type: String },
         joinedAt: { type: Date, default: Date.now },
       },
     ],

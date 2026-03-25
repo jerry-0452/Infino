@@ -5,6 +5,7 @@ export type Role = 'ADMIN' | 'MEMBER' | 'VIEWER';
 export interface IMembership {
   organizationId: string;
   role: Role;
+  designation?: string;
   joinedAt: Date;
 }
 
@@ -14,7 +15,7 @@ export interface IUser extends Document<string> {
   lastName: string;
   email: string;
   password?: string;
-  isVerified: boolean;
+  isVerified: any;
   memberships: IMembership[];
   createdAt: Date;
   updatedAt: Date;

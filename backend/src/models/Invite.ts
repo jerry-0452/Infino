@@ -8,6 +8,7 @@ const InviteSchema = new Schema(
     email: { type: String, required: true, lowercase: true, trim: true, index: true },
     organizationId: { type: String, ref: 'Organization', required: true },
     role: { type: String, enum: ['ADMIN', 'MEMBER', 'VIEWER'], default: 'MEMBER' },
+    designation: { type: String, required: true },
     token: { type: String, required: true, unique: true },
     isUsed: { type: Boolean, default: false },
     status: { type: String, enum: ['PENDING', 'ACCEPTED', 'EXPIRED'], default: 'PENDING', index: true },

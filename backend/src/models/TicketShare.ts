@@ -1,11 +1,11 @@
 import { Schema, model, Document } from 'mongoose';
 
 export interface ITicketShare extends Document {
-  ticketId: Schema.Types.ObjectId;
+  ticketId: string;
   token: string;
   permission: 'VIEW' | 'EDIT';
   expiresAt: Date;
-  createdBy: Schema.Types.ObjectId;
+  createdBy: string;
   isActive: boolean;
   accessCount: number;
   lastAccessedAt?: Date;
@@ -17,11 +17,11 @@ export interface ITicketShare extends Document {
 }
 
 const ticketShareSchema = new Schema<ITicketShare>({
-  ticketId: { type: Schema.Types.ObjectId, ref: 'Ticket', required: true, index: true },
+  ticketId: { type: String, ref: 'Ticket', required: true, index: true },
   token: { type: String, required: true, unique: true, index: true },
   permission: { type: String, enum: ['VIEW', 'EDIT'], default: 'VIEW' },
   expiresAt: { type: Date, required: true },
-  createdBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+  createdBy: { type: String, ref: 'User', required: true },
   isActive: { type: Boolean, default: true },
   accessCount: { type: Number, default: 0 },
   lastAccessedAt: { type: Date },

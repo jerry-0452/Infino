@@ -6,7 +6,8 @@ import {
   acceptMembershipInvite, 
   getInviteInfoDetails,
   getOrganizationMembers,
-  getOrganizationInvites
+  getOrganizationInvites,
+  removeMember
 } from '../controllers/organizationController';
 import { asyncHandler } from '../utils/asyncHandler';
 import { authMiddleware } from '../middlewares/auth';
@@ -21,5 +22,6 @@ router.post('/accept-invite', asyncHandler(acceptMembershipInvite));
 router.get('/invite-info', asyncHandler(getInviteInfoDetails));
 router.get('/members', authMiddleware, asyncHandler(getOrganizationMembers));
 router.get('/invites', authMiddleware, adminOnly, asyncHandler(getOrganizationInvites));
+router.delete('/members/:userId', authMiddleware, adminOnly, asyncHandler(removeMember));
 
 export default router;

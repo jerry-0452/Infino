@@ -67,7 +67,7 @@ export const registerUserService = async (data: any) => {
     throw new CustomError('Last name must contain only standard alphabet characters', HTTP_STATUS.BAD_REQUEST);
   }
 
-  const user = await User.create({ firstName, lastName, email: lowerEmail, password: hashed, isVerified: true });
+  const user = await User.create({ firstName, lastName, email: lowerEmail, password: hashed, isVerified: false });
 
   // Send verification email
   const token = uuidv4();
@@ -89,11 +89,16 @@ export const verifyEmailService = async (token: string) => {
     throw new CustomError('Token expired', HTTP_STATUS.BAD_REQUEST);
   }
 
-  await User.findByIdAndUpdate(record.userId, { isVerified: true });
+  await User.findByIdAndUpdate(record.userId, { isVerified: 'verified' });
+  const user = await User.findById(record.userId);
+  if (user && (!user.memberships || user.memberships.length === 0)) {
+    await autoCreateOrgForUser(user._id.toString(), user.email);
+  }
   await EmailToken.findByIdAndDelete(record._id);
 
-  return { message: 'Email verified successfully. You can now log in.' };
+  return { message: 'Email verified successfully. Your organization has been created and you can now log in.' };
 };
+
 
 import { OAuth2Client } from 'google-auth-library';
 const client = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
@@ -108,7 +113,7 @@ export const loginUserService = async (data: any) => {
   const match = await bcrypt.compare(password, user.password as string);
   if (!match) throw new CustomError('The password you entered is incorrect. Please try again.', HTTP_STATUS.UNAUTHORIZED);
 
-  // if (!user.isVerified) throw new CustomError('Your account is not activated. Please verify your email first.', HTTP_STATUS.UNAUTHORIZED);
+  if (!user.isVerified) throw new CustomError('Your account is not activated. Please verify your email first.', HTTP_STATUS.UNAUTHORIZED);
 
   // If user has no org, auto-create from email domain
   if (!user.memberships || user.memberships.length === 0) {

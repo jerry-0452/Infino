@@ -2,8 +2,9 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { useAuthStore } from './store/authStore';
 import { useUIStore } from './store/uiStore';
 import { useEffect, Suspense, lazy, type ReactElement } from 'react';
-import { GoogleOAuthProvider } from '@react-oauth/google';
 import { getMyOrganizations } from './services/organization.service';
+import { CreateProjectModal } from './modules/project/CreateProjectModal';
+import { CreateTicketModal } from './modules/ticket/CreateTicketModal';
 
 const AuthPage = lazy(() => import('./pages/AuthPage'));
 const DashboardOverview = lazy(() => import('./pages/DashboardOverview'));
@@ -56,7 +57,7 @@ const AppRoutes = () => (
 
 export default function App() {
   const { loading, token, currentOrg, setOrg } = useAuthStore();
-  const { theme } = useUIStore();
+  const { theme, isProjectModalOpen, setProjectModal, isTicketModalOpen, setTicketModal } = useUIStore();
 
   useEffect(() => {
     const darkThemes = ['dark', 'soft_dark', 'nord', 'dracula', 'synthwave', 'mocha'];
@@ -83,13 +84,22 @@ export default function App() {
 
   if (loading) return <FallbackLoader />;
 
-  const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID || '';
-  
   return (
-    <GoogleOAuthProvider clientId={googleClientId}>
-      <BrowserRouter>
-        <AppRoutes />
-      </BrowserRouter>
-    </GoogleOAuthProvider>
+    <BrowserRouter>
+      <AppRoutes />
+      {token && (
+        <>
+          <CreateProjectModal
+            isOpen={isProjectModalOpen}
+            onClose={() => setProjectModal(false)}
+          />
+          <CreateTicketModal
+            isOpen={isTicketModalOpen}
+            onClose={() => setTicketModal(false)}
+          />
+        </>
+      )}
+    </BrowserRouter>
   );
 }
+

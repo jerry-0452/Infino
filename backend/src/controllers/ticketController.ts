@@ -25,7 +25,9 @@ import {
   toggleChecklistItemService,
   deleteChecklistItemService,
   getCalendarTicketsService,
-  assignUsersService
+  assignUsersService,
+  addCommentService,
+  deleteCommentService
 } from '../services/ticketService';
 import Joi from 'joi';
 
@@ -153,4 +155,21 @@ export const toggleChecklistItem = async (req: AuthRequest, res: Response) => {
 export const deleteChecklistItem = async (req: AuthRequest, res: Response) => {
   await deleteChecklistItemService(req.params.id as string, req.params.itemId as string, req.user!.userId);
   sendResponse(res, HTTP_STATUS.OK, true, 'Checklist item deleted');
+};
+
+export const addComment = async (req: AuthRequest, res: Response) => {
+  const schema = Joi.object({
+    text: Joi.string().required().min(1).max(2000),
+  });
+
+  const { error, value } = schema.validate(req.body);
+  if (error) throw new CustomError(error.details[0].message, HTTP_STATUS.BAD_REQUEST);
+
+  const data = await addCommentService(req.params.id as string, value.text, req.user!.userId, req.activeOrgId as string);
+  sendResponse(res, HTTP_STATUS.OK, true, 'Comment added successfully', data);
+};
+
+export const deleteComment = async (req: AuthRequest, res: Response) => {
+  const data = await deleteCommentService(req.params.id as string, req.params.commentId as string, req.user!.userId, req.activeOrgId as string);
+  sendResponse(res, HTTP_STATUS.OK, true, 'Comment deleted successfully', data);
 };

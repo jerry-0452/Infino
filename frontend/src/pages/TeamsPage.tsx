@@ -3,7 +3,7 @@ import { formatDistanceToNow } from 'date-fns';
 import { Sidebar } from '../modules/dashboard/Sidebar';
 import { Navbar } from '../modules/dashboard/Navbar';
 import { useAuthStore } from '../store/authStore';
-import { getMembers } from '../services/organization.service';
+import { getMembers, removeMember } from '../services/organization.service';
 import { sendInvite } from '../services/invite.service';
 import { getSocket } from '../services/socket';
 import type { TeamEntry } from '../types';
@@ -21,6 +21,7 @@ import {
   ShieldCheck,
   ChevronDown,
   Clock3,
+  Briefcase,
 } from 'lucide-react';
 
 export default function TeamsPage() {
@@ -30,15 +31,17 @@ export default function TeamsPage() {
   const [showInvite, setShowInvite] = useState(false);
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteRole, setInviteRole] = useState('MEMBER');
+  const [inviteDesignation, setInviteDesignation] = useState('');
   const [inviting, setInviting] = useState(false);
   const [inviteSuccess, setInviteSuccess] = useState('');
   const [inviteError, setInviteError] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
+  const [activeTab, setActiveTab] = useState<'TEAM' | 'INVITES'>('TEAM');
 
-  const fetchTeamEntries = async () => {
+  const fetchTeamEntries = async (q?: string) => {
     setLoading(true);
     try {
-      const res: any = await getMembers();
+      const res: any = await getMembers(q);
       if (res.success) {
         setEntries(res.data);
       }
@@ -50,8 +53,11 @@ export default function TeamsPage() {
   };
 
   useEffect(() => {
-    fetchTeamEntries();
-  }, []);
+    const timer = setTimeout(() => {
+      fetchTeamEntries(searchQuery);
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
 
   useEffect(() => {
     const orgId = typeof currentOrg === 'string' ? currentOrg : currentOrg?._id;
@@ -72,17 +78,18 @@ export default function TeamsPage() {
 
   const handleInvite = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!inviteEmail.trim()) return;
+    if (!inviteEmail.trim() || !inviteDesignation.trim()) return;
 
     setInviting(true);
     setInviteError('');
     setInviteSuccess('');
 
     try {
-      const res: any = await sendInvite(inviteEmail.trim(), inviteRole);
+      const res: any = await sendInvite(inviteEmail.trim(), inviteRole, inviteDesignation.trim());
       if (res.success) {
         setInviteSuccess(`Invitation sent to ${inviteEmail.trim()}`);
         setInviteEmail('');
+        setInviteDesignation('');
         await fetchTeamEntries();
         setTimeout(() => setInviteSuccess(''), 3000);
       }
@@ -93,13 +100,33 @@ export default function TeamsPage() {
     }
   };
 
+  const handleRemoveMember = async (userId: string) => {
+    if (!window.confirm('Are you sure you want to remove this member?')) return;
+    
+    try {
+      const res: any = await removeMember(userId);
+      if (res.success) {
+        await fetchTeamEntries();
+      }
+    } catch (err: any) {
+      alert(err.message || 'Failed to remove member');
+    }
+  };
+
   const filteredEntries = useMemo(() => {
     const query = searchQuery.toLowerCase();
-    return entries.filter((entry) => {
-      const fullName = `${entry.firstName} ${entry.lastName}`.trim().toLowerCase();
-      return fullName.includes(query) || entry.email.toLowerCase().includes(query) || entry.status.toLowerCase().includes(query);
+    const tabFiltered = entries.filter((entry) => {
+      if (activeTab === 'TEAM') return entry.status === 'ACTIVE';
+      if (activeTab === 'INVITES') return entry.status === 'PENDING';
+      return true;
     });
-  }, [entries, searchQuery]);
+
+    return tabFiltered.filter((entry) => {
+      const fullName = `${entry.firstName} ${entry.lastName}`.trim().toLowerCase();
+      const designationMatch = entry.designation?.toLowerCase().includes(query);
+      return fullName.includes(query) || entry.email.toLowerCase().includes(query) || designationMatch;
+    });
+  }, [entries, searchQuery, activeTab]);
 
   const getRoleIcon = (role: string) => {
     switch (role.toUpperCase()) {
@@ -142,6 +169,9 @@ export default function TeamsPage() {
   const activeCount = entries.filter((entry) => entry.status === 'ACTIVE').length;
   const pendingCount = entries.filter((entry) => entry.status === 'PENDING').length;
 
+  const currentOrgId = typeof currentOrg === 'string' ? currentOrg : currentOrg?._id;
+  const isAdmin = user?.memberships?.find(m => m.organizationId === currentOrgId)?.role === 'ADMIN';
+
   return (
     <div className="flex h-screen w-full overflow-hidden bg-main text-main font-inter transition-colors">
       <Sidebar />
@@ -150,24 +180,36 @@ export default function TeamsPage() {
 
         <div className="flex-1 overflow-y-auto custom-scrollbar">
           <div className="px-6 py-5 border-b border-main bg-card flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
-            <div className="space-y-2">
+            <div className="space-y-4 w-full lg:w-auto">
               <div>
-                <h1 className="text-xl font-bold text-main">Team</h1>
+                <h1 className="text-xl font-bold text-main">Teams</h1>
                 <p className="text-muted text-sm mt-0.5">{orgName} workspace members and invitations</p>
               </div>
-              <div className="flex flex-wrap gap-2">
-                <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-input border border-main text-main">
-                  {activeCount} active
-                </span>
-                <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-500/10 border border-amber-200/60 text-amber-700">
-                  {pendingCount} pending
-                </span>
+              
+              <div className="flex items-center gap-1 p-1 bg-input border border-main rounded-xl w-fit">
+                <button
+                  onClick={() => setActiveTab('TEAM')}
+                  className={`px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 ${activeTab === 'TEAM' ? 'bg-card text-[var(--accent)] shadow-sm' : 'text-muted hover:text-main'}`}
+                >
+                  <Users className="w-4 h-4" />
+                  My Team ({activeCount})
+                </button>
+                <button
+                  onClick={() => setActiveTab('INVITES')}
+                  className={`px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 ${activeTab === 'INVITES' ? 'bg-card text-[var(--accent)] shadow-sm' : 'text-muted hover:text-main'}`}
+                >
+                  <Clock3 className="w-4 h-4" />
+                  Invitations ({pendingCount})
+                </button>
               </div>
             </div>
 
             <button
-              onClick={() => setShowInvite(!showInvite)}
-              className="h-9 px-4 bg-accent text-white rounded-md text-sm font-semibold hover:opacity-90 transition flex items-center gap-2"
+              onClick={() => {
+                setShowInvite(!showInvite);
+                setActiveTab('INVITES');
+              }}
+              className="h-10 px-5 bg-[var(--accent)] text-white rounded-xl text-sm font-bold hover:opacity-90 transition shadow-lg shadow-blue-600/20 flex items-center gap-2"
             >
               <UserPlus className="w-4 h-4" /> Invite Member
             </button>
@@ -186,15 +228,27 @@ export default function TeamsPage() {
                 </div>
               )}
 
-              <form onSubmit={handleInvite} className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_180px_auto_auto] gap-3">
+              <form onSubmit={handleInvite} className="grid grid-cols-1 lg:grid-cols-[1fr,1fr,160px,auto,auto] gap-3">
                 <div className="relative">
                   <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted" />
                   <input
                     type="email"
-                    placeholder="Business email address"
-                    className="w-full pl-9 pr-3 h-10 bg-input border border-main rounded-md text-sm text-main focus:outline-none focus:border-[var(--accent)]"
+                    placeholder="Business email"
+                    className="w-full pl-9 pr-3 h-10 bg-input border border-main rounded-xl text-sm text-main focus:outline-none focus:border-[var(--accent)]"
                     value={inviteEmail}
                     onChange={(e) => setInviteEmail(e.target.value)}
+                    required
+                  />
+                </div>
+
+                <div className="relative">
+                  <Briefcase className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted" />
+                  <input
+                    type="text"
+                    placeholder="Designation (e.g. Lead Designer)"
+                    className="w-full pl-9 pr-3 h-10 bg-input border border-main rounded-xl text-sm text-main focus:outline-none focus:border-[var(--accent)]"
+                    value={inviteDesignation}
+                    onChange={(e) => setInviteDesignation(e.target.value)}
                     required
                   />
                 </div>
@@ -204,7 +258,7 @@ export default function TeamsPage() {
                   <select
                     value={inviteRole}
                     onChange={(e) => setInviteRole(e.target.value)}
-                    className="w-full pl-9 pr-8 h-10 bg-input border border-main rounded-md text-sm text-main focus:outline-none focus:border-[var(--accent)] appearance-none cursor-pointer"
+                    className="w-full pl-9 pr-8 h-10 bg-input border border-main rounded-xl text-sm text-main focus:outline-none focus:border-[var(--accent)] appearance-none cursor-pointer"
                   >
                     <option value="MEMBER">Member</option>
                     <option value="ADMIN">Admin</option>
@@ -215,8 +269,8 @@ export default function TeamsPage() {
 
                 <button
                   type="submit"
-                  disabled={inviting || !inviteEmail.trim()}
-                  className="h-10 px-4 bg-accent text-white rounded-md text-sm font-semibold hover:opacity-90 transition disabled:opacity-50 flex items-center justify-center gap-2"
+                  disabled={inviting || !inviteEmail.trim() || !inviteDesignation.trim()}
+                  className="h-10 px-6 bg-[var(--accent)] text-white rounded-xl text-sm font-bold hover:opacity-90 transition disabled:opacity-50 flex items-center justify-center gap-2 shadow-sm"
                 >
                   {inviting ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Send Invite'}
                 </button>
@@ -224,7 +278,7 @@ export default function TeamsPage() {
                 <button
                   type="button"
                   onClick={() => setShowInvite(false)}
-                  className="h-10 px-3 bg-input border border-main text-muted rounded-md text-sm hover:text-main transition"
+                  className="h-10 w-10 flex items-center justify-center bg-input border border-main text-muted rounded-xl hover:text-red-500 transition"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -271,31 +325,48 @@ export default function TeamsPage() {
                         <div className="min-w-0 flex-1">
                           <div className="flex items-start justify-between gap-3">
                             <div className="min-w-0">
-                              <h3 className="text-sm font-semibold text-main truncate group-hover:text-[var(--accent)] transition-colors">
+                              <h3 className="text-sm font-bold text-main truncate group-hover:text-[var(--accent)] transition-colors flex items-center gap-2">
                                 {displayName}
+                                {entry._id === user?._id && <span className="text-[10px] bg-accent/10 text-accent px-1.5 py-0.5 rounded-md font-black italic">YOU</span>}
                               </h3>
                               <p className="text-xs text-muted truncate mt-0.5">{entry.email}</p>
+                              {entry.designation && (
+                                <p className="text-[11px] text-[var(--accent)] font-bold mt-1.5 flex items-center gap-1.5">
+                                  <Briefcase className="w-3 h-3" />
+                                  {entry.designation}
+                                </p>
+                              )}
                             </div>
                             <div className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider border shrink-0 ${getStatusBadge(entry.status)}`}>
-                              {entry.status === 'PENDING' ? <Clock3 className="w-3 h-3" /> : <CheckCircle2 className="w-3 h-3" />}
+                              {entry.status === 'PENDING' ? <Clock3 className="w-3 h-3" /> : <ShieldCheck className="w-3 h-3" />}
                               {entry.status}
                             </div>
+                            {isAdmin && entry._id !== user?._id && (
+                              <button
+                                onClick={() => handleRemoveMember(entry._id)}
+                                className="p-1 px-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-all"
+                                title="Remove Member"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            )}
                           </div>
 
-                          <div className="mt-3 flex flex-wrap items-center gap-2">
+                          <div className="mt-4 pt-3 border-t border-main/50 flex flex-wrap items-center justify-between gap-2">
                             <div className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider border ${getRoleBadge(entry.role)}`}>
                               {getRoleIcon(entry.role)}
                               {entry.role}
                             </div>
 
                             {entry.status === 'PENDING' && (
-                              <div className="text-[11px] text-muted">
-                                Invited {formatDistanceToNow(new Date(entry.invitedAt || entry.expiresAt || Date.now()), { addSuffix: true })}
+                              <div className="text-[11px] text-muted flex items-center gap-1.5">
+                                <Clock3 className="w-3 h-3" />
+                                {formatDistanceToNow(new Date(entry.invitedAt || entry.expiresAt || Date.now()), { addSuffix: true })}
                               </div>
                             )}
 
                             {entry.status === 'ACTIVE' && (
-                              <div className="text-[11px] text-emerald-600 font-medium">Can receive task assignments</div>
+                              <div className="text-[10px] text-emerald-600 font-bold uppercase tracking-[0.1em]">Authenticated</div>
                             )}
                           </div>
                         </div>

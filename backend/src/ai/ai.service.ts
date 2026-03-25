@@ -3,6 +3,8 @@ import { geminiProvider } from './providers/gemini.provider';
 import { openrouterProvider } from './providers/openrouter.provider';
 import { nvidiaProvider } from './providers/nvidia.provider';
 import { grokProvider } from './providers/grok.provider';
+import { cerebrasProvider } from './providers/cerebras.provider';
+import { openaiProvider } from './providers/openai.provider';
 
 // Provider registry
 const providerMap: Record<string, AIProvider> = {
@@ -10,12 +12,14 @@ const providerMap: Record<string, AIProvider> = {
   openrouter: openrouterProvider,
   nvidia: nvidiaProvider,
   grok: grokProvider,
+  cerebras: cerebrasProvider,
+  openai: openaiProvider,
 };
 
 // Default fallback chains per task complexity
-const COMPLEX_CHAIN: AIProvider[] = [geminiProvider, grokProvider, openrouterProvider, nvidiaProvider];
-const MEDIUM_CHAIN: AIProvider[]  = [openrouterProvider, grokProvider, geminiProvider, nvidiaProvider];
-const FAST_CHAIN: AIProvider[]    = [grokProvider, nvidiaProvider, openrouterProvider, geminiProvider];
+const COMPLEX_CHAIN: AIProvider[] = [geminiProvider, cerebrasProvider, grokProvider, openaiProvider, openrouterProvider, nvidiaProvider];
+const MEDIUM_CHAIN: AIProvider[]  = [cerebrasProvider, grokProvider, geminiProvider, openaiProvider, openrouterProvider, nvidiaProvider];
+const FAST_CHAIN: AIProvider[]    = [cerebrasProvider, grokProvider, nvidiaProvider, openaiProvider, openrouterProvider, geminiProvider];
 
 class AIService {
 
@@ -119,6 +123,8 @@ Return ONLY this JSON:
       { id: 'gemini',     name: 'Google Gemini',         description: 'Best for complex structured generation' },
       { id: 'grok',       name: 'Grok (Groq)',           description: 'Ultra-fast inference with Llama 3.3' },
       { id: 'openrouter', name: 'OpenRouter',            description: 'Multi-model gateway with broad compatibility' },
+      { id: 'cerebras',   name: 'Cerebras (Llama 3)',    description: 'Ultra-fast inference with dedicated hardware' },
+      { id: 'openai',     name: 'OpenAI (Multi-Key)',    description: 'Global fallback using GPT-4o-mini' },
       { id: 'nvidia',     name: 'NVIDIA NIM',            description: 'Enterprise-grade Llama 3 inference' },
     ];
   }

@@ -1,5 +1,15 @@
 export type Role = 'ADMIN' | 'MEMBER' | 'VIEWER';
-export type Priority = 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
+export type Priority = string;
+
+export interface TicketMetadata {
+  _id: string;
+  name: string;
+  label: string;
+  type: 'PRIORITY' | 'SCOPE' | 'STATUS';
+  color?: string;
+  icon?: string;
+  order: number;
+}
 
 export interface BaseResponse<T = any> {
   success: boolean;
@@ -19,6 +29,7 @@ export interface User {
 export interface IMembership {
   organizationId: string;
   role: Role;
+  designation?: string;
   joinedAt: string;
 }
 
@@ -62,6 +73,7 @@ export interface TeamEntry {
   lastName: string;
   email: string;
   role: Role;
+  designation?: string;
   status: 'ACTIVE' | 'PENDING' | 'ACCEPTED' | 'EXPIRED';
   type: 'MEMBER' | 'INVITE';
   invitedAt?: string;
@@ -75,6 +87,19 @@ export interface IChecklistItem {
   order: number;
   assignedTo?: string;
   createdAt?: string;
+}
+
+export interface Comment {
+  _id: string;
+  text: string;
+  createdBy: string;
+  userName?: string;
+  createdAt: string;
+}
+
+export interface AssignmentHistory {
+  userId: string;
+  assignedAt: string;
 }
 
 export interface IAttachment {
@@ -96,7 +121,8 @@ export interface Ticket {
   columnId?: string;
   previousColumnId?: string | null;
   status: string;
-  scope?: string;
+  attachedFiles?: string[];
+  scope: string;
   color?: string;
   activityCount: number;
   assignedUsers: User[];
@@ -108,6 +134,8 @@ export interface Ticket {
   deletedAt?: string | null;
   deletedBy?: string | null;
   isDeleted?: boolean;
+  comments?: Comment[];
+  assignmentHistory?: AssignmentHistory[];
   tags: string[];
   updatedAt: string;
   createdAt: string;

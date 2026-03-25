@@ -9,7 +9,6 @@ const TicketSchema = new Schema(
     description: { type: String, trim: true },
     priority: { 
       type: String, 
-      enum: ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'], 
       default: 'MEDIUM',
       index: true 
     },
@@ -25,7 +24,6 @@ const TicketSchema = new Schema(
     color: { type: String, default: '' },
     scope: { 
       type: String, 
-      enum: ['FRONTEND', 'BACKEND', 'DATABASE', 'DEVOPS', 'UI/UX', 'QA', 'OTHER'], 
       default: 'OTHER',
       index: true 
     },
@@ -49,6 +47,7 @@ const TicketSchema = new Schema(
         createdAt: { type: Date, default: Date.now },
       },
     ],
+    attachedFiles: [{ type: String }],
     tags: [{ type: String }],
     labels: [{ type: String, index: true }], // References Label IDs
     sprintId: { type: String, ref: 'Sprint', index: true, default: null },
@@ -57,6 +56,21 @@ const TicketSchema = new Schema(
     activityCount: { type: Number, default: 0 },
     estimatedTime: { type: Number, default: 0 }, // in minutes
     actualTime: { type: Number, default: 0 }, // in minutes
+    assignmentHistory: [
+      {
+        userId: { type: String, ref: 'User' },
+        assignedAt: { type: Date, default: Date.now }
+      }
+    ],
+    comments: [
+      {
+        _id: { type: String, default: uuidv4 },
+        text: { type: String, required: true },
+        createdBy: { type: String, ref: 'User', required: true },
+        userName: { type: String }, // Denormalized for display speed
+        createdAt: { type: Date, default: Date.now },
+      },
+    ],
     isDeleted: { type: Boolean, default: false, index: true },
     deletedAt: { type: Date, default: null, index: true },
     deletedBy: { type: String, ref: 'User', default: null },

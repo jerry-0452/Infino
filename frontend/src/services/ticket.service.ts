@@ -12,6 +12,13 @@ export const createTicket = (data: any): Promise<any> => {
   return api.post('/tickets', data);
 };
 
+export const uploadAttachments = async (formData: FormData) => {
+  const res = await api.post('/upload/attachments', formData, {
+    headers: { 'Content-Type': 'multipart/form-data' }
+  });
+  return res;
+};
+
 export const updateTicket = (id: string, data: any): Promise<any> => {
   return api.put(`/tickets/${id}`, data);
 };
@@ -51,4 +58,12 @@ export const toggleChecklistItem = (ticketId: string, itemId: string): Promise<a
 
 export const deleteChecklistItem = (ticketId: string, itemId: string): Promise<any> => {
   return api.delete(`/tickets/${ticketId}/checklist/${itemId}`);
+};
+
+export const addComment = (ticketId: string, text: string): Promise<any> => {
+  return api.post(`/tickets/${ticketId}/comments`, { text });
+};
+
+export const deleteComment = (ticketId: string, commentId: string): Promise<any> => {
+  return api.delete(`/tickets/${ticketId}/comments/${commentId}`);
 };

@@ -13,6 +13,17 @@ export interface ITicketColumn extends Document<string> {
   createdAt: Date;
 }
 
+export interface ITicketMetadata extends Document<string> {
+  _id: string;
+  name: string; // Identifier like "HIGH"
+  label: string; // Display name like "High"
+  type: 'PRIORITY' | 'SCOPE' | 'STATUS';
+  color?: string;
+  icon?: string;
+  order: number;
+  organizationId: string;
+}
+
 export interface IChecklistItem {
   _id: string;
   title: string;
@@ -20,6 +31,19 @@ export interface IChecklistItem {
   order: number;
   assignedTo?: string; // User ID
   createdAt: Date;
+}
+
+export interface IComment {
+  _id: string;
+  text: string;
+  createdBy: string; // User ID
+  userName?: string; // Denormalized for display speed
+  createdAt: Date;
+}
+
+export interface IAssignmentRecord {
+  userId: string;
+  assignedAt: Date;
 }
 
 export interface IAttachment {
@@ -35,7 +59,8 @@ export interface ITicket extends Document<string> {
   _id: string;
   title: string;
   description?: string;
-  priority: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
+  priority: string;
+  scope: string;
   projectId: string;
   boardId: string;
   organizationId: string;
@@ -48,6 +73,7 @@ export interface ITicket extends Document<string> {
   color?: string;
   checklist: IChecklistItem[];
   attachments: IAttachment[];
+  attachedFiles?: string[];
   tags: string[];
   activityCount: number;
   estimatedTime?: number;
@@ -56,6 +82,8 @@ export interface ITicket extends Document<string> {
   parentTicketId?: string | null; 
   isSubtask: boolean;
   labels: string[]; // Label IDs
+  comments: IComment[];
+  assignmentHistory: IAssignmentRecord[];
   isDeleted: boolean;
   deletedAt?: Date | null;
   deletedBy?: string | null;

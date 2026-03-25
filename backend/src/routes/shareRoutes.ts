@@ -3,15 +3,17 @@ import {
   createShareLink, 
   getSharedTicket, 
   shareTicketByEmail, 
-  revokeShareLink 
+  revokeShareLink,
+  joinThroughShare
 } from '../controllers/shareController';
 import { authMiddleware } from '../middlewares/auth';
 import { asyncHandler } from '../utils/asyncHandler';
 
 const router = Router();
 
-// Public route for viewing shared ticket
+// Public routes for viewing and joining via share link
 router.get('/public/:token', asyncHandler(getSharedTicket));
+router.post('/public/:token/join', asyncHandler(joinThroughShare));
 
 // Protected routes for managing shares
 router.use(authMiddleware);

@@ -11,6 +11,7 @@ interface AuthState {
   setOrg: (org: any) => void;
   logout: () => void;
   updateMemberships: (memberships: any[]) => void;
+  updateUser: (user: User) => void;
 }
 
 export const useAuthStore = create<AuthState>()(
@@ -33,6 +34,13 @@ export const useAuthStore = create<AuthState>()(
           if (!state.user) return state;
           const newUser = { ...state.user, memberships };
           return { user: newUser };
+        });
+      },
+      updateUser: (user) => {
+        set((state) => {
+          if (!state.user) return { user };
+          // Preserve memberships when updating other profile details
+          return { user: { ...user, memberships: state.user.memberships } };
         });
       },
       logout: () => {

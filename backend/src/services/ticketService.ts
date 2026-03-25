@@ -114,37 +114,52 @@ export const createTicketService = async (data: any, userId: string, orgId: stri
   // Auto-assign column if not provided
   let columnId = data.columnId;
   if (!columnId) {
-    // Find the first column (usually "To Do") for THIS PROJECT
-    let defaultColumn = await TicketColumn.findOne({ 
-      projectId: data.projectId,
-      boardId: data.boardId,
-      organizationId: orgId, 
-      name: { $regex: /^to\s*do$/i }
-    });
-    
-    if (!defaultColumn) {
-      defaultColumn = await TicketColumn.findOne({ 
+    // If status is provided, try to find matching column
+    if (data.status) {
+      const matchingCol = await findMatchingColumnForStatus({
         projectId: data.projectId,
         boardId: data.boardId,
-        organizationId: orgId 
-      }).sort({ order: 1 });
+        organizationId: orgId,
+        status: data.status
+      });
+      if (matchingCol) {
+        columnId = matchingCol._id;
+      }
     }
-    
-    if (!defaultColumn) {
-      // Create default columns for the PROJECT if somehow missing
-      defaultColumn = await TicketColumn.create({ 
-        name: 'To Do', 
+
+    if (!columnId) {
+      // Find the first column (usually "To Do") for THIS PROJECT
+      let defaultColumn = await TicketColumn.findOne({ 
         projectId: data.projectId,
         boardId: data.boardId,
         organizationId: orgId, 
-        order: 0 
+        name: { $regex: /^to\s*do$/i }
       });
-      await TicketColumn.create({ name: 'In Progress', projectId: data.projectId, boardId: data.boardId, organizationId: orgId, order: 1 });
-      await TicketColumn.create({ name: 'QA', projectId: data.projectId, boardId: data.boardId, organizationId: orgId, order: 2 });
-      await TicketColumn.create({ name: 'Done', projectId: data.projectId, boardId: data.boardId, organizationId: orgId, order: 3 });
+      
+      if (!defaultColumn) {
+        defaultColumn = await TicketColumn.findOne({ 
+          projectId: data.projectId,
+          boardId: data.boardId,
+          organizationId: orgId 
+        }).sort({ order: 1 });
+      }
+      
+      if (!defaultColumn) {
+        // Create default columns for the PROJECT if somehow missing
+        defaultColumn = await TicketColumn.create({ 
+          name: 'To Do', 
+          projectId: data.projectId,
+          boardId: data.boardId,
+          organizationId: orgId, 
+          order: 0 
+        });
+        await TicketColumn.create({ name: 'In Progress', projectId: data.projectId, boardId: data.boardId, organizationId: orgId, order: 1 });
+        await TicketColumn.create({ name: 'QA', projectId: data.projectId, boardId: data.boardId, organizationId: orgId, order: 2 });
+        await TicketColumn.create({ name: 'Done', projectId: data.projectId, boardId: data.boardId, organizationId: orgId, order: 3 });
+      }
+      
+      columnId = defaultColumn._id;
     }
-    
-    columnId = defaultColumn._id;
   } else {
     const column = await TicketColumn.findOne({ _id: columnId, projectId: data.projectId, boardId: data.boardId });
     if (!column) throw new CustomError('Target column not found or does not belong to this project', HTTP_STATUS.NOT_FOUND);
@@ -161,6 +176,10 @@ export const createTicketService = async (data: any, userId: string, orgId: stri
     boardId: data.boardId,
     organizationId: orgId,
     createdBy: userId,
+    assignmentHistory: (data.assignedUsers || []).map((uid: string) => ({
+      userId: uid,
+      assignedAt: new Date()
+    }))
   });
 
   logActivity(orgId, data.projectId, newTicket._id, userId, 'TICKET_CREATED', 'TICKET', { title: newTicket.title });
@@ -189,6 +208,16 @@ export const getTicketsService = async (filters: any) => {
       { title: { $regex: filters.search, $options: 'i' } },
       { description: { $regex: filters.search, $options: 'i' } }
     ];
+  }
+
+  if (filters.fromDate || filters.toDate) {
+    query.createdAt = {};
+    if (filters.fromDate) query.createdAt.$gte = new Date(filters.fromDate);
+    if (filters.toDate) {
+      const end = new Date(filters.toDate);
+      end.setHours(23, 59, 59, 999);
+      query.createdAt.$lte = end;
+    }
   }
 
   const tickets = await Ticket.find(query)
@@ -273,9 +302,18 @@ export const assignUsersService = async (ticketId: string, userIds: string[], us
       }
    });
 
-   const oldAssignees = new Set(ticket.assignedUsers);
-   ticket.assignedUsers = uniqueUsers;
-   await ticket.save();
+    const oldAssignees = new Set(ticket.assignedUsers);
+    ticket.assignedUsers = uniqueUsers;
+
+    // Track new assignments in history
+    uniqueUsers.forEach(uid => {
+      if (!oldAssignees.has(uid)) {
+        if (!ticket.assignmentHistory) ticket.assignmentHistory = [];
+        ticket.assignmentHistory.push({ userId: uid, assignedAt: new Date() });
+      }
+    });
+
+    await ticket.save();
 
    const populatedTicket = await Ticket.findById(ticketId).populate('assignedUsers', 'firstName lastName email');
    const assignedNames = populatedTicket?.assignedUsers.map((u: any) => `${u.firstName} ${u.lastName}`).join(', ');
@@ -432,6 +470,55 @@ export const deleteChecklistItemService = async (ticketId: string, itemId: strin
 
   logActivity(ticket.organizationId, ticket.projectId, ticketId, userId, 'CHECKLIST_ITEM_DELETED', 'TICKET', { itemId });
   return ticket.checklist;
+};
+
+export const addCommentService = async (ticketId: string, text: string, userId: string, orgId: string) => {
+  const ticket = await Ticket.findOne({ _id: ticketId, organizationId: orgId });
+  if (!ticket) throw new CustomError('Ticket not found', HTTP_STATUS.NOT_FOUND);
+
+  const user = await User.findById(userId);
+  const newComment = {
+    text,
+    createdBy: userId,
+    userName: user ? `${user.firstName} ${user.lastName}` : 'Unknown User',
+    createdAt: new Date()
+  };
+
+  if (!ticket.comments) ticket.comments = [];
+  ticket.comments.push(newComment as any);
+  await ticket.save();
+
+  logActivity(orgId, ticket.projectId, ticketId, userId, 'COMMENT_ADDED', 'TICKET', { text: text.substring(0, 50) });
+  
+  // Notify other assignees
+  ticket.assignedUsers.forEach(uid => {
+    if (uid !== userId) {
+      notifyUser(uid, orgId, 'COMMENT', `New comment on ${ticket.title}: ${text.substring(0, 30)}...`, ticketId, 'New Comment');
+    }
+  });
+
+  return ticket.comments;
+};
+
+export const deleteCommentService = async (ticketId: string, commentId: string, userId: string, orgId: string) => {
+  const ticket = await Ticket.findOne({ _id: ticketId, organizationId: orgId });
+  if (!ticket) throw new CustomError('Ticket not found', HTTP_STATUS.NOT_FOUND);
+
+  const comment = ticket.comments?.find(c => String((c as any)._id) === String(commentId));
+  if (!comment) throw new CustomError('Comment not found', HTTP_STATUS.NOT_FOUND);
+
+  // Only the creator or an admin/manager (via checkTicketEditAccess) should delete
+  // For simplicity, let's allow the creator and ticket editor to delete
+  const user = await User.findById(userId);
+  if (String(comment.createdBy) !== String(userId) && !checkTicketEditAccess(user!, ticket)) {
+     throw new CustomError('You do not have permission to delete this comment', HTTP_STATUS.FORBIDDEN);
+  }
+
+  ticket.comments = ticket.comments?.filter(c => String((c as any)._id) !== String(commentId)) as any;
+  await ticket.save();
+
+  logActivity(orgId, ticket.projectId, ticketId, userId, 'COMMENT_DELETED', 'TICKET', { commentId });
+  return ticket.comments;
 };
 
 export const deleteTicketService = async (ticketId: string, userId: string) => {

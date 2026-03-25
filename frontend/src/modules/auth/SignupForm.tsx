@@ -3,7 +3,7 @@ import { registerUser } from '../../services/auth.service';
 import { isBusinessEmail, getPasswordStrength } from '../../utils/validators';
 import { Mail, Lock, User, Loader2, ArrowRight } from 'lucide-react';
 
-export const SignupForm = () => {
+export const SignupForm = ({ onLogin }: { onLogin: () => void }) => {
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState('');
@@ -52,7 +52,7 @@ export const SignupForm = () => {
           Please check your inbox to continue.
         </p>
         <button 
-          onClick={() => window.location.href = '/login'} 
+          onClick={onLogin} 
           className="w-full py-3.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-2xl text-sm transition-all focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 outline-none shadow-lg shadow-blue-600/25"
         >
           Back to login
@@ -164,20 +164,28 @@ export const SignupForm = () => {
         )}
       </div>
 
-      <button 
-        type="submit" 
-        className="w-full mt-3 py-3.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-2xl text-sm transition-all duration-300 flex items-center justify-center gap-2 group disabled:opacity-70 disabled:cursor-wait shadow-lg shadow-blue-600/25"
-        disabled={loading}
-      >
-        {loading ? (
-          <Loader2 className="w-4 h-4 animate-spin" />
-        ) : (
-          <>
-            Create Account
-            <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
-          </>
-        )}
-      </button>
+      <div className="flex flex-col gap-4 mt-1">
+        <button 
+          type="submit" 
+          className="w-full py-3.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-2xl text-sm transition-all duration-300 flex items-center justify-center gap-2 group disabled:opacity-70 disabled:cursor-wait shadow-lg shadow-blue-600/25"
+          disabled={loading}
+        >
+          {loading ? (
+            <Loader2 className="w-4 h-4 animate-spin" />
+          ) : (
+            <>
+              Create Account
+              <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+            </>
+          )}
+        </button>
+
+        <div className="text-center pt-1">
+           <p className="text-xs text-slate-500 font-medium tracking-tight">
+             Already have an account? <button type="button" onClick={onLogin} className="text-blue-600 hover:text-blue-800 font-bold transition-colors">Sign in</button>
+           </p>
+        </div>
+      </div>
     </form>
   );
 };

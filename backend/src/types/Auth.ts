@@ -5,6 +5,7 @@ export interface IInvite extends Document<string> {
   email: string;
   organizationId: string;
   role: 'ADMIN' | 'MEMBER' | 'VIEWER';
+  designation: string;
   token: string;
   isUsed: boolean;
   status: 'PENDING' | 'ACCEPTED' | 'EXPIRED';

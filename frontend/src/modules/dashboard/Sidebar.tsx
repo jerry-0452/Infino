@@ -77,15 +77,16 @@ export const Sidebar = () => {
         </div>
 
         <div>
-          <div className="flex items-center justify-between px-3 mb-2">
-            <label className="text-[10px] font-semibold uppercase tracking-wider text-muted">Projects</label>
-            <button 
-              onClick={() => setProjectModal(true)}
-              className="p-1 hover:bg-card/60 text-muted hover:text-[var(--accent)] rounded-md transition-all"
-            >
-              <Plus className="w-3.5 h-3.5" />
-            </button>
-          </div>
+          <div className="flex items-center justify-between group px-1">
+                  <span className="text-[10px] font-black text-muted/60 uppercase tracking-[0.2em] group-hover:text-blue-500/60 transition-colors">Projects</span>
+                  <button 
+                    onClick={() => setProjectModal(true)}
+                    className="p-1 hover:bg-blue-50 dark:hover:bg-blue-900/30 text-muted hover:text-blue-600 rounded-md transition-all active:scale-90"
+                    title="New Project"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                  </button>
+                </div>
           <div className="space-y-0.5">
             {projects.slice(0, 8).map((project) => {
               const isActive = location.pathname === `/project/${project._id}`;

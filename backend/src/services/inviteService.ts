@@ -36,6 +36,7 @@ export const sendInviteService = async (
   email: string,
   organizationId: string,
   role: string = 'MEMBER',
+  designation: string,
   invitedBy?: string
 ) => {
   const normalizedEmail = email.toLowerCase().trim();
@@ -65,6 +66,7 @@ export const sendInviteService = async (
     token,
     expiresAt,
     role,
+    designation,
     invitedBy,
     status: 'PENDING',
     isUsed: false,
@@ -127,6 +129,7 @@ export const acceptInviteService = async (token: string, firstName: string, last
         memberships: {
           organizationId: invite.organizationId,
           role: invite.role,
+          designation: invite.designation,
           joinedAt: new Date()
         }
       },
@@ -149,6 +152,7 @@ export const acceptInviteService = async (token: string, firstName: string, last
         {
           organizationId: invite.organizationId,
           role: invite.role,
+          designation: invite.designation,
           joinedAt: new Date()
         }
       ],

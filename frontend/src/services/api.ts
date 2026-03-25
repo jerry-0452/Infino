@@ -44,9 +44,15 @@ api.interceptors.response.use(
     // Only force logout on 401 for NON-auth endpoints
     // This prevents the interceptor from interfering with login/register attempts
     if (status === 401 && !url.includes('/auth/')) {
+      // Clear persistence and redirect
+      localStorage.removeItem('infino-auth-storage');
       localStorage.removeItem('token');
       localStorage.removeItem('user');
-      window.location.href = '/login';
+      
+      // Prevent infinite redirect loops
+      if (window.location.pathname !== '/login') {
+        window.location.href = '/login';
+      }
       return Promise.reject(error.response?.data || error);
     }
 

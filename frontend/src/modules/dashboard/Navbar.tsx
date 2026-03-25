@@ -1,4 +1,5 @@
 import { useEffect, useState, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../../store/authStore';
 import { NotificationDropdown } from './NotificationDropdown';
 import { Search, Plus, Command, Palette, ChevronDown } from 'lucide-react';
@@ -27,16 +28,27 @@ export const Navbar = ({ onNewTicket }: { onNewTicket?: () => void }) => {
 
   const currentTheme = THEMES.find(t => t.id === theme) || THEMES[0];
 
+  const navigate = useNavigate();
+  const [search, setSearch] = useState('');
+
+  const handleSearch = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!search.trim()) return;
+    navigate(`/tickets?search=${encodeURIComponent(search.trim())}`);
+  };
+
   return (
     <header className="h-14 bg-card border-b border-main flex items-center justify-between px-6 z-30 sticky top-0 font-inter transition-colors duration-300">
       
       {/* Search */}
-      <div className="flex items-center flex-1 max-w-md">
+      <form onSubmit={handleSearch} className="flex items-center flex-1 max-w-md">
         <div className="relative w-full">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted" />
           <input 
             type="text" 
             placeholder="Search tickets, projects..." 
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
             className="w-full h-9 pl-9 pr-10 text-sm bg-input border border-main rounded-lg focus:outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/10 text-main placeholder-[var(--text-muted)] transition-all font-medium"
           />
           <div className="absolute inset-y-0 right-0 pr-2.5 flex items-center pointer-events-none">
@@ -45,7 +57,7 @@ export const Navbar = ({ onNewTicket }: { onNewTicket?: () => void }) => {
             </div>
           </div>
         </div>
-      </div>
+      </form>
 
       <div className="flex items-center gap-3 pl-6">
         

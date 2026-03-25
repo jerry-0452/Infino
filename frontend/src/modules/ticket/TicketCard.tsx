@@ -55,8 +55,13 @@ export const TicketCard = ({ ticket, onClick }: Props) => {
       <div className="flex flex-col gap-1.5">
         <div className="flex justify-between items-start gap-2">
           {/* Priority */}
-          <div className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider ${PRIORITY_STYLES[ticket.priority] || PRIORITY_STYLES.MEDIUM}`}>
-            {ticket.priority}
+          <div className="flex gap-1.5 flex-wrap">
+            <div className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider ${PRIORITY_STYLES[ticket.priority] || PRIORITY_STYLES.MEDIUM}`}>
+              {ticket.priority}
+            </div>
+            <div className="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700">
+              {ticket.status}
+            </div>
           </div>
           <span className="text-[10px] font-medium text-muted">
             #{ticket._id.substring(ticket._id.length - 4).toUpperCase()}

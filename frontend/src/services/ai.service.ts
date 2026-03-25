@@ -3,7 +3,8 @@ import api from './api';
 export type AIModel = 'gemini' | 'grok' | 'openrouter' | 'nvidia' | 'auto';
 
 export interface AIGenerateRequest {
-  prompt: string;
+  title?: string;
+  description?: string;
   model?: AIModel;
 }
 

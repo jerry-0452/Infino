@@ -6,7 +6,8 @@ import {
   createShareLinkService, 
   getSharedTicketService, 
   shareTicketByEmailService, 
-  revokeShareLinkService 
+  revokeShareLinkService,
+  joinThroughShareService
 } from '../services/shareService';
 
 export const createShareLink = async (req: AuthRequest, res: Response) => {
@@ -41,4 +42,11 @@ export const revokeShareLink = async (req: AuthRequest, res: Response) => {
 
   await revokeShareLinkService(token as string, userId);
   sendResponse(res, HTTP_STATUS.OK, true, 'Share link revoked successfully');
+};
+
+export const joinThroughShare = async (req: AuthRequest, res: Response) => {
+  const { token } = req.params;
+  const userData = req.body;
+  const data = await joinThroughShareService(token as string, userData);
+  sendResponse(res, HTTP_STATUS.OK, true, 'Successfully joined via share link', data);
 };

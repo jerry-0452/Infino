@@ -1,10 +1,14 @@
 import { useEffect, useState, useMemo } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Sidebar } from '../modules/dashboard/Sidebar';
 import { Navbar } from '../modules/dashboard/Navbar';
 import { TicketDetailModal } from '../modules/ticket/TicketDetailModal';
-import { CreateTicketModal } from '../modules/ticket/CreateTicketModal';
 import { useTicketStore } from '../store/ticketStore';
 import { useProjectStore } from '../store/projectStore';
+import { useAuthStore } from '../store/authStore';
+import { useMetadataStore } from '../store/metadataStore';
+import { useUIStore } from '../store/uiStore';
+import { CustomDatePicker } from '../components/ui/CustomCalendar';
 import { deleteTicket as apiDeleteTicket } from '../services/ticket.service';
 import {
   Search,
@@ -17,72 +21,173 @@ import {
   Target,
   Layers,
   Activity,
-  Filter as FilterIcon,
   ShieldCheck,
-  Clock,
   CheckSquare,
-  Trash2
+  Trash2,
 } from 'lucide-react';
-import { isPast, isToday, format } from 'date-fns';
+import { isPast, isToday } from 'date-fns';
 import type { Priority } from '../types';
+import { TicketCard } from '../modules/ticket/TicketCard';
+import { clsx, type ClassValue } from 'clsx';
+import { twMerge } from 'tailwind-merge';
 
-const PRIORITY_THEME: Record<string, { bg: string; text: string; dot: string }> = {
-  LOW: { bg: 'bg-slate-100 dark:bg-slate-800', text: 'text-slate-600 dark:text-slate-400', dot: 'bg-slate-500' },
-  MEDIUM: { bg: 'bg-blue-50 dark:bg-blue-900/20', text: 'text-blue-600 dark:text-blue-400', dot: 'bg-blue-500' },
-  HIGH: { bg: 'bg-orange-50 dark:bg-orange-900/20', text: 'text-orange-600 dark:text-orange-400', dot: 'bg-orange-500' },
-  CRITICAL: { bg: 'bg-red-50 dark:bg-red-900/20', text: 'text-red-600 dark:text-red-400', dot: 'bg-red-500' },
+function cn(...inputs: ClassValue[]) {
+  return twMerge(clsx(inputs));
+}
+
+// Helper to get priority theme for listing
+const getPriorityTheme = (p: string, priorities: any[]) => {
+  const meta = priorities.find(m => m.name === p);
+  if (!meta) return { bg: 'bg-slate-100 dark:bg-slate-800', text: 'text-slate-600 dark:text-slate-400', dot: 'bg-slate-500' };
+  
+  const color = meta.color || 'bg-blue-500';
+  const base = color.split('-')[1] || 'blue';
+  return {
+    bg: `bg-${base}-50 dark:bg-${base}-900/20`,
+    text: `text-${base}-600 dark:text-${base}-400`,
+    dot: color
+  };
 };
 
 export default function TicketsPage() {
   const { tickets, fetchTickets, deleteTicketAction } = useTicketStore();
-  const { projects, fetchProjects } = useProjectStore();
+  const { projects, boards, columns, fetchProjects, fetchBoards, fetchColumns } = useProjectStore();
+  const { priorities, scopes, fetchMetadata } = useMetadataStore();
+  const { user } = useAuthStore();
+  const { setTicketModal } = useUIStore();
+
+  const [searchParams] = useSearchParams();
+  const initialSearch = searchParams.get('search') || '';
 
   const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
-  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchQuery, setSearchQuery] = useState(initialSearch);
   const [filterPriority, setFilterPriority] = useState<Priority | ''>('');
   const [filterStatus, setFilterStatus] = useState('');
-  const [filterProject, setFilterProject] = useState('');
+  const [filterProject, setFilterProject] = useState(() => localStorage.getItem('infino-last-project') || '');
+  const [filterBoard, setFilterBoard] = useState(() => localStorage.getItem('infino-last-board') || '');
+  const [filterScope, setFilterScope] = useState('');
+  const [filterMyTickets, setFilterMyTickets] = useState(false);
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
   const [isDeletingTicket, setIsDeletingTicket] = useState(false);
   const [deleteError, setDeleteError] = useState('');
 
   useEffect(() => {
-    fetchTickets();
-    fetchProjects();
-  }, []);
-
-  const filteredTickets = useMemo(() => {
-    let results = [...tickets];
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
-      results = results.filter(t => t.title.toLowerCase().includes(q) || t.description?.toLowerCase().includes(q));
-    }
-    if (filterPriority) results = results.filter(t => t.priority === filterPriority);
-    if (filterStatus) results = results.filter(t => (t.status || 'TO DO').toUpperCase() === filterStatus.toUpperCase());
-    if (filterProject) results = results.filter(t => t.projectId === filterProject);
-    return results;
-  }, [tickets, searchQuery, filterPriority, filterStatus, filterProject]);
-
-  const stats = useMemo(() => {
-    return {
-      total: tickets.length,
-      ongoing: tickets.filter(t => (t.status || '').toUpperCase() === 'IN PROGRESS').length,
-      overdue: tickets.filter(t => t.dueDate && isPast(new Date(t.dueDate)) && !isToday(new Date(t.dueDate)) && t.status !== 'DONE').length,
-      critical: tickets.filter(t => t.priority === 'CRITICAL' || t.priority === 'HIGH').length,
-      done: tickets.filter(t => (t.status || '').toUpperCase() === 'DONE').length,
+    const init = async () => {
+      await fetchProjects();
+      fetchMetadata();
     };
-  }, [tickets]);
+    init();
+  }, [fetchProjects, fetchMetadata]);
+
+  // Auto-select first project if nothing in localStorage
+  useEffect(() => {
+    if (projects.length > 0 && !filterProject && !localStorage.getItem('infino-last-project')) {
+      const firstProject = projects[0]._id;
+      setFilterProject(firstProject);
+      fetchBoards(firstProject);
+    }
+  }, [projects, filterProject, fetchBoards]);
+
+  // Auto-select first board when project is selected or boards are loaded
+  useEffect(() => {
+    if (filterProject && boards.length > 0 && !filterBoard) {
+      const projectBoards = boards.filter(b => b.projectId === filterProject);
+      if (projectBoards.length > 0) {
+        setFilterBoard(projectBoards[0]._id);
+      }
+    }
+  }, [filterProject, boards, filterBoard]);
+
+  // Fetch boards when project changes
+  useEffect(() => {
+    if (filterProject) {
+      fetchBoards(filterProject);
+    } else {
+      setFilterBoard('');
+    }
+  }, [filterProject, fetchBoards]);
+
+  // Fetch columns when board changes
+  useEffect(() => {
+    if (filterProject && filterBoard) {
+      fetchColumns(filterProject, filterBoard);
+    }
+  }, [filterProject, filterBoard, fetchColumns]);
+
+  useEffect(() => {
+    // Only fetch if both project and board are selected
+    if (!filterProject || !filterBoard) {
+      return;
+    }
+
+    // Persist selections
+    localStorage.setItem('infino-last-project', filterProject);
+    localStorage.setItem('infino-last-board', filterBoard);
+
+    const timer = setTimeout(() => {
+      fetchTickets({
+        search: searchQuery || undefined,
+        priority: filterPriority || undefined,
+        status: filterStatus || undefined,
+        projectId: filterProject || undefined,
+        boardId: filterBoard || undefined,
+        scope: filterScope || undefined,
+        fromDate: dateFrom || undefined,
+        toDate: dateTo || undefined,
+        assignedUsers: (filterMyTickets && user) ? user._id : undefined
+      });
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [searchQuery, filterPriority, filterStatus, filterProject, filterBoard, filterScope, filterMyTickets, dateFrom, dateTo, user, fetchTickets]);
+
+  const filteredTickets = (!filterProject || !filterBoard) ? [] : tickets;
+
+  const statsList = useMemo(() => {
+    const total = tickets.length;
+    const overdue = tickets.filter(t => t.dueDate && isPast(new Date(t.dueDate)) && !isToday(new Date(t.dueDate)) && t.status !== 'DONE').length;
+    const critical = tickets.filter(t => t.priority === 'CRITICAL' || t.priority === 'HIGH' || t.priority === 'FIRST').length;
+
+    const base = [
+      { label: 'Total Tasks', val: total, icon: Target, color: 'text-slate-600 dark:text-slate-400' },
+      { label: 'Overdue', val: overdue, icon: AlertTriangle, color: 'text-red-600' },
+      { label: 'Critical / High', val: critical, icon: Flame, color: 'text-orange-600' },
+    ];
+
+    if (filterBoard) {
+      if (columns.length > 0) {
+        columns.forEach(col => {
+          const count = tickets.filter(t => (t.status || 'To Do').toUpperCase() === col.name.toUpperCase()).length;
+          base.push({ label: col.name, val: count, icon: ShieldCheck, color: 'text-blue-600' });
+        });
+      }
+    } else {
+      const ongoing = tickets.filter(t => (t.status || '').toUpperCase() === 'IN PROGRESS').length;
+      const done = tickets.filter(t => (t.status || '').toUpperCase() === 'DONE').length;
+      base.push({ label: 'In Progress', val: ongoing, icon: Activity, color: 'text-blue-600' });
+      base.push({ label: 'Completed', val: done, icon: ShieldCheck, color: 'text-emerald-600' });
+    }
+
+    return base;
+  }, [tickets, filterBoard, columns]);
 
   const clearFilters = () => {
     setFilterPriority('');
     setFilterStatus('');
     setFilterProject('');
+    setFilterBoard('');
     setSearchQuery('');
+    setFilterMyTickets(false);
+    setFilterScope('');
+    setDateFrom('');
+    setDateTo('');
+    localStorage.removeItem('infino-last-project');
+    localStorage.removeItem('infino-last-board');
   };
 
-  const activeFiltersCount = [filterPriority, filterStatus, filterProject].filter(Boolean).length;
+  const activeFiltersCount = [filterPriority, filterStatus, filterProject, filterBoard].filter(Boolean).length;
 
   const handleDeleteTicket = async () => {
     if (!deleteTargetId || isDeletingTicket) return;
@@ -105,7 +210,7 @@ export default function TicketsPage() {
     <div className="flex h-screen w-full overflow-hidden bg-main text-main transition-colors font-inter">
       <Sidebar />
       <main className="flex-1 flex flex-col min-w-0 overflow-hidden relative">
-        <Navbar onNewTicket={() => setIsCreateModalOpen(true)} />
+        <Navbar onNewTicket={() => setTicketModal(true)} />
 
         <div className="flex-1 overflow-y-auto custom-scrollbar p-6 space-y-6">
           
@@ -119,7 +224,7 @@ export default function TicketsPage() {
                <p className="text-sm text-muted mt-1">Manage and track your tasks across all projects.</p>
             </div>
             <button
-               onClick={() => setIsCreateModalOpen(true)}
+               onClick={() => setTicketModal(true)}
                className="h-9 px-4 bg-blue-600 text-white rounded-md text-sm font-semibold hover:bg-blue-700 transition flex items-center gap-2"
             >
                <Plus className="w-4 h-4" /> 
@@ -128,246 +233,247 @@ export default function TicketsPage() {
           </section>
 
           {/* Stats Bar */}
-          <section className="grid grid-cols-2 lg:grid-cols-5 gap-4">
-             {[
-               { label: 'Total Tasks', val: stats.total, icon: Target, color: 'text-slate-600 dark:text-slate-400' },
-               { label: 'In Progress', val: stats.ongoing, icon: Activity, color: 'text-blue-600' },
-               { label: 'Overdue', val: stats.overdue, icon: AlertTriangle, color: 'text-red-600' },
-               { label: 'Critical / High', val: stats.critical, icon: Flame, color: 'text-orange-600' },
-               { label: 'Completed', val: stats.done, icon: ShieldCheck, color: 'text-emerald-600' },
-             ].map((s, i) => (
-                <div key={i} className="bg-card border border-main p-4 rounded-lg flex items-center gap-4">
-                   <div className={`w-10 h-10 rounded-full flex items-center justify-center bg-input border border-main ${s.color}`}>
-                      <s.icon className="w-5 h-5" />
-                   </div>
-                   <div>
-                      <p className="text-xl font-bold text-main">{s.val}</p>
-                      <p className="text-xs font-semibold text-muted uppercase tracking-widest">{s.label}</p>
-                   </div>
-                </div>
-             ))}
-          </section>
+          {filterProject && filterBoard ? (
+            <section className="flex flex-wrap gap-4 animate-in fade-in slide-in-from-bottom-2 duration-500">
+               {statsList.map((s, i) => (
+                  <div key={i} className="bg-card border border-main p-4 rounded-lg flex items-center gap-4 min-w-[180px] flex-1 hover:border-[#005bc4] transition-all group">
+                     <div className={`w-10 h-10 rounded-full flex items-center justify-center bg-input border border-main transition-transform group-hover:scale-110 ${s.color}`}>
+                        <s.icon className="w-5 h-5" />
+                     </div>
+                     <div>
+                        <p className="text-xl font-bold text-main">{s.val}</p>
+                        <p className="text-xs font-semibold text-muted uppercase tracking-widest">{s.label}</p>
+                     </div>
+                  </div>
+               ))}
+            </section>
+          ) : (
+            <section className="py-12 border border-main border-dashed rounded-xl flex flex-col items-center justify-center text-center bg-card/30">
+               <Activity className="w-8 h-8 text-blue-400 mb-3 opacity-50" />
+               <p className="text-sm font-bold text-main">Select Project & Board for Dynamic Stats</p>
+               <p className="text-xs text-muted mt-1">Status distributions will automatically populate here.</p>
+            </section>
+          )}
 
           {/* Filters Bar */}
-          <section className="bg-card border border-main rounded-lg p-2.5 flex flex-col lg:flex-row items-center gap-4">
-             <div className="relative flex-1 w-full shrink-0">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-                <input
-                  className="w-full pl-9 pr-4 h-9 bg-input border border-main rounded-md text-sm text-main focus:outline-none focus:border-blue-500 transition-colors placeholder:text-muted"
-                  placeholder="Search tickets..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                />
-             </div>
+           <section className="bg-card border border-main rounded-lg p-2.5 flex flex-col items-stretch gap-4">
+              <div className="flex flex-col lg:flex-row border-b border-main pb-4 mb-2 lg:items-center gap-4">
+                <div className="relative flex-1 w-full shrink-0">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                    <input
+                      className="w-full pl-9 pr-4 h-9 bg-input border border-main rounded-md text-sm text-main focus:outline-none focus:border-blue-500 transition-colors placeholder:text-muted"
+                      placeholder="Search tickets..."
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                    />
+                </div>
 
-             <div className="flex items-center gap-2 shrink-0">
-                <select 
-                  className="h-9 px-3 bg-input border border-main rounded-md text-sm text-main outline-none focus:border-blue-500 cursor-pointer max-w-[140px]"
-                  value={filterProject}
-                  onChange={(e) => setFilterProject(e.target.value)}
-                >
-                  <option value="">All Projects</option>
-                  {projects.map(p => <option key={p._id} value={p._id}>{p.name}</option>)}
-                </select>
-
-                <select 
-                  className="h-9 px-3 bg-input border border-main rounded-md text-sm text-main outline-none focus:border-blue-500 cursor-pointer w-[120px]"
-                  value={filterPriority}
-                  onChange={(e) => setFilterPriority(e.target.value as Priority)}
-                >
-                  <option value="">Any Priority</option>
-                  <option value="CRITICAL">Critical</option>
-                  <option value="HIGH">High</option>
-                  <option value="MEDIUM">Medium</option>
-                  <option value="LOW">Low</option>
-                </select>
-
-                <select 
-                  className="h-9 px-3 bg-input border border-main rounded-md text-sm text-main outline-none focus:border-blue-500 cursor-pointer w-[120px]"
-                  value={filterStatus}
-                  onChange={(e) => setFilterStatus(e.target.value)}
-                >
-                  <option value="">Any Status</option>
-                  <option value="TO DO">To Do</option>
-                  <option value="IN PROGRESS">In Progress</option>
-                  <option value="QA">QA</option>
-                  <option value="DONE">Done</option>
-                </select>
-
-                <div className="w-px h-6 bg-[var(--border-main)] mx-1" />
-
-                <div className="flex bg-input p-1 rounded-md border border-main">
-                   <button onClick={() => setViewMode('grid')} className={`p-1.5 rounded transition-all ${viewMode === 'grid' ? 'bg-card text-blue-600 shadow-sm' : 'text-muted hover:text-main'}`}>
-                      <LayoutGrid className="w-4 h-4" />
-                   </button>
-                   <button onClick={() => setViewMode('list')} className={`p-1.5 rounded transition-all ${viewMode === 'list' ? 'bg-card text-blue-600 shadow-sm' : 'text-muted hover:text-main'}`}>
-                      <List className="w-4 h-4" />
-                   </button>
-                 </div>
-
-                 {activeFiltersCount > 0 && (
-                    <button onClick={clearFilters} className="p-2 text-slate-400 hover:text-red-500 transition-colors" title="Clear Filters">
-                       <X className="w-4 h-4" />
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <button 
+                      onClick={() => setFilterMyTickets(!filterMyTickets)}
+                      className={`h-9 px-4 rounded-md text-xs font-semibold border transition-all flex items-center gap-2 ${filterMyTickets ? 'bg-blue-600 border-blue-600 text-white' : 'bg-input border-main text-muted hover:text-main'}`}
+                    >
+                      <Activity className="w-3.5 h-3.5" />
+                      My Tickets
                     </button>
+
+                     <select 
+                       className="h-9 px-3 bg-input border border-main rounded-md text-sm text-main outline-none focus:border-blue-500 cursor-pointer max-w-[140px]"
+                       value={filterProject}
+                       onChange={(e) => {
+                         const newId = e.target.value;
+                         setFilterProject(newId);
+                         setFilterBoard(''); // Note: useEffect will auto-select the first board
+                       }}
+                     >
+                      <option value="">All Projects</option>
+                      {projects.map(p => <option key={p._id} value={p._id}>{p.name}</option>)}
+                    </select>
+
+                    {filterProject && (
+                      <select 
+                        className="h-9 px-3 bg-input border border-main rounded-md text-sm text-main outline-none focus:border-blue-500 cursor-pointer max-w-[140px]"
+                        value={filterBoard}
+                        onChange={(e) => setFilterBoard(e.target.value)}
+                      >
+                        <option value="">All Boards</option>
+                        {boards.filter(b => b.projectId === filterProject).map(b => (
+                          <option key={b._id} value={b._id}>{b.name}</option>
+                        ))}
+                      </select>
+                    )}
+
+                    <select 
+                      className="h-9 px-3 bg-input border border-main rounded-md text-sm text-main outline-none focus:border-blue-500 cursor-pointer w-[120px]"
+                      value={filterStatus}
+                      onChange={(e) => setFilterStatus(e.target.value)}
+                    >
+                      <option value="">Any Status</option>
+                      {filterBoard && columns.length > 0 ? (
+                        columns.map(c => <option key={c._id} value={c.name}>{c.name}</option>)
+                      ) : (
+                        <>
+                          <option value="TO DO">To Do</option>
+                          <option value="IN PROGRESS">In Progress</option>
+                          <option value="QA">QA</option>
+                          <option value="DONE">Done</option>
+                        </>
+                      )}
+                    </select>
+
+                    <select 
+                      className="h-9 px-3 bg-input border border-main rounded-md text-sm text-main outline-none focus:border-blue-500 cursor-pointer w-[120px]"
+                      value={filterPriority}
+                      onChange={(e) => setFilterPriority(e.target.value as Priority)}
+                    >
+                      <option value="">Any Priority</option>
+                      {priorities.map(p => <option key={p._id} value={p.name}>{p.label}</option>)}
+                    </select>
+
+                    <select 
+                      className="h-9 px-3 bg-input border border-main rounded-md text-sm text-main outline-none focus:border-blue-500 cursor-pointer w-[120px]"
+                      value={filterScope}
+                      onChange={(e) => setFilterScope(e.target.value)}
+                    >
+                      <option value="">Any Scope</option>
+                      {scopes.map(s => <option key={s._id} value={s.name}>{s.label}</option>)}
+                    </select>
+
+                    <div className="w-px h-6 bg-[var(--border-main)] mx-1" />
+
+                    <div className="flex bg-input p-1 rounded-md border border-main">
+                      <button onClick={() => setViewMode('grid')} className={`p-1.5 rounded transition-all ${viewMode === 'grid' ? 'bg-card text-blue-600 shadow-sm' : 'text-muted hover:text-main'}`}>
+                          <LayoutGrid className="w-4 h-4" />
+                      </button>
+                      <button onClick={() => setViewMode('list')} className={`p-1.5 rounded transition-all ${viewMode === 'list' ? 'bg-card text-blue-600 shadow-sm' : 'text-muted hover:text-main'}`}>
+                          <List className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    {activeFiltersCount > 0 && (
+                        <button onClick={clearFilters} className="p-2 text-slate-400 hover:text-red-500 transition-colors" title="Clear Filters">
+                          <X className="w-4 h-4" />
+                        </button>
+                    )}
+                </div>
+              </div>
+
+              {/* Date Filters */}
+              <div className="flex flex-wrap items-center gap-6 pt-2.5 border-t border-main">
+                 <div className="flex items-center gap-4">
+                    <span className="text-[10px] font-black text-muted uppercase tracking-wider">Date History:</span>
+                    <div className="flex items-center gap-3">
+                       <CustomDatePicker 
+                         label=""
+                         placeholder="From Date"
+                         value={dateFrom}
+                         onChange={setDateFrom}
+                         className="w-44"
+                       />
+                       <span className="text-xs font-bold text-muted mt-5">to</span>
+                       <CustomDatePicker 
+                         label=""
+                         placeholder="To Date"
+                         value={dateTo}
+                         onChange={setDateTo}
+                         className="w-44"
+                       />
+                    </div>
+                 </div>
+                 {(dateFrom || dateTo) && (
+                   <button onClick={() => { setDateFrom(''); setDateTo(''); }} className="mt-5 h-8 px-3 text-[10px] font-black text-red-500 uppercase tracking-widest hover:bg-red-50 dark:hover:bg-red-900/10 rounded-lg transition-colors border border-red-200 dark:border-red-900/30">
+                     Reset Timeline
+                   </button>
                  )}
               </div>
            </section>
 
           {/* Ticket List / Grid */}
           <section className="pb-10 min-h-[400px]">
-            {viewMode === 'grid' ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-                {filteredTickets.map((ticket) => {
-                  const theme = PRIORITY_THEME[ticket.priority] || PRIORITY_THEME.MEDIUM;
-                  const doneCount = ticket.checklist?.filter(c => c.isDone).length || 0;
-                  const totalCount = ticket.checklist?.length || 0;
-                  const isOverdue = ticket.dueDate && isPast(new Date(ticket.dueDate)) && !isToday(new Date(ticket.dueDate)) && ticket.status !== 'DONE';
-
-                  return (
-                    <div
-                      key={ticket._id}
-                      onClick={() => setSelectedTicketId(ticket._id)}
-                      className={`bg-white dark:bg-[#161b22] border rounded-lg p-4 hover:shadow-md cursor-pointer flex flex-col gap-3 transition-shadow ${
-                        isOverdue ? 'border-red-300 dark:border-red-900/50' : 'border-[#e1e4e8] dark:border-slate-800'
-                      }`}
-                    >
-                      <div className="flex justify-between items-start gap-2">
-                         <span className="text-xs font-medium text-slate-500">#{ticket._id.substring(ticket._id.length - 6).toUpperCase()}</span>
-                         <span className={`text-[10px] font-bold px-2 py-0.5 rounded uppercase tracking-wider ${theme.bg} ${theme.text}`}>
-                           {ticket.priority}
-                         </span>
-                      </div>
-
-                      <h3 className="text-sm font-semibold text-slate-900 dark:text-white line-clamp-2 leading-tight">
-                        {ticket.title}
-                      </h3>
-
-                      <div className="flex items-center gap-2 mt-auto pt-2">
-                         <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800 py-1 px-2 rounded-md">
-                            {isOverdue ? <AlertTriangle className="w-3.5 h-3.5 text-red-500" /> : <Clock className="w-3.5 h-3.5" />}
-                            <span className={isOverdue ? 'text-red-500 font-semibold' : ''}>
-                               {ticket.dueDate ? format(new Date(ticket.dueDate), 'MMM dd') : 'No Date'}
-                            </span>
-                         </div>
-                         {totalCount > 0 && (
-                            <div className="flex items-center gap-1 text-xs text-slate-500 dark:text-slate-400">
-                               <CheckSquare className="w-3.5 h-3.5" />
-                               <span>{doneCount}/{totalCount}</span>
-                            </div>
-                         )}
-                         <div className="ml-auto flex -space-x-1.5">
-                            {(ticket.assignedUsers || []).slice(0, 3).map((u, i) => (
-                              <div key={i} className="w-6 h-6 rounded-full bg-blue-100 dark:bg-blue-900 border border-white dark:border-slate-900 flex items-center justify-center text-[10px] font-bold text-blue-700 dark:text-blue-300 uppercase">
-                                 {u.firstName?.[0]}
-                              </div>
-                            ))}
-                         </div>
-                         <button
-                           onClick={(e) => {
-                             e.stopPropagation();
-                             setDeleteTargetId(ticket._id);
-                           }}
-                           className="p-1.5 rounded-md text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/20"
-                         >
-                           <Trash2 className="w-4 h-4" />
-                         </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            ) : (
-              <div className="bg-white dark:bg-[#161b22] border border-[#e1e4e8] dark:border-slate-800 rounded-lg overflow-hidden">
-                <table className="w-full text-left border-collapse">
-                   <thead className="bg-[#f6f8fa] dark:bg-[#0d1117] border-b border-[#e1e4e8] dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400 font-semibold">
-                      <tr>
-                         <th className="px-4 py-3 font-medium">Ticket</th>
-                         <th className="px-4 py-3 font-medium">Status</th>
-                         <th className="px-4 py-3 font-medium">Priority</th>
-                         <th className="px-4 py-3 font-medium">Due Date</th>
-                         <th className="px-4 py-3 font-medium text-right">Project</th>
-                      </tr>
-                   </thead>
-                   <tbody className="divide-y divide-[#e1e4e8] dark:divide-slate-800">
-                      {filteredTickets.map((ticket) => {
-                        const theme = PRIORITY_THEME[ticket.priority] || PRIORITY_THEME.MEDIUM;
-                        const isOverdue = ticket.dueDate && isPast(new Date(ticket.dueDate)) && !isToday(new Date(ticket.dueDate)) && ticket.status !== 'DONE';
-
-                        return (
-                          <tr
-                            key={ticket._id}
-                            onClick={() => setSelectedTicketId(ticket._id)}
-                            className="hover:bg-slate-50 dark:hover:bg-[#1c2128]/50 cursor-pointer transition-colors group"
-                          >
-                             <td className="px-4 py-3">
-                               <div className="flex flex-col gap-0.5 max-w-md">
-                                  <span className="text-sm font-semibold text-slate-900 dark:text-slate-200 group-hover:text-blue-600 truncate">{ticket.title}</span>
-                                  <span className="text-xs text-slate-500">#{ticket._id.substring(ticket._id.length - 6).toUpperCase()}</span>
+             {!filterProject || !filterBoard ? (
+               <div className="flex flex-col items-center justify-center py-20 bg-input/20 border border-main rounded-3xl animate-in fade-in duration-500">
+                  <div className="w-16 h-16 bg-blue-600/10 rounded-full flex items-center justify-center mb-4">
+                     <Layers className="w-8 h-8 text-blue-600" />
+                  </div>
+                  <h3 className="text-lg font-bold text-main">Select Project & Board</h3>
+                  <p className="text-sm text-muted max-w-xs text-center mt-2">
+                    Please select a project and a board from the filters above to view and manage tickets.
+                  </p>
+               </div>
+             ) : filteredTickets.length > 0 ? (
+               viewMode === 'grid' ? (
+                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 animate-in slide-in-from-bottom-4 duration-500">
+                   {filteredTickets.map((ticket) => (
+                     <TicketCard
+                       key={ticket._id}
+                       ticket={ticket}
+                       onClick={() => setSelectedTicketId(ticket._id)}
+                     />
+                   ))}
+                 </div>
+               ) : (
+                 <div className="bg-card border border-main rounded-2xl overflow-hidden animate-in slide-in-from-bottom-4 duration-500">
+                   <table className="w-full text-left">
+                     <thead className="bg-input/50 border-b border-main text-[11px] font-black uppercase tracking-widest text-muted">
+                       <tr>
+                         <th className="px-6 py-4">Status</th>
+                         <th className="px-6 py-4">Title</th>
+                         <th className="px-6 py-4">Priority</th>
+                         <th className="px-6 py-4">Scope</th>
+                         <th className="px-6 py-4 text-right">Action</th>
+                       </tr>
+                     </thead>
+                     <tbody className="divide-y divide-border-main">
+                       {filteredTickets.map((ticket) => {
+                         const tp = getPriorityTheme(ticket.priority, priorities);
+                         return (
+                           <tr
+                             key={ticket._id}
+                             className="hover:bg-input/30 cursor-pointer transition-all group"
+                             onClick={() => setSelectedTicketId(ticket._id)}
+                           >
+                             <td className="px-6 py-4">
+                               <span className="text-[10px] font-black uppercase tracking-tighter px-2 py-1 bg-input border border-main rounded-full">{ticket.status}</span>
+                             </td>
+                             <td className="px-6 py-4">
+                               <span className="text-sm font-bold text-main">{ticket.title}</span>
+                             </td>
+                             <td className="px-6 py-4">
+                               <div className="flex items-center gap-2">
+                                 <div className={cn("w-2 h-2 rounded-full", tp.dot)} />
+                                 <span className={cn("text-[10px] font-black uppercase", tp.text)}>{ticket.priority}</span>
                                </div>
                              </td>
-                             <td className="px-4 py-3">
-                                <span className={`text-xs font-semibold px-2 py-0.5 rounded ${ticket.status === 'DONE' ? 'bg-emerald-50 text-emerald-600' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}`}>
-                                  {ticket.status || 'TO DO'}
-                                </span>
+                             <td className="px-6 py-4">
+                               <span className="text-[10px] font-black text-muted uppercase tracking-widest">{(ticket as any).scope || 'General'}</span>
                              </td>
-                             <td className="px-4 py-3">
-                                 <span className={`text-[10px] font-bold px-2 py-0.5 rounded uppercase tracking-wider inline-flex items-center gap-1.5 ${theme.bg} ${theme.text}`}>
-                                    <span className={`w-1.5 h-1.5 rounded-full ${theme.dot}`} />
-                                    {ticket.priority}
-                                 </span>
+                             <td className="px-6 py-4 text-right">
+                               <button
+                                 onClick={(e) => { e.stopPropagation(); setDeleteTargetId(ticket._id); }}
+                                 className="p-2 text-muted/30 hover:text-red-500 hover:bg-red-500/10 rounded-lg transition-all"
+                               >
+                                 <Trash2 className="w-4 h-4" />
+                               </button>
                              </td>
-                             <td className="px-4 py-3">
-                               <div className={`flex items-center gap-1.5 text-xs ${isOverdue ? 'text-red-500 font-semibold' : 'text-slate-600 dark:text-slate-400'}`}>
-                                  {isOverdue ? <AlertTriangle className="w-3.5 h-3.5" /> : <Clock className="w-3.5 h-3.5" />}
-                                  {ticket.dueDate ? format(new Date(ticket.dueDate), 'MMM dd') : '--'}
-                               </div>
-                             </td>
-                             <td className="px-4 py-3 text-right">
-                                <div className="flex items-center justify-end gap-3">
-                                  <span className="text-xs text-slate-500 dark:text-slate-400">
-                                     {projects.find(p => p._id === ticket.projectId)?.name || 'Unknown'}
-                                  </span>
-                                  <button
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      setDeleteTargetId(ticket._id);
-                                    }}
-                                    className="p-1 rounded-md text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/20"
-                                  >
-                                    <Trash2 className="w-4 h-4" />
-                                  </button>
-                                </div>
-                             </td>
-                          </tr>
-                        );
-                      })}
-                   </tbody>
-                </table>
-              </div>
-            )}
-
-            {filteredTickets.length === 0 && (
-              <div className="text-center py-20 bg-white dark:bg-[#161b22] border border-dashed border-[#e1e4e8] dark:border-slate-800 rounded-lg flex flex-col items-center">
-                <FilterIcon className="w-10 h-10 text-slate-300 dark:text-slate-600 mb-4" />
-                <h3 className="text-lg font-semibold text-slate-900 dark:text-white mb-1">No tasks found</h3>
-                <p className="text-sm text-slate-500 mb-6">Create a new task or adjust your search filters.</p>
-                <button
-                  onClick={() => setIsCreateModalOpen(true)}
-                  className="h-9 px-4 bg-blue-600 text-white rounded-md text-sm font-semibold hover:bg-blue-700 transition flex items-center gap-2"
-                >
-                   <Plus className="w-4 h-4" /> 
-                   Create Target
-                </button>
-              </div>
-            )}
+                           </tr>
+                         );
+                       })}
+                     </tbody>
+                   </table>
+                 </div>
+               )
+             ) : (
+               <div className="flex flex-col items-center justify-center py-20 bg-input/20 border border-dashed border-main rounded-3xl">
+                 <div className="w-16 h-16 bg-muted/10 rounded-full flex items-center justify-center mb-4 text-muted">
+                   <CheckSquare className="w-8 h-8 opacity-20" />
+                 </div>
+                 <p className="text-muted font-semibold uppercase tracking-widest text-[10px]">No missions found in this sector</p>
+               </div>
+             )}
           </section>
         </div>
       </main>
 
-      <CreateTicketModal
-        isOpen={isCreateModalOpen}
-        onClose={() => setIsCreateModalOpen(false)}
-      />
       <TicketDetailModal
         ticketId={selectedTicketId}
         onClose={() => setSelectedTicketId(null)}
@@ -376,20 +482,20 @@ export default function TicketsPage() {
       {deleteTargetId && (
         <div className="fixed inset-0 z-[250] flex items-center justify-center p-4">
           <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={() => setDeleteTargetId(null)} />
-          <div className="relative w-full max-w-md rounded-2xl bg-white dark:bg-[#161b22] border border-[#e1e4e8] dark:border-slate-800 shadow-2xl p-6">
-            <h3 className="text-lg font-bold text-slate-900 dark:text-white">Delete Ticket?</h3>
-            <p className="text-sm text-slate-500 mt-2">
-              Are you sure you want to delete this ticket? It will be removed from active views and moved to history, where it can still be restored.
+          <div className="relative w-full max-w-md rounded-2xl bg-card border border-main shadow-2xl p-6">
+            <h3 className="text-lg font-bold text-main">Delete Ticket?</h3>
+            <p className="text-sm text-muted mt-2">
+              Are you sure you want to delete this ticket? It will be removed from active views and moved to history.
             </p>
             {deleteError && (
-              <div className="mt-4 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-600 dark:border-red-900/50 dark:bg-red-950/20 dark:text-red-400">
+              <div className="mt-4 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-600">
                 {deleteError}
               </div>
             )}
             <div className="mt-6 flex justify-end gap-3">
               <button
                 onClick={() => { setDeleteTargetId(null); setDeleteError(''); }}
-                className="h-10 px-4 rounded-lg border border-slate-200 dark:border-slate-700 text-sm font-semibold text-slate-600 dark:text-slate-300"
+                className="h-10 px-4 rounded-lg border border-main text-sm font-semibold text-main"
               >
                 Cancel
               </button>

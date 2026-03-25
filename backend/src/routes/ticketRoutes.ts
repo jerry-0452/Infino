@@ -14,7 +14,9 @@ import {
   toggleChecklistItem,
   deleteChecklistItem,
   getCalendarTickets,
-  assignUsers
+  assignUsers,
+  addComment,
+  deleteComment
 } from '../controllers/ticketController';
 import { asyncHandler } from '../utils/asyncHandler';
 import { authMiddleware } from '../middlewares/auth';
@@ -41,5 +43,9 @@ router.post('/:id/checklist', asyncHandler(addChecklistItem));
 router.put('/:id/checklist/:itemId', asyncHandler(updateChecklistItem));
 router.patch('/:id/checklist/:itemId/toggle', asyncHandler(toggleChecklistItem));
 router.delete('/:id/checklist/:itemId', asyncHandler(deleteChecklistItem));
+
+// Comments
+router.post('/:id/comments', asyncHandler(addComment));
+router.delete('/:id/comments/:commentId', asyncHandler(deleteComment));
 
 export default router;
