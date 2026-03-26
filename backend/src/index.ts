@@ -1,6 +1,8 @@
+import dotenv from 'dotenv';
+dotenv.config();
+
 import express from 'express';
 import cors from 'cors';
-import dotenv from 'dotenv';
 import cron from 'node-cron';
 import { createServer } from 'http';
 import path from 'path';
@@ -16,7 +18,6 @@ import { startCleanupJobs } from './jobs/cleanup';
 startDueDateJob();
 startCleanupJobs();
 
-dotenv.config();
 
 const app = express();
 const server = createServer(app);

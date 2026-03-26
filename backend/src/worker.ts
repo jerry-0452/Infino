@@ -1,8 +1,9 @@
 import dotenv from 'dotenv';
+dotenv.config();
+
 import { connectDB } from './database';
 import './workers/emailWorker';
 
-dotenv.config();
 
 console.log('👷 Background Worker process is starting...');
 
