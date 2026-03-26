@@ -2,7 +2,7 @@ import { Queue } from 'bullmq';
 import { redisConfig } from '../config/redis';
 
 export const emailQueue = new Queue('emailQueue', {
-  connection: redisConfig,
+  connection: redisConfig as any,
   defaultJobOptions: {
     attempts: 5,
     backoff: {

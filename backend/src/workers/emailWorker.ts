@@ -17,7 +17,7 @@ export const emailWorker = new Worker(
     }
   },
   { 
-    connection: redisConfig, 
+    connection: redisConfig as any, 
     concurrency: 5,
     limiter: {
       max: 10,
