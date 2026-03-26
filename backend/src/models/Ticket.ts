@@ -74,7 +74,7 @@ const TicketSchema = new Schema(
       },
     ],
     isDeleted: { type: Boolean, default: false, index: true },
-    deletedAt: { type: Date, default: null, index: true },
+    deletedAt: { type: Date, default: null },
     deletedBy: { type: String, ref: 'User', default: null },
     previousColumnId: { type: String, ref: 'TicketColumn', default: null },
     reopenedCount: { type: Number, default: 0 },
