@@ -6,9 +6,9 @@
   "scripts": {
     "dev": "nodemon --exec ts-node src/index.ts",
     "build": "tsc",
-    "worker": "ts-node src/worker.ts",
-    "start": "ts-node src/index.ts",
-    "seed": "ts-node src/scripts/seed.ts",
+    "worker": "node dist/worker.js",
+    "start": "node dist/index.js",
+    "seed": "node dist/scripts/seed.js",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "keywords": [],
