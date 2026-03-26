@@ -43,6 +43,14 @@ export const permanentlyDeleteTicket = (id: string): Promise<any> => {
   return api.delete(`/tickets/${id}/permanent`);
 };
 
+export const reopenTicket = (id: string, data: { reason: string, summary: string, ticketType: string }): Promise<any> => {
+  return api.post(`/tickets/${id}/reopen`, data);
+};
+
+export const closeTicket = (id: string): Promise<any> => {
+  return api.post(`/tickets/${id}/close`);
+};
+
 // Checklist
 export const addChecklistItem = (ticketId: string, title: string): Promise<any> => {
   return api.post(`/tickets/${ticketId}/checklist`, { title });
@@ -66,4 +74,8 @@ export const addComment = (ticketId: string, text: string): Promise<any> => {
 
 export const deleteComment = (ticketId: string, commentId: string): Promise<any> => {
   return api.delete(`/tickets/${ticketId}/comments/${commentId}`);
+};
+
+export const getTicketActivity = (id: string): Promise<any> => {
+  return api.get(`/tickets/${id}/activity`);
 };

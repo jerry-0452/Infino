@@ -2,7 +2,7 @@ import { useEffect, useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../../store/authStore';
 import { NotificationDropdown } from './NotificationDropdown';
-import { Search, Plus, Command, Palette, ChevronDown } from 'lucide-react';
+import { Search, Plus, Palette, ChevronDown } from 'lucide-react';
 import { useUIStore, THEMES } from '../../store/uiStore';
 
 export const Navbar = ({ onNewTicket }: { onNewTicket?: () => void }) => {
@@ -40,8 +40,10 @@ export const Navbar = ({ onNewTicket }: { onNewTicket?: () => void }) => {
   return (
     <header className="h-14 bg-card border-b border-main flex items-center justify-between px-6 z-30 sticky top-0 font-inter transition-colors duration-300">
       
+      <div className="flex-1" />
+
       {/* Search */}
-      <form onSubmit={handleSearch} className="flex items-center flex-1 max-w-md">
+      <form onSubmit={handleSearch} className="flex items-center flex-1 max-w-sm">
         <div className="relative w-full">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted" />
           <input 
@@ -51,11 +53,6 @@ export const Navbar = ({ onNewTicket }: { onNewTicket?: () => void }) => {
             onChange={(e) => setSearch(e.target.value)}
             className="w-full h-9 pl-9 pr-10 text-sm bg-input border border-main rounded-lg focus:outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/10 text-main placeholder-[var(--text-muted)] transition-all font-medium"
           />
-          <div className="absolute inset-y-0 right-0 pr-2.5 flex items-center pointer-events-none">
-            <div className="flex items-center gap-0.5 px-1.5 py-0.5 bg-input rounded text-[10px] font-semibold text-muted">
-              <Command className="w-2.5 h-2.5" />K
-            </div>
-          </div>
         </div>
       </form>
 

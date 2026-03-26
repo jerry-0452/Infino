@@ -17,6 +17,7 @@ export const createTicketSchema = Joi.object({
   assignedUsers: Joi.array().items(Joi.string()).default([]),
   labels: Joi.array().items(Joi.string()).default([]),
   color: Joi.string().trim().allow('').optional(),
+  sprintId: Joi.string().allow(null, '').optional(),
   checklist: Joi.array().items(Joi.object({
     title: Joi.string().trim().required(),
     isDone: Joi.boolean().default(false),
@@ -37,6 +38,7 @@ export const updateTicketSchema = Joi.object({
   assignedUsers: Joi.array().items(Joi.string()),
   labels: Joi.array().items(Joi.string()),
   color: Joi.string().trim().allow('').optional(),
+  sprintId: Joi.string().allow(null, ''),
   checklist: Joi.array().items(Joi.object({
     _id: Joi.string().optional(),
     title: Joi.string().trim().required(),

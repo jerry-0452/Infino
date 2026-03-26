@@ -10,7 +10,8 @@ import {
   isSameMonth, 
   isSameDay, 
   addDays, 
-  isToday
+  isToday,
+  isPast
 } from 'date-fns';
 import { ChevronLeft, ChevronRight, ChevronDown, Calendar as CalendarIcon } from 'lucide-react';
 import { clsx, type ClassValue } from 'clsx';
@@ -187,11 +188,13 @@ export const CustomCalendar: React.FC<CustomCalendarProps> = ({ selectedDate, on
         const isSelected = selected && isSameDay(day, selected);
         const isCurrentMonth = isSameMonth(day, monthStart);
         const isCurrentlyToday = isToday(day);
+        const isPastDay = isPast(day) && !isCurrentlyToday;
 
         days.push(
           <button
             key={day.toString()}
             type="button"
+            disabled={isPastDay}
             onClick={(e) => {
               e.preventDefault();
               e.stopPropagation();
@@ -202,7 +205,8 @@ export const CustomCalendar: React.FC<CustomCalendarProps> = ({ selectedDate, on
               "relative h-10 w-full flex items-center justify-center text-xs font-bold transition-all rounded-xl",
               !isCurrentMonth ? "text-slate-300 dark:text-slate-700 pointer-events-none opacity-0" : "text-main hover:bg-blue-50 dark:hover:bg-blue-900/30",
               isSelected && "bg-blue-600 text-white hover:bg-blue-700 shadow-lg shadow-blue-500/20",
-              isCurrentlyToday && !isSelected && "text-blue-600 after:absolute after:bottom-1.5 after:w-1 after:h-1 after:bg-blue-600 after:rounded-full"
+              isCurrentlyToday && !isSelected && "text-blue-600 after:absolute after:bottom-1.5 after:w-1 after:h-1 after:bg-blue-600 after:rounded-full",
+              isPastDay && "text-muted/30 cursor-not-allowed hover:bg-transparent"
             )}
           >
             <span>{formattedDate}</span>

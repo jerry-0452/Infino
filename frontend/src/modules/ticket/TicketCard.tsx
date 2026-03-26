@@ -1,7 +1,7 @@
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { format, isPast, isToday } from 'date-fns';
-import { CheckSquare, Clock, AlertTriangle } from 'lucide-react';
+import { format, isPast, isToday, differenceInDays } from 'date-fns';
+import { CheckSquare, Clock, AlertTriangle, Activity, CheckCircle2, Timer } from 'lucide-react';
 import type { Ticket } from '../../types';
 
 interface Props {
@@ -44,7 +44,7 @@ export const TicketCard = ({ ticket, onClick }: Props) => {
       onClick={onClick}
       className={`group relative bg-card p-2.5 rounded-lg shadow-sm border hover:border-[var(--accent)] transition-all cursor-grab active:cursor-grabbing select-none outline-none ${
         isDragging ? 'shadow-lg ring-2 ring-[var(--accent)]/20 border-[var(--accent)]' : 'border-main'
-      } ${isOverdue ? '!border-red-400' : ''}`}
+      } ${isOverdue ? '!border-red-400 ring-1 ring-red-400/20' : ''}`}
     >
       {ticket.color && (
         <div
@@ -54,14 +54,43 @@ export const TicketCard = ({ ticket, onClick }: Props) => {
       )}
       <div className="flex flex-col gap-1.5">
         <div className="flex justify-between items-start gap-2">
-          {/* Priority */}
+          {/* Labels */}
           <div className="flex gap-1.5 flex-wrap">
             <div className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider ${PRIORITY_STYLES[ticket.priority] || PRIORITY_STYLES.MEDIUM}`}>
               {ticket.priority}
             </div>
-            <div className="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700">
-              {ticket.status}
-            </div>
+
+            {ticket.backlogReason && (
+              <div className="px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-wider bg-indigo-500/10 text-indigo-500 border border-indigo-500/20">
+                {ticket.backlogReason.toUpperCase()}
+              </div>
+            )}
+            
+            {ticket.status === 'DONE' ? (
+              <div className="px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-wider bg-slate-100 text-slate-500 border border-slate-200 flex items-center gap-1">
+                <CheckCircle2 className="w-2.5 h-2.5" />
+                DONE
+              </div>
+            ) : (
+              <>
+                {isOverdue ? (
+                  <div className="px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-wider bg-red-600 text-white shadow-lg shadow-red-500/20 animate-pulse border border-red-700 flex items-center gap-1">
+                    <Clock className="w-2.5 h-2.5" />
+                    DUE
+                  </div>
+                ) : dueDate && differenceInDays(dueDate, new Date()) <= 1 ? (
+                  <div className="px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-wider bg-amber-500 text-white border border-amber-600 shadow-[0_0_8px_rgba(245,158,11,0.4)] flex items-center gap-1">
+                    <Timer className="w-2.5 h-2.5" />
+                    SOON
+                  </div>
+                ) : (
+                  <div className="px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-wider bg-emerald-600 text-white border border-emerald-700 shadow-[0_0_8px_rgba(16,185,129,0.4)] flex items-center gap-1">
+                    <Activity className="w-2.5 h-2.5" />
+                    LIVE
+                  </div>
+                )}
+              </>
+            )}
           </div>
           <span className="text-[10px] font-medium text-muted">
             #{ticket._id.substring(ticket._id.length - 4).toUpperCase()}
@@ -72,11 +101,16 @@ export const TicketCard = ({ ticket, onClick }: Props) => {
           {ticket.title}
         </h4>
         
-        {ticket.description && (
+        {ticket.backlogSummary ? (
+          <p className="text-[11px] text-indigo-500 font-bold bg-indigo-500/5 p-1.5 rounded-md border border-indigo-500/10 leading-relaxed italic">
+             "{ticket.backlogSummary}"
+          </p>
+        ) : ticket.description && (
           <p className="text-[11px] text-muted line-clamp-2 leading-relaxed font-medium">
             {ticket.description}
           </p>
         )}
+
         
         <div className="flex justify-between items-end mt-0.5 pt-2 border-t border-main">
           <div className="flex items-center gap-3">
@@ -95,17 +129,22 @@ export const TicketCard = ({ ticket, onClick }: Props) => {
              )}
           </div>
           
-          <div className="flex -space-x-1 justify-end">
+          <div className="flex -space-x-2.5 justify-end">
             {(ticket.assignedUsers || []).slice(0, 3).map((u, i) => (
               <div 
                 key={i} 
-                className="w-5 h-5 rounded-full bg-input border-2 border-[var(--bg-card)] flex items-center justify-center text-[9px] font-bold text-muted uppercase shadow-sm"
+                className="w-7 h-7 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-700 border-2 border-card flex items-center justify-center text-[9px] font-black text-white uppercase shadow-md overflow-hidden transition-transform hover:scale-110"
+                title={`${u.firstName} ${u.lastName}`}
               >
-                 {u.firstName?.[0]}
+                 {u.avatarUrl ? (
+                   <img src={u.avatarUrl} alt={u.firstName} className="w-full h-full object-cover" />
+                 ) : (
+                   u.firstName?.[0]
+                 )}
               </div>
             ))}
             {(ticket.assignedUsers?.length || 0) > 3 && (
-              <div className="w-5 h-5 rounded-full bg-input border border-main flex items-center justify-center text-[8px] font-bold text-muted">
+              <div className="w-7 h-7 rounded-xl bg-input border-2 border-card flex items-center justify-center text-[8px] font-black text-muted uppercase shadow-sm">
                  +{(ticket.assignedUsers?.length || 0) - 3}
               </div>
             )}
@@ -115,3 +154,4 @@ export const TicketCard = ({ ticket, onClick }: Props) => {
     </div>
   );
 };
+

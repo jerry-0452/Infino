@@ -4,10 +4,13 @@ export type NotificationType =
   | 'MENTION' 
   | 'ASSIGNMENT' 
   | 'STATUS_CHANGE' 
+  | 'COMMENT'
   | 'DUE_SOON' 
   | 'DEPENDENCY_BLOCKED' 
   | 'SPRINT_STARTED' 
-  | 'SPRINT_COMPLETED';
+  | 'SPRINT_COMPLETED'
+  | 'TICKET_ADDED_TO_SPRINT'
+  | 'TICKET_REMOVED_FROM_SPRINT';
 
 export interface INotification extends Document {
   recipientId: string;

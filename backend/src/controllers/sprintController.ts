@@ -7,8 +7,10 @@ import {
   startSprintService, 
   completeSprintService, 
   addTicketsToSprintService,
-  getProjectSprintsService
+  getProjectSprintsService,
+  getSprintCompletionSummaryService
 } from '../services/sprintService';
+import { getActiveSprintStatsService } from '../services/sprintAnalyticsService';
 
 export const createSprint = async (req: AuthRequest, res: Response) => {
   const orgId = req.activeOrgId as string;
@@ -19,15 +21,22 @@ export const createSprint = async (req: AuthRequest, res: Response) => {
 export const startSprint = async (req: AuthRequest, res: Response) => {
   const id = req.params.id as string;
   const orgId = req.activeOrgId as string;
-  const sprint = await startSprintService(id, orgId);
+  const sprint = await startSprintService(id, orgId, req.user?.userId);
   sendResponse(res, HTTP_STATUS.OK, true, 'Sprint started', sprint);
 };
 
 export const completeSprint = async (req: AuthRequest, res: Response) => {
   const id = req.params.id as string;
   const orgId = req.activeOrgId as string;
-  const sprint = await completeSprintService(id, orgId);
+  const sprint = await completeSprintService(id, orgId, req.body, req.user?.userId);
   sendResponse(res, HTTP_STATUS.OK, true, 'Sprint completed', sprint);
+};
+
+export const getSprintCompletionSummary = async (req: AuthRequest, res: Response) => {
+  const id = req.params.id as string;
+  const orgId = req.activeOrgId as string;
+  const data = await getSprintCompletionSummaryService(id, orgId);
+  sendResponse(res, HTTP_STATUS.OK, true, 'Sprint completion summary retrieved', data);
 };
 
 export const addTicketsToSprint = async (req: AuthRequest, res: Response) => {
@@ -45,4 +54,12 @@ export const getProjectSprints = async (req: AuthRequest, res: Response) => {
 
   const sprints = await getProjectSprintsService(projectId, orgId);
   sendResponse(res, HTTP_STATUS.OK, true, 'Sprints retrieved', sprints);
+};
+
+export const getActiveSprintStats = async (req: AuthRequest, res: Response) => {
+  const projectId = req.params.projectId as string;
+  const orgId = req.activeOrgId as string;
+
+  const stats = await getActiveSprintStatsService(projectId, orgId);
+  sendResponse(res, HTTP_STATUS.OK, true, 'Sprint stats retrieved', stats);
 };

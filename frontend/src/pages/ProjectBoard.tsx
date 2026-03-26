@@ -9,11 +9,18 @@ import { CreateProjectModal } from '../modules/project/CreateProjectModal';
 import { useProjectStore } from '../store/projectStore';
 import { useTicketStore } from '../store/ticketStore';
 import { useUIStore } from '../store/uiStore';
+import { useAuthStore } from '../store/authStore';
 import { restoreTicket, permanentlyDeleteTicket } from '../services/ticket.service';
 import { duplicateBoard as duplicateBoardRemote } from '../services/project.service';
 import { getSocket } from '../services/socket';
 import api from '../services/api';
 import { Plus, Search, Loader2, MoreHorizontal, ArchiveRestore, Trash2, LayoutGrid, PanelBottomOpen, ChevronDown, Palette, Pencil, ClipboardPaste, Copy } from 'lucide-react';
+import { clsx, type ClassValue } from 'clsx';
+import { twMerge } from 'tailwind-merge';
+
+function cn(...inputs: ClassValue[]) {
+  return twMerge(clsx(inputs));
+}
 
 const DEFAULT_BOARD_COLOR = '#6d4aa2';
 const CANVAS_COLORS = ['#6d4aa2', '#8b5cf6', '#1e3a8a', '#2563eb', '#0f766e', '#065f46', '#7c2d12', '#9a3412', '#4c1d95', '#334155', '#7f1d1d', '#14532d'];
@@ -50,7 +57,13 @@ export default function ProjectBoard() {
     restoreTicketLocal,
     removeDeletedTicketLocal,
   } = useTicketStore();
+  const { user } = useAuthStore();
   const { isProjectModalOpen, setProjectModal, isTicketModalOpen, setTicketModal } = useUIStore();
+
+  const [activeSprintId, setActiveSprintId] = useState<string | null>(null);
+  const [activeSprint, setActiveSprint] = useState<any>(null);
+  const [useSprintFilter, setUseSprintFilter] = useState(true);
+  const [showMyTickets] = useState(false);
 
   const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
   const [showHistory, setShowHistory] = useState(false);
@@ -101,9 +114,29 @@ export default function ProjectBoard() {
 
     const socket = getSocket();
     socket.emit('join-org', orgId);
+    
+    // Fetch Active Sprint
+    const fetchActiveSprint = async () => {
+      try {
+        const res: any = await api.get(`/sprints/project/${id}/active`);
+        if (res.success && res.data?.sprint) {
+          setActiveSprintId(res.data.sprint._id);
+          setActiveSprint(res.data.sprint);
+        } else {
+          setActiveSprintId(null);
+          setActiveSprint(null);
+        }
+      } catch (error) {
+        setActiveSprintId(null);
+        setActiveSprint(null);
+      }
+    };
+    fetchActiveSprint();
+
     const refresh = (payload?: any) => {
       if (payload?.projectId && payload.projectId !== id) return;
       fetchBoards(id);
+      fetchActiveSprint();
       if (activeBoard?._id) {
         fetchColumns(id, activeBoard._id);
         fetchTickets({ projectId: id, boardId: activeBoard._id });
@@ -126,10 +159,43 @@ export default function ProjectBoard() {
     return () => clearTimeout(timeout);
   }, [id, activeBoard?._id, searchQuery, fetchTickets]);
 
-  const boardTickets = useMemo(
-    () => tickets.filter((ticket) => ticket.projectId === id && (!activeBoard?._id || ticket.boardId === activeBoard._id)),
-    [tickets, id, activeBoard?._id]
-  );
+  const sprintStats = useMemo(() => {
+    const sprintTickets = tickets.filter(t => t.sprintId === activeSprintId);
+    if (!sprintTickets.length) return { progress: 0, done: 0, total: 0 };
+    
+    // Check for "Done" column — we need its name or isDone flag
+    // For simplicity, we'll check if the status is "DONE" or "DEPLOYED" (case-insensitive)
+    const doneTickets = sprintTickets.filter(t => 
+       t.status.toUpperCase() === 'DONE' || 
+       t.status.toUpperCase() === 'DEPLOYED' ||
+       t.status.toUpperCase().includes('COMPLETED')
+    );
+    
+    return {
+      total: sprintTickets.length,
+      done: doneTickets.length,
+      progress: Math.round((doneTickets.length / sprintTickets.length) * 100)
+    };
+  }, [tickets, activeSprintId]);
+
+  const boardTickets = useMemo(() => {
+    let filtered = tickets.filter((ticket) => 
+      ticket.projectId === id && 
+      (!activeBoard?._id || ticket.boardId === activeBoard._id)
+    );
+
+    // Sprint Filter (Optional toggle)
+    if (activeSprintId && useSprintFilter) {
+      filtered = filtered.filter(t => t.sprintId === activeSprintId);
+    }
+
+    // My Tickets Filter
+    if (showMyTickets && user) {
+      filtered = filtered.filter(t => (t.assignedUsers || []).some((u: any) => (u._id || u) === user._id));
+    }
+
+    return filtered;
+  }, [tickets, id, activeBoard?._id, activeSprintId, useSprintFilter, showMyTickets, user]);
 
   const handleCreateBoard = async () => {
     if (!id || !newBoardName.trim()) return;
@@ -373,6 +439,36 @@ export default function ProjectBoard() {
                       )}
                     </div>
                   </div>
+
+                  {activeSprint && (
+                    <div className="hidden md:flex items-center gap-4 px-4 py-2 bg-white/5 border border-white/10 rounded-2xl ml-4 animate-in fade-in slide-in-from-left-4 duration-500">
+                      <div className="flex flex-col min-w-[80px]">
+                         <span className="text-[8px] font-black uppercase tracking-[0.2em] text-white/30 mb-0.5">Mission</span>
+                         <span className="text-[10px] font-black text-blue-400 truncate max-w-[120px] uppercase tracking-tighter">{activeSprint.name}</span>
+                      </div>
+                      <div className="w-28 flex flex-col justify-center">
+                         <div className="flex justify-between items-center mb-1 px-0.5">
+                            <span className="text-[9px] font-black text-white/40">{sprintStats.progress}%</span>
+                            <span className="text-[9px] font-black text-white/40">{sprintStats.done}/{sprintStats.total}</span>
+                         </div>
+                         <div className="h-1.5 w-full bg-white/5 border border-white/10 rounded-full overflow-hidden">
+                            <div 
+                              className="h-full bg-blue-500 shadow-[0_0_10px_rgba(59,130,246,0.3)] transition-all duration-700 ease-out" 
+                              style={{ width: `${sprintStats.progress}%` }} 
+                            />
+                         </div>
+                      </div>
+                      <div className="flex items-center gap-3 border-l border-white/10 pl-4 ml-1">
+                         <span className="text-[9px] font-black uppercase tracking-widest text-white/30">Active Only</span>
+                         <button 
+                            onClick={() => setUseSprintFilter(!useSprintFilter)}
+                            className={cn("w-9 h-4.5 rounded-full p-1 transition-all flex items-center shrink-0", useSprintFilter ? "bg-blue-600 justify-end" : "bg-white/10 justify-start")}
+                         >
+                            <div className="w-2.5 h-2.5 rounded-full bg-white shadow-sm" />
+                         </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 <div className="flex items-center gap-2">
@@ -452,7 +548,12 @@ export default function ProjectBoard() {
               )}
 
               <div className="flex-1 overflow-hidden p-3">
-                <KanbanBoard columns={columns} tickets={boardTickets} onTicketClick={setSelectedTicketId} onQuickAdd={handleOpenQuickCreate} />
+                <KanbanBoard 
+                  columns={columns} 
+                  tickets={boardTickets} 
+                  onTicketClick={setSelectedTicketId} 
+                  onQuickAdd={handleOpenQuickCreate} 
+                />
               </div>
               </>
               )}

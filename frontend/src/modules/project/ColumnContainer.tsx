@@ -7,7 +7,7 @@ import { MoreHorizontal, Trash2, Edit2, Plus, GripVertical, Copy, ClipboardPaste
 import api from '../../services/api';
 import { useProjectStore } from '../../store/projectStore';
 interface Props {
-  column: TicketColumn;
+  column: any; // Using any to support virtual column objects
   tickets: Ticket[];
   onTicketClick: (id: string) => void;
   onQuickAdd?: (column: TicketColumn) => void;
@@ -267,16 +267,26 @@ export const ColumnContainer = ({ column, tickets, onTicketClick, onQuickAdd, is
       </div>
 
       {isExpanded ? (
-        <div className={`overflow-y-auto overscroll-contain scroll-smooth px-2 py-2 flex flex-col gap-2 custom-scrollbar transition-colors duration-150 min-h-0 flex-1 max-h-[340px] ${isOver ? 'bg-white/5' : ''}`}>
+        <div className={`overflow-y-auto overscroll-contain scroll-smooth px-2 py-2 flex flex-col gap-2 custom-scrollbar transition-all duration-300 min-h-[50px] flex-1 max-h-[340px] ${isOver ? 'bg-blue-500/10 ring-2 ring-blue-500/30' : ''}`}>
           <SortableContext items={tickets.filter(Boolean).map(t => t._id)} strategy={verticalListSortingStrategy}>
             {tickets.filter(Boolean).map(ticket => (
-              <TicketCard key={ticket._id} ticket={ticket} onClick={() => onTicketClick(ticket._id)} />
+              <TicketCard 
+                key={ticket._id} 
+                ticket={ticket} 
+                onClick={() => onTicketClick(ticket._id)} 
+              />
             ))}
           </SortableContext>
           
-          {!hasCards && (
-            <div className={`rounded-xl border border-dashed flex flex-col items-center justify-center px-3 py-6 transition-colors duration-150 ${isOver ? 'border-[var(--accent)] bg-[var(--accent)]/10 opacity-100' : 'border-white/10 opacity-80'}`}>
-               <div className="text-[11px] font-medium text-muted">{isOver ? 'Drop here' : 'Empty'}</div>
+          {isOver && !hasCards && (
+            <div className="rounded-xl border border-dashed border-blue-500 bg-blue-500/10 flex flex-col items-center justify-center px-3 py-10 animate-pulse">
+               <div className="text-[12px] font-black uppercase text-blue-600 tracking-widest">Drop here</div>
+            </div>
+          )}
+          
+          {!isOver && !hasCards && (
+            <div className="rounded-xl border border-dashed border-white/10 flex flex-col items-center justify-center px-3 py-6 opacity-40">
+               <div className="text-[11px] font-medium text-muted uppercase tracking-tighter">Empty Sector</div>
             </div>
           )}
         </div>

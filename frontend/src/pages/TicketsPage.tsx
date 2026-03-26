@@ -23,7 +23,7 @@ import {
   Activity,
   ShieldCheck,
   CheckSquare,
-  Trash2,
+  Trash2
 } from 'lucide-react';
 import { isPast, isToday } from 'date-fns';
 import type { Priority } from '../types';
@@ -118,8 +118,8 @@ export default function TicketsPage() {
   }, [filterProject, filterBoard, fetchColumns]);
 
   useEffect(() => {
-    // Only fetch if both project and board are selected
-    if (!filterProject || !filterBoard) {
+    // Only fetch if both project and board are selected, UNLESS we are viewing My Tickets
+    if (!filterMyTickets && (!filterProject || !filterBoard)) {
       return;
     }
 
@@ -132,23 +132,30 @@ export default function TicketsPage() {
         search: searchQuery || undefined,
         priority: filterPriority || undefined,
         status: filterStatus || undefined,
-        projectId: filterProject || undefined,
-        boardId: filterBoard || undefined,
+        projectId: filterMyTickets ? undefined : (filterProject || undefined),
+        boardId: filterMyTickets ? undefined : (filterBoard || undefined),
         scope: filterScope || undefined,
         fromDate: dateFrom || undefined,
-        toDate: dateTo || undefined,
-        assignedUsers: (filterMyTickets && user) ? user._id : undefined
+        assignedUsers: (filterMyTickets && user) ? (Array.isArray(user._id) ? user._id : [user._id]) : undefined
       });
-    }, 400);
+    }, 300);
     return () => clearTimeout(timer);
   }, [searchQuery, filterPriority, filterStatus, filterProject, filterBoard, filterScope, filterMyTickets, dateFrom, dateTo, user, fetchTickets]);
 
-  const filteredTickets = (!filterProject || !filterBoard) ? [] : tickets;
+  const enrichedTickets = useMemo(() => {
+    return tickets.map(t => ({
+      ...t,
+      projectName: projects.find(p => p._id === t.projectId)?.name || t.projectName,
+      boardName: boards.find(b => b._id === t.boardId)?.name || t.boardName
+    }));
+  }, [tickets, projects, boards]);
 
   const statsList = useMemo(() => {
     const total = tickets.length;
     const overdue = tickets.filter(t => t.dueDate && isPast(new Date(t.dueDate)) && !isToday(new Date(t.dueDate)) && t.status !== 'DONE').length;
     const critical = tickets.filter(t => t.priority === 'CRITICAL' || t.priority === 'HIGH' || t.priority === 'FIRST').length;
+
+
 
     const base = [
       { label: 'Total Tasks', val: total, icon: Target, color: 'text-slate-600 dark:text-slate-400' },
@@ -247,6 +254,26 @@ export default function TicketsPage() {
                   </div>
                ))}
             </section>
+          ) : filterMyTickets ? (
+            <section className="flex flex-wrap gap-4 animate-in fade-in slide-in-from-bottom-2 duration-500">
+               {[
+                 { label: 'Total Assigned', val: tickets.length, icon: Target, color: 'text-blue-600' },
+                 { label: 'Overdue Mission', val: tickets.filter(t => t.dueDate && isPast(new Date(t.dueDate)) && !isToday(new Date(t.dueDate)) && t.status !== 'DONE').length, icon: AlertTriangle, color: 'text-red-600' },
+                 { label: 'Critical / High', val: tickets.filter(t => t.priority === 'CRITICAL' || t.priority === 'HIGH' || t.priority === 'FIRST').length, icon: Flame, color: 'text-orange-600' },
+                 { label: 'In Progress', val: tickets.filter(t => (t.status || '').toUpperCase() === 'IN PROGRESS').length, icon: Activity, color: 'text-blue-500' },
+                 { label: 'Completed', val: tickets.filter(t => (t.status || '').toUpperCase() === 'DONE').length, icon: ShieldCheck, color: 'text-emerald-500' },
+               ].map((s, i) => (
+                  <div key={i} className="bg-card border border-main p-4 rounded-lg flex items-center gap-4 min-w-[180px] flex-1 hover:border-blue-500 transition-all group">
+                     <div className={`w-10 h-10 rounded-full flex items-center justify-center bg-input border border-main transition-transform group-hover:scale-110 ${s.color}`}>
+                        <s.icon className="w-5 h-5" />
+                     </div>
+                     <div>
+                        <p className="text-xl font-bold text-main">{s.val}</p>
+                        <p className="text-xs font-semibold text-muted uppercase tracking-widest">{s.label}</p>
+                     </div>
+                  </div>
+               ))}
+            </section>
           ) : (
             <section className="py-12 border border-main border-dashed rounded-xl flex flex-col items-center justify-center text-center bg-card/30">
                <Activity className="w-8 h-8 text-blue-400 mb-3 opacity-50" />
@@ -269,13 +296,6 @@ export default function TicketsPage() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    <button 
-                      onClick={() => setFilterMyTickets(!filterMyTickets)}
-                      className={`h-9 px-4 rounded-md text-xs font-semibold border transition-all flex items-center gap-2 ${filterMyTickets ? 'bg-blue-600 border-blue-600 text-white' : 'bg-input border-main text-muted hover:text-main'}`}
-                    >
-                      <Activity className="w-3.5 h-3.5" />
-                      My Tickets
-                    </button>
 
                      <select 
                        className="h-9 px-3 bg-input border border-main rounded-md text-sm text-main outline-none focus:border-blue-500 cursor-pointer max-w-[140px]"
@@ -388,30 +408,35 @@ export default function TicketsPage() {
               </div>
            </section>
 
-          {/* Ticket List / Grid */}
-          <section className="pb-10 min-h-[400px]">
-             {!filterProject || !filterBoard ? (
-               <div className="flex flex-col items-center justify-center py-20 bg-input/20 border border-main rounded-3xl animate-in fade-in duration-500">
-                  <div className="w-16 h-16 bg-blue-600/10 rounded-full flex items-center justify-center mb-4">
-                     <Layers className="w-8 h-8 text-blue-600" />
+           <section className="pb-10 min-h-[400px]">
+              {(!filterMyTickets && (!filterProject || !filterBoard)) ? (
+                <div className="flex flex-col items-center justify-center py-20 bg-input/20 border border-main rounded-3xl animate-in fade-in duration-500">
+                   <div className="w-16 h-16 bg-blue-600/10 rounded-full flex items-center justify-center mb-4">
+                      <Layers className="w-8 h-8 text-blue-600" />
+                   </div>
+                   <h3 className="text-lg font-bold text-main">Select Project & Board</h3>
+                   <p className="text-sm text-muted max-w-xs text-center mt-2">
+                     Please select a project and a board from the filters above to view and manage tickets.
+                   </p>
+                </div>
+              ) : tickets.length > 0 ? (
+                viewMode === 'grid' ? (
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 animate-in slide-in-from-bottom-4 duration-500">
+                    {enrichedTickets.map((ticket) => (
+                      <div key={ticket._id} className="relative group">
+                        {filterMyTickets && (
+                          <div className="absolute -top-3 left-4 px-2 py-0.5 bg-blue-600 text-white text-[8px] font-black uppercase rounded-full z-10 shadow-lg border border-blue-400">
+                             {ticket.projectName || 'Global'}
+                          </div>
+                        )}
+                        <TicketCard
+                          ticket={ticket}
+                          onClick={() => setSelectedTicketId(ticket._id)}
+                        />
+                      </div>
+                    ))}
                   </div>
-                  <h3 className="text-lg font-bold text-main">Select Project & Board</h3>
-                  <p className="text-sm text-muted max-w-xs text-center mt-2">
-                    Please select a project and a board from the filters above to view and manage tickets.
-                  </p>
-               </div>
-             ) : filteredTickets.length > 0 ? (
-               viewMode === 'grid' ? (
-                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 animate-in slide-in-from-bottom-4 duration-500">
-                   {filteredTickets.map((ticket) => (
-                     <TicketCard
-                       key={ticket._id}
-                       ticket={ticket}
-                       onClick={() => setSelectedTicketId(ticket._id)}
-                     />
-                   ))}
-                 </div>
-               ) : (
+                ) : (
                  <div className="bg-card border border-main rounded-2xl overflow-hidden animate-in slide-in-from-bottom-4 duration-500">
                    <table className="w-full text-left">
                      <thead className="bg-input/50 border-b border-main text-[11px] font-black uppercase tracking-widest text-muted">
@@ -424,7 +449,7 @@ export default function TicketsPage() {
                        </tr>
                      </thead>
                      <tbody className="divide-y divide-border-main">
-                       {filteredTickets.map((ticket) => {
+                       {enrichedTickets.map((ticket) => {
                          const tp = getPriorityTheme(ticket.priority, priorities);
                          return (
                            <tr

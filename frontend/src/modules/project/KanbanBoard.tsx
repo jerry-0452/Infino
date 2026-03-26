@@ -18,6 +18,7 @@ import { useProjectStore } from '../../store/projectStore';
 import { useTicketStore } from '../../store/ticketStore';
 import { TicketCard } from '../ticket/TicketCard';
 import { ColumnContainer } from './ColumnContainer';
+import { isPast, isToday } from 'date-fns';
 
 interface KanbanBoardProps {
   columns: TicketColumn[];
@@ -57,21 +58,53 @@ export const KanbanBoard = ({ columns, tickets, onTicketClick, onQuickAdd }: Kan
 
   const ticketMap = useMemo(() => new Map(tickets.map((ticket) => [ticket._id, ticket])), [tickets]);
 
+  // Virtual Due Column Calculation
+  const { dueColumn, dueTickets } = useMemo(() => {
+    const overdue = tickets.filter(t => {
+      const dueDate = t.dueDate ? new Date(t.dueDate) : null;
+      return dueDate && isPast(dueDate) && !isToday(dueDate) && t.status !== 'DONE';
+    });
+
+    if (overdue.length === 0) return { dueColumn: null, dueTickets: [] };
+
+    return {
+      dueColumn: {
+        _id: 'virtual-due-column',
+        name: 'DUE',
+        posX: -280, // Positioned to the left of the main board
+        posY: DEFAULT_TOP,
+        boardId: columns[0]?.boardId || 'virtual',
+        isVirtual: true,
+      } as any,
+      dueTickets: overdue
+    };
+  }, [tickets, columns]);
+
   const normalizedColumns = useMemo(
-    () =>
-      columns.map((column, index) => ({
+    () => {
+      const base = columns.map((column, index) => ({
         ...column,
         posX: typeof column.posX === 'number' ? column.posX : index * (COLUMN_WIDTH + COLUMN_GAP),
         posY: typeof column.posY === 'number' ? column.posY : DEFAULT_TOP,
-      })),
-    [columns]
+      }));
+
+      if (dueColumn) {
+        return [dueColumn, ...base];
+      }
+      return base;
+    },
+    [columns, dueColumn]
   );
 
   const canvasSize = useMemo(() => {
+    const minX = normalizedColumns.reduce((value, column) => Math.min(value, column.posX || 0), 0);
     const maxX = normalizedColumns.reduce((value, column) => Math.max(value, (column.posX || 0) + COLUMN_WIDTH), 0);
     const maxY = normalizedColumns.reduce((value, column) => Math.max(value, (column.posY || DEFAULT_TOP) + 480), 0);
+
+    // Adjust workspace width to accommodate potential negative start for DUE column
+    const offset = Math.abs(minX);
     return {
-      width: Math.max(maxX + 120, normalizedColumns.length * (COLUMN_WIDTH + COLUMN_GAP) + 140, 1200),
+      width: Math.max(maxX + offset + 120, normalizedColumns.length * (COLUMN_WIDTH + COLUMN_GAP) + 140, 1200),
       height: Math.max(maxY + 120, 620),
     };
   }, [normalizedColumns]);
@@ -79,9 +112,10 @@ export const KanbanBoard = ({ columns, tickets, onTicketClick, onQuickAdd }: Kan
   useEffect(() => {
     const handlePointerMove = (event: PointerEvent) => {
       if (!columnDragRef.current || !canvasRef.current) return;
+      if (columnDragRef.current.columnId === 'virtual-due-column') return; // Don't move virtual column
 
       const rect = canvasRef.current.getBoundingClientRect();
-      const nextX = Math.max(8, event.clientX - rect.left - columnDragRef.current.offsetX - workspaceOffset.x);
+      const nextX = Math.max(-500, event.clientX - rect.left - columnDragRef.current.offsetX - workspaceOffset.x);
       const nextY = Math.max(8, event.clientY - rect.top - columnDragRef.current.offsetY - workspaceOffset.y);
       updateColumnLocal(columnDragRef.current.columnId, { posX: nextX, posY: nextY });
     };
@@ -95,13 +129,13 @@ export const KanbanBoard = ({ columns, tickets, onTicketClick, onQuickAdd }: Kan
       setMovingColumnId(null);
       setArmedColumnId(null);
 
-      if (!latestColumn) return;
+      if (!latestColumn || columnId === 'virtual-due-column') return;
       try {
         await api.put(`/columns/${columnId}`, {
           posX: latestColumn.posX,
           posY: latestColumn.posY,
         });
-      } catch {}
+      } catch { }
     };
 
     window.addEventListener('pointermove', handlePointerMove);
@@ -113,7 +147,7 @@ export const KanbanBoard = ({ columns, tickets, onTicketClick, onQuickAdd }: Kan
   }, [normalizedColumns, updateColumnLocal, workspaceOffset.x, workspaceOffset.y]);
 
   const handleColumnMoveStart = (event: ReactPointerEvent<HTMLDivElement>, column: TicketColumn) => {
-    if (!canvasRef.current) return;
+    if (!canvasRef.current || column._id === 'virtual-due-column') return;
     if (event.button !== 0) return;
     event.preventDefault();
     event.stopPropagation();
@@ -122,7 +156,7 @@ export const KanbanBoard = ({ columns, tickets, onTicketClick, onQuickAdd }: Kan
     const currentX = typeof column.posX === 'number' ? column.posX : 0;
     const currentY = typeof column.posY === 'number' ? column.posY : DEFAULT_TOP;
 
-      columnDragRef.current = {
+    columnDragRef.current = {
       columnId: column._id,
       pointerId: event.pointerId,
       offsetX: event.clientX - rect.left - workspaceOffset.x - currentX,
@@ -130,7 +164,7 @@ export const KanbanBoard = ({ columns, tickets, onTicketClick, onQuickAdd }: Kan
     };
     try {
       (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
-    } catch {}
+    } catch { }
     setMovingColumnId(column._id);
   };
 
@@ -187,10 +221,14 @@ export const KanbanBoard = ({ columns, tickets, onTicketClick, onQuickAdd }: Kan
 
     const isOverColumn = normalizedColumns.some((column) => column._id === overId);
     if (isOverColumn) {
+      if (overId === 'virtual-due-column') return; // Deny dropping into DUE virtual column
       overColumnId = overId;
     } else {
       const overTicket = ticketMap.get(overId);
-      if (overTicket) overColumnId = overTicket.columnId as string;
+      if (overTicket) {
+        if (overTicket.columnId === 'virtual-due-column') return; // Deny
+        overColumnId = overTicket.columnId as string;
+      }
     }
 
     if (!overColumnId || activeColumnId === overColumnId) return;
@@ -221,7 +259,7 @@ export const KanbanBoard = ({ columns, tickets, onTicketClick, onQuickAdd }: Kan
     const originalColumn = normalizedColumns.find((column) => column._id === originalColumnId);
     const finalColumnId = ticket.columnId as string;
 
-    if (originalColumnId && finalColumnId !== originalColumnId) {
+    if (originalColumnId && finalColumnId !== originalColumnId && finalColumnId !== 'virtual-due-column') {
       try {
         await api.patch(`/tickets/${ticketId}/move`, { columnId: finalColumnId });
       } catch {
@@ -272,8 +310,8 @@ export const KanbanBoard = ({ columns, tickets, onTicketClick, onQuickAdd }: Kan
             <ColumnContainer
               key={column._id}
               column={column}
-              tickets={tickets.filter((ticket) => ticket.columnId === column._id)}
-              onTicketClick={onTicketClick || (() => {})}
+              tickets={column._id === 'virtual-due-column' ? dueTickets : tickets.filter((ticket) => ticket.columnId === column._id)}
+              onTicketClick={onTicketClick || (() => { })}
               onQuickAdd={onQuickAdd}
               isMoveArmed={armedColumnId === column._id}
               onArmMove={setArmedColumnId}
@@ -295,3 +333,4 @@ export const KanbanBoard = ({ columns, tickets, onTicketClick, onQuickAdd }: Kan
     </DndContext>
   );
 };
+

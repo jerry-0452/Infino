@@ -16,7 +16,10 @@ import {
   getCalendarTickets,
   assignUsers,
   addComment,
-  deleteComment
+  deleteComment,
+  reopenTicket,
+  closeTicket,
+  getTicketActivity
 } from '../controllers/ticketController';
 import { asyncHandler } from '../utils/asyncHandler';
 import { authMiddleware } from '../middlewares/auth';
@@ -35,7 +38,10 @@ router.put('/:id/status', asyncHandler(updateTicketStatus));
 router.patch('/:id/move', asyncHandler(updateTicketStatus));
 router.put('/:id/assign', asyncHandler(assignUsers));
 router.delete('/:id', asyncHandler(deleteTicket));
+router.post('/:id/reopen', asyncHandler(reopenTicket));
+router.post('/:id/close', asyncHandler(closeTicket));
 router.post('/:id/restore', asyncHandler(restoreTicket));
+router.get('/:id/activity', asyncHandler(getTicketActivity));
 router.delete('/:id/permanent', asyncHandler(permanentlyDeleteTicket));
 
 // Checklist

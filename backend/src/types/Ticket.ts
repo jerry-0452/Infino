@@ -79,6 +79,8 @@ export interface ITicket extends Document<string> {
   estimatedTime?: number;
   actualTime?: number;
   sprintId?: string | null;
+  backlogReason?: string | null;
+  backlogSummary?: string | null;
   parentTicketId?: string | null; 
   isSubtask: boolean;
   labels: string[]; // Label IDs
@@ -88,6 +90,12 @@ export interface ITicket extends Document<string> {
   deletedAt?: Date | null;
   deletedBy?: string | null;
   previousColumnId?: string | null;
+  reopenedCount: number;
+  closedAt?: Date | null;
+  lastReopenedAt?: Date | null;
+  lastReopenedReason?: string | null;
+  lastReopenedSummary?: string | null;
+  ticketType: 'TASK' | 'BUG' | 'ISSUE';
   createdAt: Date;
   updatedAt: Date;
 }

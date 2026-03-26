@@ -23,6 +23,7 @@ export interface User {
   lastName: string;
   name?: string; 
   email: string;
+  avatarUrl?: string; // Added field for assignee logos
   memberships: IMembership[];
 }
 
@@ -49,6 +50,28 @@ export interface TicketColumn {
   color?: string;
   posX?: number;
   posY?: number;
+}
+
+export interface Sprint {
+  _id: string;
+  name: string;
+  projectId: string;
+  organizationId: string;
+  startDate: string;
+  endDate: string;
+  status: 'PLANNED' | 'ACTIVE' | 'COMPLETED';
+  goal?: string;
+  ticketCount?: number;
+  completedTicketCount?: number;
+  progress?: number;
+}
+
+export interface BacklogMeta {
+  isInBacklog: boolean;
+  code: 'REOPENED_AFTER_RELEASE' | 'REMOVED_FROM_SPRINT' | 'OVERDUE_PENDING' | 'PENDING_PLANNING' | 'CARRY_FORWARD' | null;
+  label: string | null;
+  summary: string | null;
+  status: string | null;
 }
 
 export interface Project {
@@ -137,16 +160,43 @@ export interface Ticket {
   comments?: Comment[];
   assignmentHistory?: AssignmentHistory[];
   tags: string[];
+  sprintId?: string | null;
+  suggestedPriority?: string | null;
+  backlogMeta?: BacklogMeta;
+  reopenedCount: number;
+  closedAt?: string | null;
+  backlogReason?: string | null;
+  backlogSummary?: string | null;
+  lastReopenedAt?: string | null;
+  lastReopenedReason?: string | null;
+  lastReopenedSummary?: string | null;
+  ticketType: 'TASK' | 'BUG' | 'ISSUE';
   updatedAt: string;
   createdAt: string;
+  projectName?: string;
+  boardName?: string;
+}
+
+export interface Sprint {
+  _id: string;
+  name: string;
+  projectId: string;
+  organizationId: string;
+  startDate: string;
+  endDate: string;
+  status: 'PLANNED' | 'ACTIVE' | 'COMPLETED';
+  goal?: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface Notification {
   _id: string;
   userId: string;
-  type: 'ASSIGNMENT' | 'STATUS_CHANGE' | 'COMMENT' | 'REMINDER' | 'OVERDUE';
+  type: 'ASSIGNMENT' | 'STATUS_CHANGE' | 'COMMENT' | 'REMINDER' | 'OVERDUE' | 'SPRINT_START' | 'SPRINT_END' | 'SPRINT_TICKET_ADDED' | 'SPRINT_TICKET_REMOVED';
   message: string;
   relatedTicketId?: string;
+  relatedSprintId?: string;
   isRead: boolean;
   createdAt: string;
 }

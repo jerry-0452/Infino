@@ -184,6 +184,8 @@ export const acceptInviteService = async (token: string, firstName: string, last
       title: 'Invitation Accepted',
       message: `${firstName.trim()} ${lastName.trim()} joined the workspace.`,
       isRead: false,
+    }).then(notif => {
+      if (io) io.to(invite.organizationId.toString()).emit('notification', notif);
     }).catch(console.error);
   }
 

@@ -17,6 +17,10 @@ const VerifyEmailPage = lazy(() => import('./pages/VerifyEmailPage'));
 const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage'));
 const AcceptInvitePage = lazy(() => import('./pages/AcceptInvitePage'));
 const SharedTicketPage = lazy(() => import('./pages/SharedTicketPage'));
+const BacklogPage = lazy(() => import('./pages/BacklogPage'));
+const AssignedToMePage = lazy(() => import('./pages/AssignedToMePage'));
+const SprintsPage = lazy(() => import('./pages/SprintsPage'));
+const SprintPlanningPage = lazy(() => import('./pages/SprintPlanningPage'));
 
 /**
  * Simple auth guard — non-logged-in users always go to /login.
@@ -50,6 +54,10 @@ const AppRoutes = () => (
       <Route path="/calendar" element={<AuthGuard><CalendarPage /></AuthGuard>} />
       <Route path="/teams" element={<AuthGuard><TeamsPage /></AuthGuard>} />
       <Route path="/settings" element={<AuthGuard><SettingsPage /></AuthGuard>} />
+      <Route path="/backlog" element={<AuthGuard><BacklogPage /></AuthGuard>} />
+      <Route path="/assigned-to-me" element={<AuthGuard><AssignedToMePage /></AuthGuard>} />
+      <Route path="/sprints" element={<AuthGuard><SprintsPage /></AuthGuard>} />
+      <Route path="/sprints/plan" element={<AuthGuard><SprintPlanningPage /></AuthGuard>} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   </Suspense>

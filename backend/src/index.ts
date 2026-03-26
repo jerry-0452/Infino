@@ -10,6 +10,11 @@ import routes from './routes';
 import { initSocket } from './socket';
 import './workers/emailWorker';
 import { cleanupDeletedTicketsService } from './services/ticketService';
+import { startDueDateJob } from './jobs/dueDateJob';
+import { startCleanupJobs } from './jobs/cleanup';
+
+startDueDateJob();
+startCleanupJobs();
 
 dotenv.config();
 

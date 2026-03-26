@@ -5,7 +5,7 @@ import { CustomError } from '../utils/CustomError';
 import { sendResponse } from '../utils/response';
 import { AuthRequest } from '../middlewares/auth';
 import { createOrgSchema, inviteMemberSchema, acceptInviteSchema } from '../validations';
-import { createOrganizationService, getUserOrganizationsService, getOrganizationMembersService } from '../services/organizationService';
+import { createOrganizationService, getUserOrganizationsService, getOrganizationMembersService, getMemberProductivityService } from '../services/organizationService';
 import { sendInviteService, getInviteByTokenService, acceptInviteService, listOrganizationInvitesService } from '../services/inviteService';
 
 export const createOrganization = async (req: AuthRequest, res: Response) => {
@@ -75,4 +75,9 @@ export const removeMember = async (req: AuthRequest, res: Response) => {
   });
 
   sendResponse(res, HTTP_STATUS.OK, true, 'Member removed successfully');
+};
+export const getMemberProductivitySummary = async (req: AuthRequest, res: Response) => {
+  if (!req.activeOrgId) throw new CustomError('Active Organization ID required in headers', HTTP_STATUS.FORBIDDEN);
+  const data = await getMemberProductivityService(req.activeOrgId);
+  sendResponse(res, HTTP_STATUS.OK, true, 'Productivity summary retrieved', data);
 };

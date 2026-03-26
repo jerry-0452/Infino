@@ -51,6 +51,8 @@ const TicketSchema = new Schema(
     tags: [{ type: String }],
     labels: [{ type: String, index: true }], // References Label IDs
     sprintId: { type: String, ref: 'Sprint', index: true, default: null },
+    backlogReason: { type: String, default: null, index: true },
+    backlogSummary: { type: String, default: null },
     parentTicketId: { type: String, ref: 'Ticket', index: true, default: null },
     isSubtask: { type: Boolean, default: false },
     activityCount: { type: Number, default: 0 },
@@ -75,8 +77,23 @@ const TicketSchema = new Schema(
     deletedAt: { type: Date, default: null, index: true },
     deletedBy: { type: String, ref: 'User', default: null },
     previousColumnId: { type: String, ref: 'TicketColumn', default: null },
+    reopenedCount: { type: Number, default: 0 },
+    closedAt: { type: Date, default: null },
+    lastReopenedAt: { type: Date, default: null },
+    lastReopenedReason: { type: String, default: null },
+    lastReopenedSummary: { type: String, default: null },
+    ticketType: { type: String, enum: ['TASK', 'BUG', 'ISSUE'], default: 'TASK', index: true },
   },
   { timestamps: true }
+);
+
+// TTL Index for deleted tickets after 25 days
+TicketSchema.index(
+  { deletedAt: 1 }, 
+  { 
+    expireAfterSeconds: 25 * 24 * 60 * 60, // 25 days
+    partialFilterExpression: { isDeleted: true }
+  }
 );
 
 export const Ticket = mongoose.model<ITicket>('Ticket', TicketSchema);

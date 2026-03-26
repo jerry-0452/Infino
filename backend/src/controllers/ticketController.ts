@@ -27,7 +27,10 @@ import {
   getCalendarTicketsService,
   assignUsersService,
   addCommentService,
-  deleteCommentService
+  deleteCommentService,
+  reopenTicketService,
+  closeTicketService,
+  getTicketActivityService
 } from '../services/ticketService';
 import Joi from 'joi';
 
@@ -172,4 +175,28 @@ export const addComment = async (req: AuthRequest, res: Response) => {
 export const deleteComment = async (req: AuthRequest, res: Response) => {
   const data = await deleteCommentService(req.params.id as string, req.params.commentId as string, req.user!.userId, req.activeOrgId as string);
   sendResponse(res, HTTP_STATUS.OK, true, 'Comment deleted successfully', data);
+};
+
+export const reopenTicket = async (req: AuthRequest, res: Response) => {
+  const schema = Joi.object({
+    reason: Joi.string().required().min(1).max(1000),
+    summary: Joi.string().required().min(1).max(2000),
+    ticketType: Joi.string().valid('BUG', 'ISSUE', 'IMPROVEMENT').required(),
+  });
+
+  const { error, value } = schema.validate(req.body);
+  if (error) throw new CustomError(error.details[0].message, HTTP_STATUS.BAD_REQUEST);
+
+  const data = await reopenTicketService(req.params.id as string, value, req.user!.userId, req.activeOrgId as string);
+  sendResponse(res, HTTP_STATUS.OK, true, 'Ticket reopened successfully', data);
+};
+
+export const closeTicket = async (req: AuthRequest, res: Response) => {
+  const data = await closeTicketService(req.params.id as string, req.user!.userId, req.activeOrgId as string);
+  sendResponse(res, HTTP_STATUS.OK, true, 'Ticket closed successfully', data);
+};
+
+export const getTicketActivity = async (req: AuthRequest, res: Response) => {
+  const data = await getTicketActivityService(req.params.id as string, req.activeOrgId as string);
+  sendResponse(res, HTTP_STATUS.OK, true, 'Ticket activity retrieved', data);
 };

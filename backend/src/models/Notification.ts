@@ -13,7 +13,7 @@ const NotificationSchema = new Schema(
     type: { 
       type: String, 
       required: true,
-      enum: ['MENTION', 'ASSIGNMENT', 'STATUS_CHANGE', 'DUE_SOON', 'DEPENDENCY_BLOCKED', 'SPRINT_STARTED', 'SPRINT_COMPLETED']
+      enum: ['MENTION', 'ASSIGNMENT', 'STATUS_CHANGE', 'COMMENT', 'DUE_SOON', 'DEPENDENCY_BLOCKED', 'SPRINT_STARTED', 'SPRINT_COMPLETED', 'TICKET_ADDED_TO_SPRINT', 'TICKET_REMOVED_FROM_SPRINT']
     },
     title: { type: String, required: true },
     message: { type: String, required: true },

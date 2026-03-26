@@ -5,10 +5,12 @@ import { Board } from '../models/Board';
 import { User } from '../models/User';
 import { ActivityLog } from '../models/ActivityLog';
 import { Notification } from '../models/Notification';
+import { Sprint } from '../models/Sprint';
 import { CustomError } from '../utils/CustomError';
 import { HTTP_STATUS, TICKET_TRANSITIONS } from '../constants';
 import { checkTicketEditAccess } from '../utils/permissions';
 import { io } from '../socket';
+import { getBacklogInsight, getSuggestedPriority, isDoneWorkflowStatus } from '../utils/ticketInsights';
 
 // --- Internal Helpers ---
 
@@ -42,6 +44,31 @@ const emitTicketLifecycleEvent = (orgId: string, payload: Record<string, unknown
   if (!io) return;
   io.to(orgId).emit('ticket:lifecycle', payload);
   io.to(orgId).emit('project:board-updated', payload);
+};
+
+const decorateTicket = (ticket: any, sprintMap: Map<string, any> = new Map()) => {
+  const totalCount = ticket.checklist?.length || 0;
+  const doneCount = ticket.checklist?.filter((c: any) => c.isDone).length || 0;
+  const progress = `${doneCount}/${totalCount}`;
+  const isOverdue = Boolean(ticket.dueDate && new Date(ticket.dueDate) < new Date() && !isDoneWorkflowStatus(ticket.status));
+  const backlogMeta = getBacklogInsight(ticket, sprintMap);
+  const suggestedPriority = getSuggestedPriority(ticket);
+
+  let delay = null;
+  if (isOverdue && ticket.dueDate) {
+    const hours = Math.abs(new Date().getTime() - new Date(ticket.dueDate).getTime()) / (1000 * 60 * 60);
+    const days = Math.floor(hours / 24);
+    delay = days === 0 ? 'Due today' : `${days} days overdue`;
+  }
+
+  return {
+    ...ticket,
+    progress,
+    isOverdue,
+    delay,
+    suggestedPriority,
+    backlogMeta,
+  };
 };
 
 const normalizeWorkflowName = (value?: string | null) =>
@@ -98,7 +125,16 @@ export const getTicketByIdService = async (ticketId: string, orgId: string) => {
     .lean();
 
   if (!ticket) throw new CustomError('Ticket not found in your organization', HTTP_STATUS.NOT_FOUND);
-  return ticket;
+
+  const sprintIds = ticket.sprintId ? [String(ticket.sprintId)] : [];
+  const relatedSprints = sprintIds.length
+    ? await Sprint.find({ _id: { $in: sprintIds }, organizationId: orgId }).select('_id status').lean()
+    : [];
+
+  return decorateTicket(
+    ticket,
+    new Map(relatedSprints.map((sprint) => [String(sprint._id), sprint]))
+  );
 };
 
 export const createTicketService = async (data: any, userId: string, orgId: string) => {
@@ -190,7 +226,11 @@ export const createTicketService = async (data: any, userId: string, orgId: stri
     });
   }
 
-  return newTicket;
+  const populatedTicket = await Ticket.findById(newTicket._id)
+    .populate('assignedUsers', 'firstName lastName email')
+    .lean();
+
+  return populatedTicket ? decorateTicket(populatedTicket) : newTicket;
 };
 
 export const getTicketsService = async (filters: any) => {
@@ -225,23 +265,13 @@ export const getTicketsService = async (filters: any) => {
     .sort({ createdAt: -1 })
     .lean();
 
-  const formattedTickets = tickets.map(t => {
-    const totalCount = t.checklist?.length || 0;
-    const doneCount = t.checklist?.filter(c => c.isDone).length || 0;
-    const progress = `${doneCount}/${totalCount}`;
-    
-    let isOverdue = false;
-    let delay = null;
-    
-    if (t.expectedDate && new Date(t.expectedDate) < new Date() && t.status !== 'DONE') {
-      isOverdue = true;
-      const hours = Math.abs(new Date().getTime() - new Date(t.expectedDate).getTime()) / (1000 * 60 * 60);
-      const days = Math.floor(hours / 24);
-      delay = days === 0 ? "Due today" : `${days} days overdue`;
-    }
+  const sprintIds = [...new Set(tickets.map((ticket) => ticket.sprintId).filter(Boolean).map((id) => String(id)))];
+  const relatedSprints = sprintIds.length
+    ? await Sprint.find({ _id: { $in: sprintIds }, organizationId: filters.organizationId }).select('_id status').lean()
+    : [];
+  const sprintMap = new Map(relatedSprints.map((sprint) => [String(sprint._id), sprint]));
 
-    return { ...t, progress, isOverdue, delay };
-  });
+  const formattedTickets = tickets.map((ticket) => decorateTicket(ticket, sprintMap));
 
   // If projectId is provided, group by columns
   if (filters.projectId) {
@@ -315,6 +345,12 @@ export const assignUsersService = async (ticketId: string, userIds: string[], us
 
     await ticket.save();
 
+    logActivity(orgId, ticket.projectId, ticketId, userId, 'ASSIGNEES_CHANGED', 'TICKET', { 
+      oldCount: oldAssignees.size, 
+      newCount: uniqueUsers.length,
+      newUserIds: uniqueUsers.filter(u => !oldAssignees.has(u))
+    });
+
    const populatedTicket = await Ticket.findById(ticketId).populate('assignedUsers', 'firstName lastName email');
    const assignedNames = populatedTicket?.assignedUsers.map((u: any) => `${u.firstName} ${u.lastName}`).join(', ');
 
@@ -370,8 +406,72 @@ export const updateTicketService = async (ticketId: string, updateData: any, use
     }
   }
 
+  if (Object.prototype.hasOwnProperty.call(updateData, 'sprintId')) {
+    const nextSprintId = updateData.sprintId || null;
+
+    if (nextSprintId) {
+      const sprint = await Sprint.findOne({
+        _id: nextSprintId,
+        projectId: currentTicket.projectId,
+        organizationId: currentTicket.organizationId,
+      });
+
+      if (!sprint) {
+        throw new CustomError('Sprint not found for this ticket', HTTP_STATUS.NOT_FOUND);
+      }
+
+      if (sprint.status === 'COMPLETED') {
+        throw new CustomError('Completed sprint cannot accept new tickets', HTTP_STATUS.BAD_REQUEST);
+      }
+
+      updateData.backlogReason = null;
+      updateData.backlogSummary = null;
+    } else if (currentTicket.sprintId) {
+      updateData.backlogReason = 'REMOVED_FROM_SPRINT';
+      updateData.backlogSummary = 'Ticket was removed from sprint scope and returned to backlog.';
+    }
+  }
+
+  if (Object.prototype.hasOwnProperty.call(updateData, 'status') && isDoneWorkflowStatus(updateData.status)) {
+    updateData.backlogReason = null;
+    updateData.backlogSummary = null;
+  }
+
   const ticket = await Ticket.findByIdAndUpdate(ticketId, { $set: updateData }, { returnDocument: 'after' })
     .populate('assignedUsers', 'firstName lastName email');
+
+  if (
+    Object.prototype.hasOwnProperty.call(updateData, 'sprintId') &&
+    String(currentTicket.sprintId || '') !== String(ticket?.sprintId || '')
+  ) {
+    if (ticket?.sprintId) {
+      const sprint = await Sprint.findById(ticket.sprintId).lean();
+      const recipients = new Set<string>([currentTicket.createdBy, ...currentTicket.assignedUsers.map((id) => String(id))]);
+      recipients.forEach((recipientId) => {
+        notifyUser(
+          recipientId,
+          currentTicket.organizationId,
+          'TICKET_ADDED_TO_SPRINT',
+          `${currentTicket.title} was added to ${sprint?.name || 'a sprint'}.`,
+          ticketId,
+          'Ticket Added To Sprint'
+        );
+      });
+    } else if (currentTicket.sprintId) {
+      const recipients = new Set<string>([currentTicket.createdBy, ...currentTicket.assignedUsers.map((id) => String(id))]);
+      recipients.forEach((recipientId) => {
+        notifyUser(
+          recipientId,
+          currentTicket.organizationId,
+          'TICKET_REMOVED_FROM_SPRINT',
+          `${currentTicket.title} was removed from sprint scope and moved to backlog.`,
+          ticketId,
+          'Ticket Removed From Sprint'
+        );
+      });
+    }
+  }
+
   logActivity(currentTicket.organizationId, currentTicket.projectId, ticketId, userId, 'TICKET_UPDATED', 'TICKET', { fields: Object.keys(updateData) });
   emitTicketLifecycleEvent(currentTicket.organizationId, {
     type: 'TICKET_UPDATED',
@@ -382,7 +482,10 @@ export const updateTicketService = async (ticketId: string, updateData: any, use
     toColumnId: ticket?.columnId,
     status: ticket?.status,
   });
-  return ticket;
+  const sprintMap = ticket?.sprintId
+    ? new Map([[String(ticket.sprintId), await Sprint.findById(ticket.sprintId).select('_id status').lean()]])
+    : new Map();
+  return ticket ? decorateTicket(ticket.toObject ? ticket.toObject() : ticket, sprintMap as Map<string, any>) : ticket;
 };
 
 export const updateTicketStatusService = async (ticketId: string, columnId: string, userId: string) => {
@@ -397,11 +500,18 @@ export const updateTicketStatusService = async (ticketId: string, columnId: stri
   currentTicket.columnId = columnId;
   currentTicket.boardId = newCol.boardId;
   currentTicket.status = newCol.name;
-  await currentTicket.save();
 
-  if (/Validation|Done|Test/i.test(newCol.name)) {
+  const isDone = isDoneWorkflowStatus(newCol.name);
+  if (isDone) {
+     currentTicket.closedAt = new Date();
+     currentTicket.backlogReason = null;
+     currentTicket.backlogSummary = null;
      notifyUser(currentTicket.createdBy, currentTicket.organizationId, 'STATUS_CHANGE', `PROVISION_UPDATE: Ticket "${currentTicket.title}" reached ${newCol.name}. QA Protocol suggested.`, ticketId, 'Workflow Transition');
+  } else {
+     currentTicket.closedAt = null;
   }
+
+  await currentTicket.save();
 
   currentTicket.assignedUsers.forEach(uid => {
      notifyUser(uid, currentTicket.organizationId, 'STATUS_CHANGE', `NODE_SHIFT: "${currentTicket.title}" → ${newCol.name}`, ticketId, 'Telemetry Update');
@@ -417,7 +527,10 @@ export const updateTicketStatusService = async (ticketId: string, columnId: stri
     toColumnId: columnId,
     status: currentTicket.status,
   });
-  return currentTicket;
+  const sprintMap = currentTicket.sprintId
+    ? new Map([[String(currentTicket.sprintId), await Sprint.findById(currentTicket.sprintId).select('_id status').lean()]])
+    : new Map();
+  return decorateTicket(currentTicket.toObject(), sprintMap as Map<string, any>);
 };
 
 export const addChecklistItemService = async (ticketId: string, title: string, userId: string) => {
@@ -521,6 +634,14 @@ export const deleteCommentService = async (ticketId: string, commentId: string, 
   return ticket.comments;
 };
 
+// Telemetry service
+export const getTicketActivityService = async (ticketId: string, orgId: string) => {
+  return ActivityLog.find({ ticketId, organizationId: orgId })
+    .populate('userId', 'firstName lastName avatarUrl email')
+    .sort({ createdAt: -1 })
+    .limit(50);
+};
+
 export const deleteTicketService = async (ticketId: string, userId: string) => {
   const currentTicket = await Ticket.findById(ticketId);
   if (!currentTicket) throw new CustomError('Ticket not found', HTTP_STATUS.NOT_FOUND);
@@ -622,7 +743,7 @@ export const permanentlyDeleteTicketService = async (ticketId: string, userId: s
 };
 
 export const cleanupDeletedTicketsService = async () => {
-  const retentionCutoff = new Date(Date.now() - 35 * 24 * 60 * 60 * 1000);
+  const retentionCutoff = new Date(Date.now() - 25 * 24 * 60 * 60 * 1000);
 
   return Ticket.deleteMany({
     isDeleted: true,
@@ -660,4 +781,117 @@ export const getTeamWorkloadService = async (orgId: string) => {
   }));
 
   return workload;
+};
+
+export const closeTicketService = async (ticketId: string, userId: string, orgId: string) => {
+  const ticket = await Ticket.findOne({ _id: ticketId, organizationId: orgId });
+  if (!ticket) throw new CustomError('Ticket not found', HTTP_STATUS.NOT_FOUND);
+
+  ticket.status = 'DONE';
+  ticket.closedAt = new Date();
+  
+  // Find a column named "Done" or "Completed"
+  const doneColumn = await findMatchingColumnForStatus({
+    projectId: ticket.projectId,
+    boardId: ticket.boardId,
+    organizationId: orgId,
+    status: 'DONE'
+  });
+
+  if (doneColumn) {
+    ticket.columnId = doneColumn._id;
+  }
+
+  await ticket.save();
+
+  logActivity(orgId, ticket.projectId, ticketId, userId, 'TICKET_CLOSED', 'TICKET', { status: 'DONE' });
+  emitTicketLifecycleEvent(orgId, {
+    type: 'TICKET_CLOSED',
+    ticketId,
+    projectId: ticket.projectId,
+    boardId: ticket.boardId,
+    columnId: ticket.columnId,
+    status: 'DONE'
+  });
+
+  return decorateTicket(ticket.toObject());
+};
+
+export const reopenTicketService = async (
+  ticketId: string, 
+  data: { 
+    reason: string, 
+    summary: string,
+    ticketType: 'BUG' | 'ISSUE' | 'IMPROVEMENT'
+  }, 
+  userId: string, 
+  orgId: string
+) => {
+  const ticket = await Ticket.findOne({ _id: ticketId, organizationId: orgId });
+  if (!ticket) throw new CustomError('Ticket not found', HTTP_STATUS.NOT_FOUND);
+
+  // Find the "To Do" or first column to move it back to
+  let reopenColumn = await TicketColumn.findOne({
+    projectId: ticket.projectId,
+    boardId: ticket.boardId,
+    organizationId: orgId,
+    name: { $regex: /^to\s*do$/i }
+  });
+
+  if (!reopenColumn) {
+    reopenColumn = await TicketColumn.findOne({
+      projectId: ticket.projectId,
+      boardId: ticket.boardId,
+      organizationId: orgId
+    }).sort({ order: 1 });
+  }
+
+  if (!reopenColumn) throw new CustomError('No column found to reopen ticket into', HTTP_STATUS.INTERNAL_SERVER_ERROR);
+
+  ticket.status = 'REOPENED';
+  ticket.columnId = reopenColumn._id;
+  ticket.reopenedCount = (ticket.reopenedCount || 0) + 1;
+  ticket.lastReopenedAt = new Date();
+  ticket.lastReopenedReason = data.reason; 
+  ticket.lastReopenedSummary = data.summary;
+  ticket.closedAt = null;
+  
+  if (data.ticketType === 'BUG' || data.ticketType === 'ISSUE') {
+     ticket.ticketType = data.ticketType;
+  }
+  
+  // Mark as high priority since it failed
+  ticket.priority = 'HIGH'; 
+
+  // --- SMART DUE DATE LOGIC ---
+  const now = new Date();
+  const bufferTime = 2 * 24 * 60 * 60 * 1000; // 2 days default
+
+  if (!ticket.dueDate || new Date(ticket.dueDate) < now) {
+     ticket.dueDate = new Date(now.getTime() + bufferTime);
+  }
+
+  // Add comment with reason
+  if (!ticket.comments) ticket.comments = [];
+  const user = await User.findById(userId);
+  ticket.comments.push({
+    text: `TICKET_REOPENED_PROTOCOL: System re-initialized Node. Type: ${data.ticketType}. Basis: ${data.reason}. New Expiry set to ${ticket.dueDate.toLocaleDateString()}.`,
+    createdBy: userId,
+    userName: user ? `${user.firstName} ${user.lastName}` : 'System',
+    createdAt: new Date()
+  } as any);
+
+  await ticket.save();
+
+  logActivity(orgId, ticket.projectId, ticketId, userId, 'TICKET_REOPENED', 'TICKET', { reason: data.reason, type: data.ticketType });
+  emitTicketLifecycleEvent(orgId, {
+    type: 'TICKET_REOPENED',
+    ticketId,
+    projectId: ticket.projectId,
+    boardId: ticket.boardId,
+    columnId: reopenColumn._id,
+    status: 'REOPENED'
+  });
+
+  return decorateTicket(ticket.toObject());
 };

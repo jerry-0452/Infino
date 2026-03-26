@@ -3,7 +3,8 @@ import { useAuthStore } from '../../store/authStore';
 import { useProjectStore } from '../../store/projectStore';
 import { 
   LayoutDashboard, Users, Calendar, Settings, LogOut, ChevronRight, Plus,
-  Ticket, FolderKanban, Palette, MoreHorizontal, Edit2, Trash2, Check, X
+  Ticket, FolderKanban, Palette, MoreHorizontal, Edit2, Trash2, Check, X,
+  AlertTriangle, Zap
 } from 'lucide-react';
 import { useUIStore, THEMES } from '../../store/uiStore';
 import type { ThemeType } from '../../store/uiStore';
@@ -27,8 +28,10 @@ export const Sidebar = () => {
   const orgInitial = orgName?.[0]?.toUpperCase() || 'O';
 
   const NAV_ITEMS = [
-    { label: 'Dashboard', icon: LayoutDashboard, href: '/' },
+    { label: 'Dashboard', icon: LayoutDashboard, href: '/dashboard' },
     { label: 'Tickets', icon: Ticket, href: '/tickets' },
+    { label: 'Sprints', icon: Zap, href: '/sprints' },
+    { label: 'Backlog', icon: AlertTriangle, href: '/backlog' },
     { label: 'Calendar', icon: Calendar, href: '/calendar' },
     { label: 'Team', icon: Users, href: '/teams' },
   ];

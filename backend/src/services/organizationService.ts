@@ -92,3 +92,26 @@ export const getOrganizationMembersService = async (orgId: string, search?: stri
 
   return [...activeMembers, ...pendingMembers];
 };
+import { Ticket } from '../models/Ticket';
+
+export const getMemberProductivityService = async (orgId: string) => {
+  const users = await User.find({ 'memberships.organizationId': orgId }).select('firstName lastName email avatar memberships');
+  
+  const summaries = await Promise.all(users.map(async (user) => {
+    const totalAssigned = await Ticket.countDocuments({ organizationId: orgId, assignedUsers: { $in: [user._id] }, isDeleted: false });
+    const completed = await Ticket.countDocuments({ organizationId: orgId, assignedUsers: { $in: [user._id] }, status: 'DONE', isDeleted: false });
+    const overdue = await Ticket.countDocuments({ organizationId: orgId, assignedUsers: { $in: [user._id] }, dueDate: { $lt: new Date() }, status: { $ne: 'DONE' }, isDeleted: false });
+    
+    return {
+      userId: user._id,
+      name: `${user.firstName} ${user.lastName}`,
+      email: user.email,
+      totalAssigned,
+      completed,
+      overdue,
+      completionRate: totalAssigned > 0 ? Math.round((completed / totalAssigned) * 100) : 0
+    };
+  }));
+
+  return summaries;
+};

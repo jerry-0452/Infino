@@ -1,9 +1,10 @@
 import { useState, useEffect, useRef } from 'react';
-import { X, Plus, Loader2, AlertTriangle, Image as ImageIcon, Briefcase, Layout, Mic, MicOff, Sparkles, BrainCircuit } from 'lucide-react';
+import { X, Plus, Loader2, AlertTriangle, Image as ImageIcon, Briefcase, Layout, Mic, MicOff, Sparkles, BrainCircuit, CheckSquare, Search } from 'lucide-react';
 import { useTicketStore } from '../../store/ticketStore';
 import { useProjectStore } from '../../store/projectStore';
 import { useUIStore } from '../../store/uiStore';
 import { createTicket as apiCreateTicket, uploadAttachments } from '../../services/ticket.service';
+import api from '../../services/api';
 import { createColumn as apiCreateColumn } from '../../services/project.service';
 import { generateTicket as apiGenerateTicket } from '../../services/ai.service';
 import { useMetadataStore } from '../../store/metadataStore';
@@ -70,6 +71,11 @@ export const CreateTicketModal = ({ isOpen, onClose, projectId: initialProjectId
   const [generatingAI, setGeneratingAI] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
   const [error, setError] = useState('');
+  const [assignedUsers, setAssignedUsers] = useState<string[]>([]);
+  const [memberSearch, setMemberSearch] = useState('');
+  const [memberResults, setMemberResults] = useState<any[]>([]);
+  const [showAssignPicker, setShowAssignPicker] = useState(false);
+  const [loadingMembers, setLoadingMembers] = useState(false);
 
   const modalRef = useRef<HTMLDivElement>(null);
 
@@ -126,6 +132,17 @@ export const CreateTicketModal = ({ isOpen, onClose, projectId: initialProjectId
     }
   }, [isOpen, initialProjectId, initialBoardId, initialStatus, activeBoard, priorities, scopes]);
 
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      const target = event.target as HTMLElement;
+      if (showAssignPicker && !target.closest('[data-assign-picker]')) {
+        setShowAssignPicker(false);
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [showAssignPicker]);
+
   const handleAddCheckItem = () => {
     if (!newCheckItem.trim()) return;
     setChecklist(prev => [...prev, { title: newCheckItem.trim(), isDone: false }]);
@@ -163,6 +180,7 @@ export const CreateTicketModal = ({ isOpen, onClose, projectId: initialProjectId
         color: ticketColor,
         status: status || 'TO DO',
         attachedFiles: uploadedFileUrls,
+        assignedUsers: assignedUsers,
       };
       
       if (dueDate) payload.dueDate = dueDate;
@@ -235,6 +253,28 @@ export const CreateTicketModal = ({ isOpen, onClose, projectId: initialProjectId
     }
   };
 
+  const fetchMembers = async (search: string) => {
+    setLoadingMembers(true);
+    try {
+      const res: any = await api.get(`/organizations/members?search=${search}`);
+      if (res.success) setMemberResults(res.data || []);
+    } catch {}
+    finally { setLoadingMembers(false); }
+  };
+
+  useEffect(() => {
+    if (showAssignPicker) fetchMembers(memberSearch);
+  }, [showAssignPicker, memberSearch]);
+
+  const handleAssignUser = (userId: string) => {
+    if (assignedUsers.includes(userId)) return;
+    setAssignedUsers(prev => [...prev, userId]);
+  };
+
+  const handleRemoveAssign = (userId: string) => {
+    setAssignedUsers(prev => prev.filter(id => id !== userId));
+  };
+
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files) {
       const newFiles = Array.from(e.target.files);
@@ -281,12 +321,102 @@ export const CreateTicketModal = ({ isOpen, onClose, projectId: initialProjectId
             </h2>
             <p className="text-sm text-muted mt-1.5 font-medium px-1">Add a new task to your project and start collaborating.</p>
           </div>
-          <button 
-            onClick={onClose} 
-            className="w-10 h-10 flex items-center justify-center hover:bg-input rounded-xl text-muted transition-colors hover:text-main"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <div className="flex items-center gap-4">
+            <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1 bg-input/40 border border-main rounded-2xl px-2 py-1">
+                <div className="flex -space-x-1.5 mr-2 pl-1">
+                  {assignedUsers.slice(0, 3).map((uId, i) => {
+                    const m = memberResults.find(r => r._id === uId);
+                    return (
+                      <div key={i} className="group relative w-8 h-8 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-700 border-2 border-card flex items-center justify-center text-[10px] font-black text-white hover:z-10 transition-all overflow-hidden cursor-pointer shadow-sm">
+                        {m?.avatarUrl ? (
+                          <img src={m.avatarUrl} alt={m.firstName} className="w-full h-full object-cover" />
+                        ) : (
+                          (m?.firstName || m?.email)?.[0]?.toUpperCase() || '?'
+                        )}
+                        {m && (
+                          <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-2 py-1 bg-slate-900 text-white text-[9px] rounded opacity-0 group-hover:opacity-100 pointer-events-none whitespace-nowrap z-50">
+                            {m.firstName} {m.lastName}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                  {assignedUsers.length > 3 && (
+                    <div className="w-7 h-7 rounded-lg bg-slate-200 border border-card flex items-center justify-center text-[9px] font-black text-slate-600 shadow-sm">
+                      +{assignedUsers.length - 3}
+                    </div>
+                  )}
+                </div>
+                
+                <div className="relative">
+                    <button 
+                    type="button"
+                    data-assign-picker="trigger"
+                    onClick={() => setShowAssignPicker(!showAssignPicker)} 
+                    className="w-8 h-8 rounded-xl border-2 border-dashed border-main bg-white/50 flex items-center justify-center text-blue-600 hover:text-white hover:border-blue-600 hover:bg-blue-600 transition-all active:scale-90 shadow-sm"
+                  >
+                    <Plus className="w-4 h-4" />
+                  </button>
+                  {showAssignPicker && (
+                    <div data-assign-picker="dropdown" className="absolute top-full right-0 mt-3 w-72 bg-card border border-main rounded-2xl shadow-2xl z-[100] py-2 animate-in fade-in slide-in-from-top-2 overflow-hidden flex flex-col">
+                      <div className="px-4 py-3 border-b border-main bg-input/10">
+                        <p className="text-[10px] font-black uppercase tracking-widest text-muted mb-2">Assign Team Members</p>
+                        <div className="relative">
+                          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted" />
+                          <input
+                            className="w-full bg-input border border-main rounded-xl pl-9 pr-3 py-2 text-xs outline-none focus:border-blue-500 placeholder:text-muted/40 font-semibold"
+                            placeholder="Assign team..."
+                            autoFocus
+                            value={memberSearch}
+                            onChange={e => setMemberSearch(e.target.value)}
+                          />
+                        </div>
+                      </div>
+                      <div className="max-h-60 overflow-y-auto custom-scrollbar py-1 text-main">
+                        {loadingMembers ? (
+                          <div className="px-4 py-6 flex items-center justify-center">
+                            <Loader2 className="w-5 h-5 animate-spin text-blue-600" />
+                          </div>
+                        ) : memberResults.map((m: any) => {
+                          const isAssigned = assignedUsers.includes(m._id);
+                          return (
+                            <button
+                              key={m._id}
+                              type="button"
+                              onClick={() => isAssigned ? handleRemoveAssign(m._id) : handleAssignUser(m._id)}
+                              className={cn("w-full px-4 py-2.5 text-left hover:bg-input flex items-center gap-3 transition-all", isAssigned && "bg-blue-50/30")}
+                            >
+                              <div className={cn("w-8 h-8 rounded-xl flex items-center justify-center text-[10px] font-black text-white shadow-md overflow-hidden transition-all", isAssigned ? "bg-gradient-to-br from-blue-600 to-indigo-700" : "bg-slate-300")}>
+                                 {m.avatarUrl ? (
+                                   <img src={m.avatarUrl} alt={m.firstName} className="w-full h-full object-cover" />
+                                 ) : (
+                                   (m.firstName || m.email)?.[0]?.toUpperCase()
+                                 )}
+                              </div>
+                              <div className="flex-1 min-w-0">
+                                <span className="text-[11px] font-black text-main block truncate uppercase">{m.firstName}</span>
+                                <span className="text-[9px] font-bold text-muted/60 truncate block">{m.email}</span>
+                              </div>
+                              {isAssigned && <CheckSquare className="w-3.5 h-3.5 text-blue-600" />}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <button 
+              type="button"
+              onClick={onClose} 
+              className="w-10 h-10 flex items-center justify-center hover:bg-input rounded-xl text-muted transition-colors hover:text-main"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
 
         {!hasProjects ? (
