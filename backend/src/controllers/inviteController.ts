@@ -13,7 +13,7 @@ export const sendInvite = async (req: AuthRequest, res: Response) => {
   const orgId = req.activeOrgId;
   if (!orgId) throw new CustomError('Active Organization ID is required in headers', HTTP_STATUS.FORBIDDEN);
 
-  const data = await sendInviteService(value.email, orgId, value.role, req.user?.userId);
+  const data = await sendInviteService(value.email, orgId, value.role, req.user!.userId);
   sendResponse(res, HTTP_STATUS.OK, true, `Invitation sent to ${value.email}`, data);
 };
 
