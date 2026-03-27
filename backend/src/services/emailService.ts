@@ -45,7 +45,14 @@ export const sendVerificationEmail = async (email: string, token: string): Promi
   const subject = 'Verify your Infino email';
   const html = verificationTemplate(link);
   
-  await addEmailJob(EmailJobType.SEND_VERIFICATION, email, subject, html);
+  try {
+    await sendEmail(email, subject, html);
+    console.log(`✅ Verification email sent directly to ${email}`);
+  } catch (error: any) {
+    console.error(`❌ Failed to send verification email directly: ${error.message}`);
+    // Fallback to queue if direct fails
+    await addEmailJob(EmailJobType.SEND_VERIFICATION, email, subject, html);
+  }
 };
 
 export const sendResetPasswordEmail = async (email: string, token: string): Promise<void> => {
