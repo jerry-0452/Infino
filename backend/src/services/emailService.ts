@@ -20,7 +20,7 @@ export const sendEmail = async (to: string | string[], subject: string, html: st
   }
   
   await transporter.sendMail({
-    from: `"Infino Registry" <${process.env.EMAIL_FROM || 'noreply@infino.com'}>`,
+    from: `"Infino" <${process.env.EMAIL_USER || 'noreply@infino.com'}>`,
     sender: 'Infino Security Engine',
     replyTo: 'security@infino.com',
     to: Array.isArray(to) ? to.join(', ') : to,
@@ -29,7 +29,7 @@ export const sendEmail = async (to: string | string[], subject: string, html: st
   });
 };
 
-const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:5173';
+const FRONTEND_URL = process.env.FRONTEND_URL || 'https://infino-frontend.onrender.com';
 
 export const sendInviteEmail = async (email: string, token: string): Promise<void> => {
   const link = `${FRONTEND_URL}/accept-invite?token=${token}`;
