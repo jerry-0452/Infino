@@ -42,3 +42,14 @@ export const updatePassword = async (req: AuthRequest, res: Response) => {
 
   sendResponse(res, HTTP_STATUS.OK, true, 'Password updated successfully');
 };
+
+export const updateAvatar = async (req: AuthRequest, res: Response) => {
+  const { avatarUrl } = req.body;
+  const userId = req.user?.userId;
+
+  if (!userId) throw new CustomError('User not found in session', HTTP_STATUS.UNAUTHORIZED);
+
+  const user = await User.findByIdAndUpdate(userId, { avatarUrl }, { new: true }).select('-password');
+  
+  sendResponse(res, HTTP_STATUS.OK, true, 'Avatar updated successfully', user);
+};

@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { updateProfile, updatePassword } from '../controllers/userController';
+import { updateProfile, updatePassword, updateAvatar } from '../controllers/userController';
 import { asyncHandler } from '../utils/asyncHandler';
 import { authMiddleware } from '../middlewares/auth';
 
@@ -7,5 +7,6 @@ const router = Router();
 
 router.patch('/profile', authMiddleware, asyncHandler(updateProfile));
 router.patch('/password', authMiddleware, asyncHandler(updatePassword));
+router.patch('/avatar', authMiddleware, asyncHandler(updateAvatar));
 
 export default router;

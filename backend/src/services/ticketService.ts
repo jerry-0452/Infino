@@ -585,7 +585,7 @@ export const deleteChecklistItemService = async (ticketId: string, itemId: strin
   return ticket.checklist;
 };
 
-export const addCommentService = async (ticketId: string, text: string, userId: string, orgId: string) => {
+export const addCommentService = async (ticketId: string, text: string, userId: string, orgId: string, mentions?: string[]) => {
   const ticket = await Ticket.findOne({ _id: ticketId, organizationId: orgId });
   if (!ticket) throw new CustomError('Ticket not found', HTTP_STATUS.NOT_FOUND);
 
@@ -609,6 +609,16 @@ export const addCommentService = async (ticketId: string, text: string, userId: 
       notifyUser(uid, orgId, 'COMMENT', `New comment on ${ticket.title}: ${text.substring(0, 30)}...`, ticketId, 'New Comment');
     }
   });
+
+  // Notify SPECIFIC mentions if provided
+  if (mentions && mentions.length > 0) {
+    mentions.forEach(mid => {
+       // Avoid duplicate notify if they are already assignees
+       if (!ticket.assignedUsers.includes(mid) && mid !== userId) {
+          notifyUser(mid, orgId, 'MENTION', `MISSION ALERT: You were mentioned on ${ticket.title}`, ticketId, 'Direct Mention');
+       }
+    });
+  }
 
   return ticket.comments;
 };
@@ -891,6 +901,11 @@ export const reopenTicketService = async (
     boardId: ticket.boardId,
     columnId: reopenColumn._id,
     status: 'REOPENED'
+  });
+
+  // Notify assigned users about the reopen protocol
+  ticket.assignedUsers.forEach(uid => {
+    notifyUser(String(uid), orgId, 'REOPEN', `PROTOCOL_RESET: "${ticket.title}" re-opened. Reason: ${data.reason}`, ticketId, 'Mission Re-activation');
   });
 
   return decorateTicket(ticket.toObject());

@@ -53,6 +53,7 @@ export const updateBoardService = async (boardId: string, organizationId: string
   if (typeof payload.name === 'string') updateData.name = payload.name.trim();
   if (typeof payload.description === 'string') updateData.description = payload.description.trim();
   if (typeof payload.color === 'string') updateData.color = payload.color;
+  if (typeof payload.wallpaperUrl === 'string') updateData.wallpaperUrl = payload.wallpaperUrl;
   if (typeof payload.order === 'number') updateData.order = payload.order;
 
   const board = await Board.findOneAndUpdate({ _id: boardId, organizationId }, updateData, { returnDocument: 'after' });

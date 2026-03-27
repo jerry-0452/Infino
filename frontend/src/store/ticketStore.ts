@@ -10,6 +10,7 @@ interface TicketState {
   error: string | null;
   activeView: 'board' | 'calendar' | 'list';
   searchQuery: string;
+  selectedUserId: string | null;
   
   // Actions
   setLoading: (loading: boolean) => void;
@@ -24,7 +25,8 @@ interface TicketState {
   removeDeletedTicketLocal: (ticketId: string) => void;
   setView: (view: 'board' | 'calendar' | 'list') => void;
   setSearchQuery: (query: string) => void;
-  applyFilters: (filters: { query?: string, priority?: Priority[], assignedToMe?: boolean, userId?: string }) => void;
+  setSelectedUserId: (userId: string | null) => void;
+  applyFilters: (filters: { query?: string, priority?: Priority[], assignedToMe?: boolean, userId?: string, selectedUserId?: string | null }) => void;
 }
 
 export const useTicketStore = create<TicketState>((set) => ({
@@ -35,11 +37,21 @@ export const useTicketStore = create<TicketState>((set) => ({
   error: null,
   activeView: 'board',
   searchQuery: '',
+  selectedUserId: null,
 
   setLoading: (loading) => set({ loading }),
   setError: (error) => set({ error }),
   setView: (activeView) => set({ activeView }),
   setSearchQuery: (searchQuery) => set({ searchQuery }),
+  setSelectedUserId: (selectedUserId) => set((state) => {
+    const newState = { ...state, selectedUserId };
+    // Immediately apply filter when user is selected
+    let results = [...state.tickets];
+    if (selectedUserId) {
+        results = results.filter(t => t.assignedUsers?.some(u => u._id === selectedUserId));
+    }
+    return { ...newState, filteredTickets: results };
+  }),
 
   setTickets: (tickets) => set({ 
     tickets, 
@@ -127,6 +139,10 @@ export const useTicketStore = create<TicketState>((set) => ({
 
     if (filters.assignedToMe && filters.userId) {
       results = results.filter(t => t.assignedUsers?.some(u => u._id === filters.userId));
+    }
+
+    if (filters.selectedUserId) {
+        results = results.filter(t => t.assignedUsers?.some(u => u._id === filters.selectedUserId));
     }
 
     return { filteredTickets: results };

@@ -25,6 +25,7 @@ interface NotificationStore {
   fetchNotifications: () => Promise<void>;
   markAsRead: (id: string) => Promise<void>;
   clearAll: () => Promise<void>;
+  deleteNotification: (id: string) => Promise<void>;
   addNotification: (notification: Notification) => void;
 }
 
@@ -75,6 +76,19 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
       await api.patch('/notifications/read-all');
     } catch (err) {
       console.error('Failed to clear notifications', err);
+    }
+  },
+
+  deleteNotification: async (id: string) => {
+    try {
+      await api.delete(`/notifications/${id}`);
+      const remaining = get().notifications.filter(n => n._id !== id);
+      set({ 
+        notifications: remaining, 
+        unreadCount: remaining.filter(n => !n.isRead).length 
+      });
+    } catch (err) {
+      console.error('Failed to delete notification', err);
     }
   },
 

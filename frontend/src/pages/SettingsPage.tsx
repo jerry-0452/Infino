@@ -2,8 +2,9 @@ import { useState, useEffect } from 'react';
 import { Sidebar } from '../modules/dashboard/Sidebar';
 import { Navbar } from '../modules/dashboard/Navbar';
 import { useAuthStore } from '../store/authStore';
-import { updateProfile, updatePassword } from '../services/user.service';
+import { updateProfile, updatePassword, updateAvatarService } from '../services/user.service';
 import { useMetadataStore } from '../store/metadataStore';
+import { AvatarPicker } from '../modules/profile/AvatarPicker';
 import {
   Settings as SettingsIcon,
   User,
@@ -20,6 +21,7 @@ import {
   Loader2,
   AlertCircle,
   CheckCircle2,
+  Camera,
 } from 'lucide-react';
 
 export default function SettingsPage() {
@@ -51,6 +53,9 @@ export default function SettingsPage() {
   const [securityLoading, setSecurityLoading] = useState(false);
   const [securitySuccess, setSecuritySuccess] = useState('');
   const [securityError, setSecurityError] = useState('');
+
+  const [showAvatarPicker, setShowAvatarPicker] = useState(false);
+  const [avatarLoading, setAvatarLoading] = useState(false);
 
   const handleProfileUpdate = async () => {
     setProfileLoading(true);
@@ -91,6 +96,23 @@ export default function SettingsPage() {
       setSecurityError(err.message || 'Failed to update password');
     } finally {
       setSecurityLoading(false);
+    }
+  };
+
+  const handleAvatarSelect = async (avatarUrl: string | null) => {
+    setAvatarLoading(true);
+    setProfileError('');
+    try {
+      const res: any = await updateAvatarService(avatarUrl);
+      if (res.success) {
+        updateUser(res.data);
+        setProfileSuccess('Avatar updated successfully');
+        setShowAvatarPicker(false);
+      }
+    } catch (err: any) {
+      setProfileError(err.message || 'Failed to update avatar');
+    } finally {
+      setAvatarLoading(false);
     }
   };
 
@@ -189,16 +211,56 @@ export default function SettingsPage() {
                     </div>
                   )}
 
-                  <div className="flex items-center gap-6 pb-6 border-b border-main">
-                    <div className="w-20 h-20 rounded-2xl bg-gradient-to-br from-[#005bc4] to-[#4388fd] flex items-center justify-center text-white text-2xl font-bold shadow-xl shadow-blue-600/20">
-                      {user?.firstName?.[0]}{user?.lastName?.[0]}
+                  <div className="flex items-center gap-6 pb-6 border-b border-main group relative">
+                    <div className="relative group/avatar">
+                      {user?.avatarUrl ? (
+                        <div className="w-24 h-24 rounded-3xl border border-main overflow-hidden bg-card shadow-xl shadow-blue-500/10 transition-transform group-hover/avatar:scale-105 duration-300 relative">
+                          {avatarLoading ? (
+                            <div className="absolute inset-0 bg-card/60 backdrop-blur-sm flex items-center justify-center z-10">
+                              <Loader2 className="w-8 h-8 text-blue-500 animate-spin" />
+                            </div>
+                          ) : (
+                            <img src={user.avatarUrl} alt="Avatar" className="w-full h-full object-cover" />
+                          )}
+                        </div>
+                      ) : (
+                        <div className="w-24 h-24 rounded-3xl bg-gradient-to-br from-[#005bc4] to-[#4388fd] flex items-center justify-center text-white text-3xl font-black shadow-xl shadow-blue-600/20 transition-transform group-hover/avatar:scale-105 duration-300 relative overflow-hidden text-center">
+                          {avatarLoading ? (
+                            <div className="absolute inset-0 bg-card/60 backdrop-blur-sm flex items-center justify-center z-10">
+                              <Loader2 className="w-8 h-8 text-blue-500 animate-spin" />
+                            </div>
+                          ) : (
+                            <span>{user?.firstName?.[0]}{user?.lastName?.[0]}</span>
+                          )}
+                        </div>
+                      )}
+                      <button 
+                        onClick={() => setShowAvatarPicker(true)}
+                        className="absolute -bottom-2 -right-2 p-2 bg-card border border-main rounded-xl shadow-xl hover:bg-input transition-all text-blue-500 z-10"
+                        title="Change Avatar"
+                      >
+                         <Camera className="w-4 h-4" />
+                      </button>
                     </div>
-                    <div>
-                      <h3 className="text-lg font-bold text-main">{user?.firstName} {user?.lastName}</h3>
-                      <p className="text-sm text-muted">{user?.email}</p>
-                      <p className="text-xs text-[var(--accent)] font-bold uppercase tracking-wider mt-1">
-                        {user?.memberships?.[0]?.role || 'MEMBER'}
-                      </p>
+
+                    <div className="flex-1">
+                      <div className="flex items-center gap-3">
+                        <h3 className="text-xl font-black text-main tracking-tight">{user?.firstName} {user?.lastName}</h3>
+                        <span className="px-2 py-0.5 bg-emerald-500/10 text-emerald-500 text-[9px] font-black rounded-lg border border-emerald-500/20 uppercase tracking-widest">
+                          Active Account
+                        </span>
+                      </div>
+                      <p className="text-xs font-bold text-muted mt-0.5">{user?.email}</p>
+                      <div className="flex items-center gap-2 mt-3">
+                        <span className="px-2 py-1 bg-blue-600/10 text-blue-600 text-[10px] font-bold border border-blue-500/20 rounded-lg">
+                          Role: {user?.memberships?.[0]?.role || 'MEMBER'}
+                        </span>
+                        {user?.memberships?.[0]?.designation && (
+                          <span className="px-2 py-1 bg-card text-muted text-[10px] font-bold border border-main rounded-lg">
+                            {user.memberships[0].designation}
+                          </span>
+                        )}
+                      </div>
                     </div>
                   </div>
 
@@ -460,6 +522,15 @@ export default function SettingsPage() {
           </div>
         </div>
       </main>
+
+      {showAvatarPicker && (
+        <AvatarPicker 
+          currentAvatar={user?.avatarUrl}
+          onSelect={handleAvatarSelect}
+          onClose={() => setShowAvatarPicker(false)}
+          error={profileError}
+        />
+      )}
     </div>
   );
 }

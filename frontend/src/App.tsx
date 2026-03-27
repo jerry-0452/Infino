@@ -63,9 +63,13 @@ const AppRoutes = () => (
   </Suspense>
 );
 
+import { NotificationContainer } from './components/common/NotificationToast';
+import { useNotificationSocket } from './hooks/useNotificationSocket';
+
 export default function App() {
   const { loading, token, currentOrg, setOrg } = useAuthStore();
   const { theme, isProjectModalOpen, setProjectModal, isTicketModalOpen, setTicketModal } = useUIStore();
+  const { toasts, removeToast } = useNotificationSocket();
 
   useEffect(() => {
     const darkThemes = ['dark', 'soft_dark', 'nord', 'dracula', 'synthwave', 'mocha'];
@@ -107,6 +111,7 @@ export default function App() {
             isOpen={isTicketModalOpen}
             onClose={() => setTicketModal(false)}
           />
+          <NotificationContainer toasts={toasts} removeToast={removeToast} />
         </>
       )}
     </HashRouter>

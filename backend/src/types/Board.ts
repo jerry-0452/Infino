@@ -5,6 +5,7 @@ export interface IBoard extends Document<string> {
   name: string;
   description?: string;
   color: string;
+  wallpaperUrl?: string;
   projectId: string;
   organizationId: string;
   createdBy: string;

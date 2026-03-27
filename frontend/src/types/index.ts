@@ -87,6 +87,7 @@ export interface Board {
   name: string;
   description?: string;
   color: string;
+  wallpaperUrl?: string;
   projectId: string;
   order: number;
 }

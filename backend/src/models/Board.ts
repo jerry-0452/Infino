@@ -8,6 +8,7 @@ const BoardSchema = new Schema(
     name: { type: String, required: true, trim: true },
     description: { type: String, trim: true, default: '' },
     color: { type: String, default: '#6d4aa2' },
+    wallpaperUrl: { type: String, default: '' },
     projectId: { type: String, ref: 'Project', required: true, index: true },
     organizationId: { type: String, ref: 'Organization', required: true, index: true },
     createdBy: { type: String, ref: 'User', required: true },

@@ -68,8 +68,8 @@ export const deleteChecklistItem = (ticketId: string, itemId: string): Promise<a
   return api.delete(`/tickets/${ticketId}/checklist/${itemId}`);
 };
 
-export const addComment = (ticketId: string, text: string): Promise<any> => {
-  return api.post(`/tickets/${ticketId}/comments`, { text });
+export const addComment = (ticketId: string, text: string, mentions?: string[]): Promise<any> => {
+  return api.post(`/tickets/${ticketId}/comments`, { text, mentions });
 };
 
 export const deleteComment = (ticketId: string, commentId: string): Promise<any> => {

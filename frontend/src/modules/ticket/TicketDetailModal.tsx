@@ -255,12 +255,12 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticketId, 
     }
   };
 
-  const handleAddComment = async (e: React.FormEvent) => {
+  const handleAddComment = async (e: React.FormEvent, mentions?: string[]) => {
     e.preventDefault();
     if (!ticket || !newCommentText.trim()) return;
     try {
       setIsAddingComment(true);
-      const res = await addComment(ticket._id, newCommentText);
+      const res = await addComment(ticket._id, newCommentText, mentions);
       if (res.success) {
         setTicket(res.data);
         setNewCommentText('');
@@ -494,6 +494,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticketId, 
           <CommentSection 
             ticket={ticket} 
             user={user} 
+            members={memberResults}
             newCommentText={newCommentText} 
             setNewCommentText={setNewCommentText}
             isAddingComment={isAddingComment}

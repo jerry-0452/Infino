@@ -163,12 +163,13 @@ export const deleteChecklistItem = async (req: AuthRequest, res: Response) => {
 export const addComment = async (req: AuthRequest, res: Response) => {
   const schema = Joi.object({
     text: Joi.string().required().min(1).max(2000),
+    mentions: Joi.array().items(Joi.string()).optional(),
   });
 
   const { error, value } = schema.validate(req.body);
   if (error) throw new CustomError(error.details[0].message, HTTP_STATUS.BAD_REQUEST);
 
-  const data = await addCommentService(req.params.id as string, value.text, req.user!.userId, req.activeOrgId as string);
+  const data = await addCommentService(req.params.id as string, value.text, req.user!.userId, req.activeOrgId as string, value.mentions);
   sendResponse(res, HTTP_STATUS.OK, true, 'Comment added successfully', data);
 };
 

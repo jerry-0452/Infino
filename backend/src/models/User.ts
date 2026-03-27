@@ -18,6 +18,7 @@ const UserSchema = new Schema(
         joinedAt: { type: Date, default: Date.now },
       },
     ],
+    avatarUrl: { type: String },
     preferences: {
       theme: { 
         type: String, 

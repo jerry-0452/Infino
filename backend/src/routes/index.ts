@@ -33,4 +33,10 @@ router.use('/upload', uploadRoutes);
 router.use('/metadata', metadataRoutes);
 router.use('/users', userRoutes);
 
+// Catch-all for 404s on API routes
+router.use((req, res) => {
+  console.log(`[404] No route found for ${req.method} ${req.originalUrl}`);
+  res.status(404).json({ success: false, message: `Route ${req.method} ${req.originalUrl} not found` });
+});
+
 export default router;

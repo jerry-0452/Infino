@@ -84,9 +84,15 @@ export const TicketCard = ({ ticket, onClick }: Props) => {
                     SOON
                   </div>
                 ) : (
-                  <div className="px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-wider bg-emerald-600 text-white border border-emerald-700 shadow-[0_0_8px_rgba(16,185,129,0.4)] flex items-center gap-1">
+                  <div className={`px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-wider border flex items-center gap-1 ${
+                    ['LIVE', 'DEPLOYED'].includes((ticket.status || '').toUpperCase())
+                      ? 'bg-emerald-600 text-white border-emerald-700 shadow-[0_0_8px_rgba(16,185,129,0.4)]' 
+                    : ['IN PROGRESS', 'ACTIVE', 'DOING'].includes((ticket.status || '').toUpperCase())
+                      ? 'bg-blue-600/10 text-blue-600 border-blue-500/20'
+                      : 'bg-slate-500/10 text-slate-500 border-slate-500/20'
+                  }`}>
                     <Activity className="w-2.5 h-2.5" />
-                    LIVE
+                    {(ticket.status || 'TO DO').toUpperCase().replace('_', ' ')}
                   </div>
                 )}
               </>

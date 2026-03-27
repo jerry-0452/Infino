@@ -9,6 +9,7 @@ import {
 import { useUIStore, THEMES } from '../../store/uiStore';
 import type { ThemeType } from '../../store/uiStore';
 import { useNavigate, useLocation } from 'react-router-dom';
+import { ConfirmationModal } from '../../components/common/ConfirmationModal';
 
 export const Sidebar = () => {
   const navigate = useNavigate();
@@ -179,41 +180,23 @@ export const Sidebar = () => {
         </div>
       </nav>
 
-      {/* Delete Project Confirmation Modal */}
-      {projectToDelete && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 animate-in fade-in duration-200">
-          <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setProjectToDelete(null)} />
-          <div className="relative w-full max-w-sm rounded-3xl bg-card border border-main shadow-2xl p-7 flex flex-col items-center text-center animate-in zoom-in-95 duration-200">
-            <div className="w-16 h-16 bg-red-50 dark:bg-red-900/20 rounded-2xl flex items-center justify-center text-red-500 mb-6 shadow-xl shadow-red-500/10">
-              <Trash2 className="w-8 h-8" />
-            </div>
-            <h3 className="text-xl font-bold text-main tracking-tight">Erase Project?</h3>
-            <p className="text-sm text-muted mt-3 font-medium leading-relaxed">
-              Are you sure you want to delete <span className="text-main font-bold">"{projectToDelete.name}"</span>? 
-              This action is irreversible and all associated data will be lost forever.
-            </p>
-            
-            <div className="mt-8 flex flex-col w-full gap-3">
-              <button
-                onClick={() => {
-                  deleteProject(projectToDelete._id);
-                  if (location.pathname === `/project/${projectToDelete._id}`) navigate('/dashboard');
-                  setProjectToDelete(null);
-                }}
-                className="h-11 w-full rounded-xl bg-red-600 text-white text-sm font-black hover:bg-red-700 transition-all shadow-lg shadow-red-600/20 uppercase tracking-widest"
-              >
-                Delete Forever
-              </button>
-              <button
-                onClick={() => setProjectToDelete(null)}
-                className="h-11 w-full rounded-xl bg-input border border-main text-main text-sm font-bold hover:bg-card transition-all"
-              >
-                Cancel
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Registration of confirmation actions */}
+      <ConfirmationModal
+        isOpen={!!projectToDelete}
+        onClose={() => setProjectToDelete(null)}
+        onConfirm={() => {
+          if (projectToDelete) {
+            deleteProject(projectToDelete._id);
+            if (location.pathname === `/project/${projectToDelete._id}`) navigate('/dashboard');
+            setProjectToDelete(null);
+          }
+        }}
+        title="Erase Project?"
+        message={`Are you sure you want to delete "${projectToDelete?.name}"? This action is irreversible and all associated boards and tickets will be lost forever.`}
+        confirmText="Delete Forever"
+        cancelText="Cancel"
+        type="danger"
+      />
 
       {/* Footer Controls */}
       <div className="p-4 border-t border-main space-y-2">

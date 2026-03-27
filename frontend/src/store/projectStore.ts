@@ -33,7 +33,7 @@ interface ProjectState {
   fetchBoards: (projectId: string) => Promise<void>;
   fetchColumns: (projectId: string, boardId?: string) => Promise<void>;
   createBoardRemote: (projectId: string, data: { name: string; description?: string; color?: string }) => Promise<Board | null>;
-  updateBoardRemote: (boardId: string, data: { name?: string; description?: string; color?: string; order?: number }) => Promise<void>;
+  updateBoardRemote: (boardId: string, data: { name?: string; description?: string; color?: string; wallpaperUrl?: string; order?: number }) => Promise<void>;
   addProject: (project: Project) => void;
   deleteProject: (projectId: string) => Promise<void>;
   updateProjectLocal: (projectId: string, data: Partial<Project>) => void;

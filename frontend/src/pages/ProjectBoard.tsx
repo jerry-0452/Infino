@@ -27,6 +27,17 @@ function cn(...inputs: ClassValue[]) {
 const DEFAULT_BOARD_COLOR = '#6d4aa2';
 const CANVAS_COLORS = ['#6d4aa2', '#8b5cf6', '#1e3a8a', '#2563eb', '#0f766e', '#065f46', '#7c2d12', '#9a3412', '#4c1d95', '#334155', '#7f1d1d', '#14532d'];
 
+const WALLPAPERS = [
+  'https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&q=100&w=3000',
+  'https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&q=100&w=3000',
+  'https://images.unsplash.com/photo-1472214103451-9374bd1c798e?auto=format&fit=crop&q=100&w=3000',
+  'https://images.unsplash.com/photo-1534067783941-51c9c23ecefd?auto=format&fit=crop&q=100&w=3000',
+  'https://images.unsplash.com/photo-1493246507139-91e8fad9978e?auto=format&fit=crop&q=100&w=3000',
+  'https://images.unsplash.com/photo-1501785888041-af3ef285b470?auto=format&fit=crop&q=100&w=3000',
+  'https://images.unsplash.com/photo-1502082553048-f009c37129b9?auto=format&fit=crop&q=100&w=3000',
+  'https://images.unsplash.com/photo-1434725039720-abb26e22ebe8?auto=format&fit=crop&q=100&w=3000'
+];
+
 export default function ProjectBoard() {
   const { id } = useParams();
   const {
@@ -329,10 +340,18 @@ export default function ProjectBoard() {
         <Navbar onNewTicket={() => setTicketModal(true)} />
 
         <div
-          className="flex-1 flex flex-col overflow-hidden p-3"
-          style={{ background: activeBoard?.color || DEFAULT_BOARD_COLOR }}
+          className="flex-1 flex flex-col overflow-hidden p-3 transition-all duration-700 relative"
+          style={{ 
+            backgroundColor: activeBoard?.wallpaperUrl ? 'transparent' : (activeBoard?.color || DEFAULT_BOARD_COLOR),
+            backgroundImage: activeBoard?.wallpaperUrl ? `url(${activeBoard.wallpaperUrl})` : 'none',
+            backgroundSize: 'cover',
+            backgroundPosition: 'center',
+            backgroundRepeat: 'no-repeat'
+          }}
         >
-          <div className="rounded-[24px] border border-white/10 bg-black/10 backdrop-blur-md flex-1 flex overflow-hidden">
+          {activeBoard?.wallpaperUrl && <div className="absolute inset-0 bg-black/5 pointer-events-none" />}
+          
+          <div className="rounded-[24px] border border-white/10 bg-black/5 flex-1 flex overflow-hidden relative z-10">
             <aside className="w-[250px] shrink-0 bg-[#1c3156] text-white p-4 flex flex-col border-r border-white/10">
               <div className="flex items-center justify-between mb-4">
                 <div className="flex items-center gap-2 font-semibold">
@@ -393,13 +412,13 @@ export default function ProjectBoard() {
                 </div>
               ) : (
               <>
-              <div className="h-16 shrink-0 px-5 flex items-center justify-between border-b border-white/10 bg-black/10">
+              <div className="h-16 shrink-0 px-5 flex items-center justify-between border-b border-white/10 bg-black/40 backdrop-blur-xl sticky top-0 z-50 shadow-lg">
                 <div className="flex items-center gap-4 min-w-0">
                   <div className="min-w-0">
-                    <h1 className="text-xl font-bold truncate">{project?.name || 'Project'}</h1>
-                    <div className="flex items-center gap-2 text-sm text-white/70 relative">
-                      <button onClick={() => { setShowCanvasColors(false); setShowBoardMenu((value) => !value); }} className="flex items-center gap-2 relative z-50">
-                        <span>{activeBoard?.name || 'Board'}</span>
+                    <h1 className="text-xl font-bold truncate drop-shadow-md">{project?.name || 'Project'}</h1>
+                    <div className="flex items-center gap-2 text-sm text-white/90 relative">
+                      <button onClick={() => { setShowCanvasColors(false); setShowBoardMenu((value) => !value); }} className="flex items-center gap-2 relative z-50 hover:text-white transition-colors">
+                        <span className="font-semibold drop-shadow-sm">{activeBoard?.name || 'Board'}</span>
                         <ChevronDown className="w-4 h-4" />
                       </button>
                       <button 
@@ -499,15 +518,15 @@ export default function ProjectBoard() {
                     <div className="fixed inset-0 z-40" onClick={() => { setShowCanvasColors(false); setShowBoardMenu(false); }} />
                   )}
                   <div className="relative">
-                    <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-white/60" />
+                    <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-white/80" />
                     <input
-                      className="h-10 w-60 rounded-xl bg-white/10 border border-white/10 pl-9 pr-3 text-sm outline-none placeholder:text-white/50"
+                      className="h-10 w-60 rounded-xl bg-white/20 border border-white/20 pl-9 pr-3 text-sm outline-none placeholder:text-white/70 text-white focus:bg-white/25 transition-all shadow-sm"
                       placeholder="Search cards..."
                       value={searchQuery}
                       onChange={(event) => setSearchQuery(event.target.value)}
                     />
                   </div>
-                  <button onClick={() => setShowColumnCreator((value) => !value)} className="h-10 px-4 rounded-xl bg-white/15 text-sm font-semibold">
+                  <button onClick={() => setShowColumnCreator((value) => !value)} className="h-10 px-4 rounded-xl bg-white/20 border border-white/20 text-sm font-bold hover:bg-white/30 transition-all shadow-sm">
                     <Plus className="w-4 h-4 inline mr-1" />
                     Add list
                   </button>
@@ -524,31 +543,77 @@ export default function ProjectBoard() {
                     </button>
                   )}
                   <div className="relative">
-                    <button onClick={() => { setShowBoardMenu(false); setShowCanvasColors((value) => !value); }} className="h-10 px-4 rounded-xl bg-white/10 text-sm font-semibold relative z-50">
+                    <button onClick={() => { setShowBoardMenu(false); setShowCanvasColors((value) => !value); }} className="h-10 px-4 rounded-xl bg-white/20 border border-white/20 text-sm font-bold hover:bg-white/30 transition-all shadow-sm relative z-50">
                       <Palette className="w-4 h-4 inline mr-1" />
                       Canvas
                     </button>
                     {showCanvasColors && (
-                      <div className="absolute right-0 top-full mt-2 w-64 rounded-xl border border-white/10 bg-[#2b2b31] p-3 shadow-2xl z-50">
-                        <p className="text-xs text-white/60 mb-3">Choose canvas color</p>
-                        <div className="grid grid-cols-4 gap-2">
-                          {CANVAS_COLORS.map((color) => (
-                            <button
-                              key={color}
-                              onClick={async () => {
-                                if (!activeBoard?._id) return;
-                                await updateBoardRemote(activeBoard._id, { color });
-                                setShowCanvasColors(false);
-                              }}
-                              className="h-10 rounded-lg border border-white/10"
-                              style={{ backgroundColor: color }}
-                            />
-                          ))}
+                      // ... (rest of the dropdown logic)
+                      <div className="absolute right-0 top-full mt-2 w-72 rounded-xl border border-white/10 bg-[#2b2b31] p-4 shadow-3xl z-50 animate-in zoom-in-95 duration-200">
+                        <div className="space-y-4">
+                           <div>
+                             <p className="text-[10px] font-black text-white/40 uppercase tracking-widest mb-3">Colors</p>
+                             <div className="grid grid-cols-4 gap-2">
+                               {CANVAS_COLORS.map((color) => (
+                                 <button
+                                   key={color}
+                                   onClick={async () => {
+                                     if (!activeBoard?._id) return;
+                                     await updateBoardRemote(activeBoard._id, { color, wallpaperUrl: '' });
+                                     setShowCanvasColors(false);
+                                   }}
+                                   className="h-10 rounded-lg border border-white/10 hover:scale-110 transition-all hover:shadow-lg"
+                                   style={{ backgroundColor: color }}
+                                 />
+                               ))}
+                             </div>
+                           </div>
+                           
+                           <div className="pt-4 border-t border-white/5">
+                             <div className="flex items-center justify-between mb-3">
+                                <p className="text-[10px] font-black text-white/40 uppercase tracking-widest">Wallpapers</p>
+                                <label className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-blue-600/20 border border-blue-500/30 text-[9px] font-black text-blue-400 uppercase tracking-widest hover:bg-blue-600 hover:text-white cursor-pointer transition-all">
+                                   <Plus className="w-3 h-3" />
+                                   Custom Wallpaper
+                                   <input 
+                                     type="file" 
+                                     className="hidden" 
+                                     accept="image/*" 
+                                     onChange={async (e) => {
+                                        const file = e.target.files?.[0];
+                                        if (file && activeBoard?._id) {
+                                           const reader = new FileReader();
+                                           reader.onloadend = async () => {
+                                              await updateBoardRemote(activeBoard._id, { wallpaperUrl: reader.result as string, color: 'transparent' });
+                                           };
+                                           reader.readAsDataURL(file);
+                                        }
+                                     }}
+                                   />
+                                </label>
+                             </div>
+                             <div className="grid grid-cols-4 gap-2">
+                               {WALLPAPERS.map((wp) => (
+                                 <button
+                                   key={wp}
+                                   onClick={async () => {
+                                     if (!activeBoard?._id) return;
+                                     await updateBoardRemote(activeBoard._id, { wallpaperUrl: wp, color: 'transparent' });
+                                     setShowCanvasColors(false);
+                                   }}
+                                   className="h-10 rounded-lg border border-white/10 bg-center bg-cover hover:scale-110 transition-all hover:shadow-lg relative group"
+                                   style={{ backgroundImage: `url(${wp})` }}
+                                 >
+                                    <div className="absolute inset-0 bg-black/20 opacity-0 group-hover:opacity-100 transition-opacity rounded-lg" />
+                                 </button>
+                               ))}
+                             </div>
+                           </div>
                         </div>
                       </div>
                     )}
                   </div>
-                  <button onClick={() => setShowHistory((value) => !value)} className="h-10 px-4 rounded-xl bg-white/10 text-sm font-semibold">
+                  <button onClick={() => setShowHistory((value) => !value)} className="h-10 px-4 rounded-xl bg-white/20 border border-white/20 text-sm font-bold hover:bg-white/30 transition-all shadow-sm">
                     <PanelBottomOpen className="w-4 h-4 inline mr-1" />
                     History
                   </button>
@@ -696,32 +761,17 @@ export default function ProjectBoard() {
         </div>
       )}
 
-      {showDeleteBoardModal && (
-        <div className="fixed inset-0 z-[250] flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={() => setShowDeleteBoardModal(false)} />
-          <div className="relative w-full max-w-md rounded-2xl bg-[#16181f] border border-white/10 shadow-2xl p-6">
-            <h3 className="text-lg font-bold text-white">Delete Board?</h3>
-            <p className="text-sm text-white/60 mt-2">
-              Are you sure you want to delete this board? All columns and tickets inside this board will be removed.
-            </p>
-            <div className="mt-6 flex justify-end gap-3">
-              <button
-                onClick={() => setShowDeleteBoardModal(false)}
-                className="h-10 px-4 rounded-lg border border-white/10 text-sm font-semibold text-white/80"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleDeleteBoard}
-                disabled={isDeletingBoard}
-                className="h-10 px-4 rounded-lg bg-red-600 text-white text-sm font-semibold disabled:opacity-60"
-              >
-                {isDeletingBoard ? 'Deleting...' : 'Delete'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ConfirmationModal
+        isOpen={showDeleteBoardModal}
+        onClose={() => setShowDeleteBoardModal(false)}
+        onConfirm={handleDeleteBoard}
+        loading={isDeletingBoard}
+        title="Delete Board?"
+        message="Are you sure you want to delete this board? All columns and tickets inside this board will be removed."
+        confirmText="Delete"
+        cancelText="Cancel"
+        type="danger"
+      />
 
       <ConfirmationModal
         isOpen={showHistoryDeleteConfirm}
