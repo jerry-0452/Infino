@@ -12,10 +12,13 @@ import { sendInviteEmail } from './emailService';
 import { io } from '../socket';
 
 const DEFAULT_MEMBER_PERMISSIONS = {
-  canView: true,
-  canCreateTicket: true,
-  canEditTicket: true,
-  canDeleteTicket: false,
+  canViewTickets: true,
+  canCreateTickets: true,
+  canEditTickets: true,
+  canDeleteTickets: false,
+  canAssignTickets: true,
+  canManageMetadata: false,
+  canInviteMembers: false,
 };
 
 const expireStaleInvite = async (invite: any) => {

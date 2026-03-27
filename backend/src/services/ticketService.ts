@@ -649,7 +649,7 @@ export const deleteTicketService = async (ticketId: string, userId: string) => {
   const user = await User.findById(userId);
   const project = await Project.findById(currentTicket.projectId);
   const projectMember = project?.members?.find((member) => String(member.userId) === String(userId));
-  const canDeleteFromProject = Boolean(projectMember?.permissions?.canDeleteTicket);
+  const canDeleteFromProject = Boolean(projectMember?.permissions?.canDeleteTickets);
 
   if (!checkTicketEditAccess(user!, currentTicket) && !canDeleteFromProject && String(project?.createdBy) !== String(userId)) {
     throw new CustomError('You do not have permission to delete this ticket.', HTTP_STATUS.FORBIDDEN);

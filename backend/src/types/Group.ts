@@ -6,12 +6,13 @@ export interface IGroup extends Document<string> {
   organizationId: string;
   members: string[]; // userIds
   permissions: {
-    canViewProject: boolean;
-    canCreateTicket: boolean;
-    canEditTicket: boolean;
-    canDeleteTicket: boolean;
-    canAssignUsers: boolean;
-    canChangeStatus: boolean;
+    canViewTickets: boolean;
+    canCreateTickets: boolean;
+    canEditTickets: boolean;
+    canDeleteTickets: boolean;
+    canAssignTickets: boolean;
+    canManageMetadata: boolean;
+    canInviteMembers: boolean;
   };
   createdAt: Date;
   updatedAt: Date;
