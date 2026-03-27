@@ -16,6 +16,7 @@ import { duplicateBoard as duplicateBoardRemote } from '../services/project.serv
 import { getSocket } from '../services/socket';
 import api from '../services/api';
 import { Plus, Search, Loader2, MoreHorizontal, ArchiveRestore, Trash2, LayoutGrid, PanelBottomOpen, ChevronDown, Palette, Pencil, ClipboardPaste, Copy, ShieldCheck } from 'lucide-react';
+import { ConfirmationModal } from '../components/common/ConfirmationModal';
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
 
@@ -82,6 +83,9 @@ export default function ProjectBoard() {
   const [quickCreateColumnId, setQuickCreateColumnId] = useState<string | null>(null);
   const [quickCreateStatus, setQuickCreateStatus] = useState<string>('TO DO');
   const [showProjectTeams, setShowProjectTeams] = useState(false);
+  const [showHistoryDeleteConfirm, setShowHistoryDeleteConfirm] = useState(false);
+  const [historyDeleteTicketId, setHistoryDeleteTicketId] = useState<string | null>(null);
+  const [isHistoryDeleting, setIsHistoryDeleting] = useState(false);
 
   const project = useMemo(() => projects.find((item) => item._id === id), [projects, id]);
 
@@ -288,14 +292,24 @@ export default function ProjectBoard() {
     }
   };
 
-  const handlePermanentDelete = async (ticketId: string) => {
-    if (!window.confirm('Permanently delete this ticket from history?')) return;
-    setHistoryBusyId(ticketId);
+  const handlePermanentDeleteClick = (ticketId: string) => {
+    setHistoryDeleteTicketId(ticketId);
+    setShowHistoryDeleteConfirm(true);
+  };
+
+  const confirmPermanentDelete = async () => {
+    if (!historyDeleteTicketId) return;
+    setIsHistoryDeleting(true);
     try {
-      const res = await permanentlyDeleteTicket(ticketId);
-      if (res.success) removeDeletedTicketLocal(ticketId);
+      const res = await permanentlyDeleteTicket(historyDeleteTicketId);
+      if (res.success) {
+        removeDeletedTicketLocal(historyDeleteTicketId);
+        setShowHistoryDeleteConfirm(false);
+        setHistoryDeleteTicketId(null);
+      }
     } finally {
-      setHistoryBusyId(null);
+      setIsHistoryDeleting(null as any); // Bug in type or just habit
+      setIsHistoryDeleting(false);
     }
   };
 
@@ -602,7 +616,7 @@ export default function ProjectBoard() {
                             Restore
                           </button>
                           <button
-                            onClick={() => handlePermanentDelete(ticket._id)}
+                            onClick={() => handlePermanentDeleteClick(ticket._id)}
                             disabled={historyBusyId === ticket._id}
                             className="h-9 px-3 rounded-lg bg-red-500/20 text-red-200 text-xs font-semibold"
                           >
@@ -708,6 +722,18 @@ export default function ProjectBoard() {
           </div>
         </div>
       )}
+
+      <ConfirmationModal
+        isOpen={showHistoryDeleteConfirm}
+        onClose={() => setShowHistoryDeleteConfirm(false)}
+        onConfirm={confirmPermanentDelete}
+        loading={isHistoryDeleting}
+        title="Wipe Ticket Data?"
+        message="This ticket will be scrubbed from the database and history logs. Recovery is not possible after this operation."
+        confirmText="Finalize Wipe"
+        cancelText="Keep in History"
+        type="danger"
+      />
     </div>
   );
 }

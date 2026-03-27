@@ -29,6 +29,7 @@ interface TicketMetadataSectionProps {
   newScopeName: string;
   setNewScopeName: (v: string) => void;
   createMetadata: (data: any) => Promise<void>;
+  onNoActiveSprint?: () => void;
 }
 
 export const TicketMetadataSection: React.FC<TicketMetadataSectionProps> = ({
@@ -43,7 +44,8 @@ export const TicketMetadataSection: React.FC<TicketMetadataSectionProps> = ({
   newPriorityName, setNewPriorityName,
   isAddingScope, setIsAddingScope,
   newScopeName, setNewScopeName,
-  createMetadata
+  createMetadata,
+  onNoActiveSprint
 }) => {
   return (
     <div className="space-y-8">
@@ -204,7 +206,7 @@ export const TicketMetadataSection: React.FC<TicketMetadataSectionProps> = ({
                 if (activeSprint) {
                   handleQuickUpdate({ sprintId: ticket.sprintId === activeSprint._id ? null : activeSprint._id });
                 } else {
-                  alert("No active sprint found. Initialize a mission in Sprints page first.");
+                  onNoActiveSprint?.();
                 }
               }}
               className={cn("w-12 h-6 rounded-full p-1 transition-all flex items-center shrink-0", 

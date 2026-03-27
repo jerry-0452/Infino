@@ -197,7 +197,7 @@ export const Sidebar = () => {
               <button
                 onClick={() => {
                   deleteProject(projectToDelete._id);
-                  if (location.pathname === `/project/${projectToDelete._id}`) navigate('/');
+                  if (location.pathname === `/project/${projectToDelete._id}`) navigate('/dashboard');
                   setProjectToDelete(null);
                 }}
                 className="h-11 w-full rounded-xl bg-red-600 text-white text-sm font-black hover:bg-red-700 transition-all shadow-lg shadow-red-600/20 uppercase tracking-widest"

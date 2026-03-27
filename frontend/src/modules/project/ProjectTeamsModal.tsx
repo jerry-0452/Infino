@@ -14,9 +14,12 @@ import {
   Unlock,
   ToggleLeft,
   ToggleRight,
+  MailPlus,
+  ShieldAlert
 } from 'lucide-react';
 import { useAuthStore } from '../../store/authStore';
 import api from '../../services/api';
+import { ConfirmationModal } from '../../components/common/ConfirmationModal';
 
 interface ProjectTeamsModalProps {
   isOpen: boolean;
@@ -26,12 +29,15 @@ interface ProjectTeamsModalProps {
 }
 
 export const ProjectTeamsModal = ({ isOpen, onClose, projectId, projectName }: ProjectTeamsModalProps) => {
-  const { } = useAuthStore();
+  const { user: currentUser } = useAuthStore();
   const [members, setMembers] = useState<any[]>([]);
   const [allOrgMembers, setAllOrgMembers] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<'MEMBERS' | 'ADD'>('MEMBERS');
   const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [showRemoveConfirm, setShowRemoveConfirm] = useState(false);
+  const [removeTargetUserId, setRemoveTargetUserId] = useState<string | null>(null);
+  const [isRemoving, setIsRemoving] = useState(false);
 
   const fetchProjectDetails = async () => {
     setLoading(true);
@@ -126,8 +132,15 @@ export const ProjectTeamsModal = ({ isOpen, onClose, projectId, projectName }: P
     }
   };
 
-  const handleRemoveMember = async (userId: string) => {
-    if (!window.confirm('Remove this person from the project?')) return;
+  const handleRemoveMemberClick = (userId: string) => {
+    setRemoveTargetUserId(userId);
+    setShowRemoveConfirm(true);
+  };
+
+  const confirmRemoveMember = async () => {
+    if (!removeTargetUserId) return;
+    setIsRemoving(true);
+    const userId = removeTargetUserId;
     const newUserIds = members.map(m => m.userId._id || m.userId).filter(id => id !== userId);
     
     try {
@@ -136,9 +149,13 @@ export const ProjectTeamsModal = ({ isOpen, onClose, projectId, projectName }: P
       });
       if (res.success) {
         setMembers(prev => prev.filter(m => (m.userId._id || m.userId) !== userId));
+        setShowRemoveConfirm(false);
+        setRemoveTargetUserId(null);
       }
     } catch (error) {
        console.error('Failed to remove member:', error);
+    } finally {
+      setIsRemoving(false);
     }
   };
 
@@ -200,7 +217,22 @@ export const ProjectTeamsModal = ({ isOpen, onClose, projectId, projectName }: P
               {members.map((member) => {
                 const u = member.userId;
                 const mId = u._id || u;
-                const permissions = member.permissions || {};
+                const orgMember = allOrgMembers.find(m => m._id === mId);
+                const isUserAdmin = orgMember?.role === 'ADMIN';
+                const isSelf = mId === currentUser?._id;
+                const isLocked = isUserAdmin || isSelf;
+
+                const permissions = isLocked 
+                  ? { 
+                      canViewTickets: true, 
+                      canCreateTickets: true, 
+                      canEditTickets: true, 
+                      canDeleteTickets: true, 
+                      canAssignTickets: true, 
+                      canManageMetadata: true, 
+                      canInviteMembers: true 
+                    } 
+                  : member.permissions || {};
                 
                 return (
                   <div key={mId} className="group rounded-[24px] bg-input/40 border border-main p-6 transition-all hover:bg-card hover:border-accent/40">
@@ -221,66 +253,105 @@ export const ProjectTeamsModal = ({ isOpen, onClose, projectId, projectName }: P
                         <div className="mt-6 flex flex-col gap-2">
                            <button 
                              onClick={() => handleAllowAll(mId)}
-                             disabled={updatingId === `${mId}-all`}
-                             className="w-full h-10 px-4 bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-emerald-500 hover:text-white transition-all flex items-center justify-center gap-2"
+                             disabled={updatingId === `${mId}-all` || isLocked}
+                             className={`w-full h-10 px-4 bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all flex items-center justify-center gap-2 ${isLocked ? 'opacity-50 cursor-not-allowed' : 'hover:bg-emerald-500 hover:text-white'}`}
                            >
                              <ShieldCheck className="w-3.5 h-3.5" />
-                             {updatingId === `${mId}-all` ? 'Applying...' : 'Authorize All'}
+                             {isLocked ? 'Full Access' : (updatingId === `${mId}-all` ? 'Applying...' : 'Authorize All')}
                            </button>
-                           <button 
-                             onClick={() => handleRemoveMember(mId)}
-                             className="w-full h-10 px-4 bg-red-500/5 border border-red-500/10 text-red-400 rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-red-500 hover:text-white transition-all flex items-center justify-center gap-2"
-                           >
-                              <Trash2 className="w-3.5 h-3.5" />
-                              Revoke Access
-                           </button>
+                           {mId === currentUser?._id ? (
+                              <div className="w-full h-10 px-4 bg-blue-500/5 border border-blue-500/10 text-blue-400 rounded-xl text-[10px] font-black uppercase tracking-widest flex items-center justify-center gap-2 cursor-default opacity-80" title="You cannot remove yourself">
+                                <ShieldAlert className="w-3.5 h-3.5" />
+                                Your Identity
+                              </div>
+                           ) : (
+                             <button 
+                               onClick={() => handleRemoveMemberClick(mId)}
+                               className="w-full h-10 px-4 bg-red-500/5 border border-red-500/10 text-red-400 rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-red-500 hover:text-white transition-all flex items-center justify-center gap-2"
+                             >
+                                <Trash2 className="w-3.5 h-3.5" />
+                                Revoke Access
+                             </button>
+                           )}
                         </div>
                       </div>
 
                       {/* Permissions Toggles */}
-                      <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                         <PermissionToggle 
-                            label="View Tickets" 
-                            icon={Eye} 
-                            active={permissions.canViewTickets} 
-                            onClick={() => togglePermission(mId, 'canViewTickets', permissions.canViewTickets)}
-                            loading={updatingId === `${mId}-canViewTickets`}
-                         />
-                         <PermissionToggle 
-                            label="Create Tickets" 
-                            icon={PlusSquare} 
-                            active={permissions.canCreateTickets} 
-                            onClick={() => togglePermission(mId, 'canCreateTickets', permissions.canCreateTickets)}
-                            loading={updatingId === `${mId}-canCreateTickets`}
-                         />
-                         <PermissionToggle 
-                            label="Edit Content" 
-                            icon={Edit3} 
-                            active={permissions.canEditTickets} 
-                            onClick={() => togglePermission(mId, 'canEditTickets', permissions.canEditTickets)}
-                            loading={updatingId === `${mId}-canEditTickets`}
-                         />
-                         <PermissionToggle 
-                            label="Assignment" 
-                            icon={UserPlus} 
-                            active={permissions.canAssignTickets} 
-                            onClick={() => togglePermission(mId, 'canAssignTickets', permissions.canAssignTickets)}
-                            loading={updatingId === `${mId}-canAssignTickets`}
-                         />
-                         <PermissionToggle 
-                            label="Meta Management" 
-                            icon={Settings2} 
-                            active={permissions.canManageMetadata} 
-                            onClick={() => togglePermission(mId, 'canManageMetadata', permissions.canManageMetadata)}
-                            loading={updatingId === `${mId}-canManageMetadata`}
-                         />
-                         <PermissionToggle 
-                            label="Erase Rights" 
-                            icon={Trash2} 
-                            active={permissions.canDeleteTickets} 
-                            onClick={() => togglePermission(mId, 'canDeleteTickets', permissions.canDeleteTickets)}
-                            loading={updatingId === `${mId}-canDeleteTickets`}
-                         />
+                      <div className="flex-1 space-y-4">
+                         {/* Ticket Operations Group */}
+                         <div>
+                            <p className="text-[10px] font-black text-muted uppercase tracking-[0.2em] mb-3 flex items-center gap-2">
+                               <PlusSquare className="w-3 h-3" /> Ticket Management
+                            </p>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                               <PermissionToggle 
+                                  label="View Tickets" 
+                                  icon={Eye} 
+                                  active={permissions.canViewTickets} 
+                                  onClick={() => !isLocked && togglePermission(mId, 'canViewTickets', permissions.canViewTickets)}
+                                  loading={updatingId === `${mId}-canViewTickets`}
+                                  disabled={isLocked}
+                               />
+                               <PermissionToggle 
+                                  label="Create Tickets" 
+                                  icon={PlusSquare} 
+                                  active={permissions.canCreateTickets} 
+                                  onClick={() => !isLocked && togglePermission(mId, 'canCreateTickets', permissions.canCreateTickets)}
+                                  loading={updatingId === `${mId}-canCreateTickets`}
+                                  disabled={isLocked}
+                               />
+                               <PermissionToggle 
+                                  label="Edit Content" 
+                                  icon={Edit3} 
+                                  active={permissions.canEditTickets} 
+                                  onClick={() => !isLocked && togglePermission(mId, 'canEditTickets', permissions.canEditTickets)}
+                                  loading={updatingId === `${mId}-canEditTickets`}
+                                  disabled={isLocked}
+                               />
+                               <PermissionToggle 
+                                  label="Erase Rights" 
+                                  icon={Trash2} 
+                                  active={permissions.canDeleteTickets} 
+                                  onClick={() => !isLocked && togglePermission(mId, 'canDeleteTickets', permissions.canDeleteTickets)}
+                                  loading={updatingId === `${mId}-canDeleteTickets`}
+                                  disabled={isLocked}
+                               />
+                               <PermissionToggle 
+                                  label="Assignment" 
+                                  icon={UserPlus} 
+                                  active={permissions.canAssignTickets} 
+                                  onClick={() => !isLocked && togglePermission(mId, 'canAssignTickets', permissions.canAssignTickets)}
+                                  loading={updatingId === `${mId}-canAssignTickets`}
+                                  disabled={isLocked}
+                               />
+                            </div>
+                         </div>
+
+                         {/* Project Setup Group */}
+                         <div>
+                            <p className="text-[10px] font-black text-muted uppercase tracking-[0.2em] mb-3 flex items-center gap-2">
+                               <Settings2 className="w-3 h-3" /> Project Settings
+                            </p>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                               <PermissionToggle 
+                                  label="Meta Controls" 
+                                  icon={Settings2} 
+                                  active={permissions.canManageMetadata} 
+                                  onClick={() => !isLocked && togglePermission(mId, 'canManageMetadata', permissions.canManageMetadata)}
+                                  loading={updatingId === `${mId}-canManageMetadata`}
+                                  disabled={isLocked}
+                               />
+                               <PermissionToggle 
+                                  label="Send Invites" 
+                                  icon={MailPlus} 
+                                  theme="emerald"
+                                  active={permissions.canInviteMembers} 
+                                  onClick={() => !isLocked && togglePermission(mId, 'canInviteMembers', permissions.canInviteMembers)}
+                                  loading={updatingId === `${mId}-canInviteMembers`}
+                                  disabled={isLocked}
+                               />
+                            </div>
+                         </div>
                       </div>
                     </div>
                   </div>
@@ -343,6 +414,18 @@ export const ProjectTeamsModal = ({ isOpen, onClose, projectId, projectName }: P
            </button>
         </div>
       </div>
+
+      <ConfirmationModal
+        isOpen={showRemoveConfirm}
+        onClose={() => setShowRemoveConfirm(false)}
+        onConfirm={confirmRemoveMember}
+        loading={isRemoving}
+        title="Revoke Project Access?"
+        message="This user will lose visibility and control over all tickets, boards, and data within this specific project scope."
+        confirmText="Confirm Revoke"
+        cancelText="Abort Operation"
+        type="danger"
+      />
     </div>
   );
 };
@@ -353,26 +436,43 @@ interface PermissionToggleProps {
   active: boolean;
   onClick: () => void;
   loading?: boolean;
+  theme?: 'blue' | 'emerald' | 'amber';
+  disabled?: boolean;
 }
 
-const PermissionToggle = ({ label, icon: Icon, active, onClick, loading }: PermissionToggleProps) => {
+const PermissionToggle = ({ label, icon: Icon, active, onClick, loading, theme = 'blue', disabled }: PermissionToggleProps) => {
+  const activeStyles = {
+    blue: 'bg-blue-600/5 border-blue-600/20 text-blue-500 ring-1 ring-blue-600/5',
+    emerald: 'bg-emerald-600/5 border-emerald-600/20 text-emerald-500 ring-1 ring-emerald-600/5',
+    amber: 'bg-amber-600/5 border-amber-600/20 text-amber-500 ring-1 ring-amber-600/5',
+  };
+
+  const toggleColors = {
+    blue: 'text-blue-500',
+    emerald: 'text-emerald-500',
+    amber: 'text-amber-500',
+  };
+
   return (
     <button 
       onClick={onClick}
-      disabled={loading}
-      className={`relative flex items-center justify-between p-3.5 rounded-2xl border transition-all h-14 ${active ? 'bg-accent/5 border-accent/20 text-accent ring-1 ring-accent/5' : 'bg-transparent border-main/40 text-muted opacity-60 hover:opacity-100 hover:border-main'}`}
+      disabled={loading || disabled}
+      className={`relative group flex items-center justify-between p-3.5 rounded-[18px] border transition-all h-14 ${disabled ? 'opacity-80 grayscale-[0.5]' : ''} ${active ? activeStyles[theme] : 'bg-transparent border-white/5 text-muted/60 hover:bg-white/5 hover:border-white/10'}`}
     >
       <div className="flex items-center gap-2.5 min-w-0">
-        <Icon className={`w-4 h-4 shrink-0 transition-transform ${active ? 'scale-110 shadow-glow' : 'grayscale'}`} />
-        <span className="text-[10px] font-black uppercase tracking-widest truncate">{label}</span>
+        <Icon className={`w-4 h-4 shrink-0 transition-transform duration-300 ${active ? 'scale-110' : 'grayscale opacity-50'}`} />
+        <span className="text-[10px] font-black uppercase tracking-[0.1em] truncate">
+          {label}
+          {disabled && active && <span className="ml-1 opacity-50">(Locked)</span>}
+        </span>
       </div>
       
       {loading ? (
-        <div className="w-4 h-4 border-2 border-accent border-t-transparent rounded-full animate-spin" />
+        <div className={`w-4 h-4 border-2 border-t-transparent rounded-full animate-spin ${toggleColors[theme]}`} />
       ) : active ? (
-        <ToggleRight className="w-6 h-6 text-accent" />
+        <ToggleRight className={`w-6 h-6 transition-all ${disabled ? 'opacity-50' : toggleColors[theme]}`} />
       ) : (
-        <ToggleLeft className="w-6 h-6 text-muted/30" />
+        <ToggleLeft className="w-6 h-6 text-white/5" />
       )}
     </button>
   );

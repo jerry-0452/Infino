@@ -6,6 +6,7 @@ import { TicketCard } from '../ticket/TicketCard';
 import { MoreHorizontal, Trash2, Edit2, Plus, GripVertical, Copy, ClipboardPaste } from 'lucide-react';
 import api from '../../services/api';
 import { useProjectStore } from '../../store/projectStore';
+import { ConfirmationModal } from '../../components/common/ConfirmationModal';
 interface Props {
   column: any; // Using any to support virtual column objects
   tickets: Ticket[];
@@ -32,6 +33,8 @@ export const ColumnContainer = ({ column, tickets, onTicketClick, onQuickAdd, is
   const [showMenu, setShowMenu] = useState(false);
   const [showColorPicker, setShowColorPicker] = useState(false);
   const [showCopyPicker, setShowCopyPicker] = useState(false);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
   const hasCards = tickets.length > 0;
   const isExpanded = hasCards;
 
@@ -67,14 +70,20 @@ export const ColumnContainer = ({ column, tickets, onTicketClick, onQuickAdd, is
     setIsEditing(false);
   };
 
-  const handleDelete = async () => {
-    if (!window.confirm('Delete this column? Existing tickets will need to be re-assigned or they will disappear from the board.')) return;
+  const confirmDelete = async () => {
+    setIsDeleting(true);
     try {
       const res = await api.delete(`/columns/${column._id}`) as any;
       if (res.data?.success || res.success) {
         removeColumnLocal(column._id);
+        setShowDeleteConfirm(false);
       }
     } catch (err) {}
+    setIsDeleting(false);
+  };
+
+  const handleDeleteClick = () => {
+    setShowDeleteConfirm(true);
   };
 
   return (
@@ -207,7 +216,7 @@ export const ColumnContainer = ({ column, tickets, onTicketClick, onQuickAdd, is
                   </button>
                 )}
                 <button 
-                  onClick={() => { handleDelete(); setShowMenu(false); }}
+                  onClick={() => { handleDeleteClick(); setShowMenu(false); }}
                   className="w-full text-left px-3 py-2 text-sm text-red-500 hover:bg-red-500/10 flex items-center gap-2 transition-colors"
               >
                 <Trash2 className="w-3.5 h-3.5" /> Delete
@@ -293,6 +302,17 @@ export const ColumnContainer = ({ column, tickets, onTicketClick, onQuickAdd, is
       ) : null}
 
     </div>
+    <ConfirmationModal
+      isOpen={showDeleteConfirm}
+      onClose={() => setShowDeleteConfirm(false)}
+      onConfirm={confirmDelete}
+      loading={isDeleting}
+      title="Purge Column?"
+      message={`Eliminate "${column.name}" and all its contents? Associated tickets will lose their status mapping.`}
+      confirmText="Purge Now"
+      cancelText="Defuse"
+      type="danger"
+    />
     </>
   );
 };

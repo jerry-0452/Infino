@@ -23,6 +23,7 @@ import {
   Clock3,
   Briefcase,
 } from 'lucide-react';
+import { ConfirmationModal } from '../components/common/ConfirmationModal';
 
 export default function TeamsPage() {
   const { user, currentOrg } = useAuthStore();
@@ -41,6 +42,9 @@ export default function TeamsPage() {
   const [editRole, setEditRole] = useState('');
   const [editDesignation, setEditDesignation] = useState('');
   const [isSaving, setIsSaving] = useState(false);
+  const [showRemoveConfirm, setShowRemoveConfirm] = useState(false);
+  const [removeTargetUserId, setRemoveTargetUserId] = useState<string | null>(null);
+  const [isRemoving, setIsRemoving] = useState(false);
 
   const fetchTeamEntries = async (q?: string) => {
     setLoading(true);
@@ -104,16 +108,26 @@ export default function TeamsPage() {
     }
   };
 
-  const handleRemoveMember = async (userId: string) => {
-    if (!window.confirm('Are you sure you want to remove this member?')) return;
+  const handleRemoveMemberClick = (userId: string) => {
+    setRemoveTargetUserId(userId);
+    setShowRemoveConfirm(true);
+  };
+
+  const confirmRemoveMember = async () => {
+    if (!removeTargetUserId) return;
+    setIsRemoving(true);
     
     try {
-      const res: any = await removeMember(userId);
+      const res: any = await removeMember(removeTargetUserId);
       if (res.success) {
         await fetchTeamEntries();
+        setShowRemoveConfirm(false);
+        setRemoveTargetUserId(null);
       }
     } catch (err: any) {
       alert(err.message || 'Failed to remove member');
+    } finally {
+      setIsRemoving(false);
     }
   };
   
@@ -420,7 +434,7 @@ export default function TeamsPage() {
                                         <Shield className="w-3.5 h-3.5" />
                                       </button>
                                       <button
-                                        onClick={() => handleRemoveMember(entry._id)}
+                                        onClick={() => handleRemoveMemberClick(entry._id)}
                                         className="p-1 px-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-all"
                                         title="Remove Member"
                                       >
@@ -466,6 +480,18 @@ export default function TeamsPage() {
           </div>
         </div>
       </main>
+
+      <ConfirmationModal
+        isOpen={showRemoveConfirm}
+        onClose={() => setShowRemoveConfirm(false)}
+        onConfirm={confirmRemoveMember}
+        loading={isRemoving}
+        title="Remove Team Member?"
+        message="This will permanently revoke their access to this organization and all associated projects. This action cannot be undone."
+        confirmText="Confirm Removal"
+        cancelText="Keep Member"
+        type="danger"
+      />
     </div>
   );
 }

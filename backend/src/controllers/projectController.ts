@@ -58,6 +58,10 @@ export const updateProjectMembers = async (req: AuthRequest, res: Response) => {
    const { error, value } = schema.validate(req.body);
    if (error) throw new CustomError(error.details[0].message, HTTP_STATUS.BAD_REQUEST);
 
+   if (value.userIds && !value.userIds.includes(req.user!.userId)) {
+     throw new CustomError('Security: You cannot remove yourself from project administrative team', HTTP_STATUS.BAD_REQUEST);
+   }
+
    const data = await updateProjectMembersService(req.params.id as string, value, req.activeOrgId as string);
    sendResponse(res, HTTP_STATUS.OK, true, 'Project members updated', data);
 };

@@ -1,6 +1,7 @@
 import { Project } from '../models/Project';
 import { Board } from '../models/Board';
 import { TicketColumn } from '../models/TicketColumn';
+import { Ticket } from '../models/Ticket';
 import { Group } from '../models/Group';
 import { User } from '../models/User';
 import { CustomError } from '../utils/CustomError';
@@ -37,6 +38,10 @@ export const createProjectService = async (data: { name: string; organizationId:
   });
 
   const defaultColumns = ['To Do', 'In Progress', 'QA', 'Done'];
+  const COLUMN_WIDTH = 258;
+  const COLUMN_GAP = 14;
+  const DEFAULT_TOP = 12;
+
   await Promise.all(
     defaultColumns.map((name, index) =>
       TicketColumn.create({
@@ -44,7 +49,9 @@ export const createProjectService = async (data: { name: string; organizationId:
         order: index,
         projectId: (project as any)._id,
         boardId: board._id,
-        organizationId: data.organizationId
+        organizationId: data.organizationId,
+        posX: index * (COLUMN_WIDTH + COLUMN_GAP),
+        posY: DEFAULT_TOP
       })
     )
   );
@@ -142,5 +149,6 @@ export const deleteProjectService = async (projectId: string, userId: string) =>
   if (!project) throw new CustomError('Project not found', HTTP_STATUS.NOT_FOUND);
   await Board.deleteMany({ projectId });
   await TicketColumn.deleteMany({ projectId });
+  await Ticket.deleteMany({ projectId });
   return project;
 };

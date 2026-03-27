@@ -13,6 +13,7 @@ import { TicketMetadataSection } from './TicketMetadataSection';
 import { useSprintStore } from '../../store/sprintStore';
 import { useAuthStore } from '../../store/authStore';
 import { useMetadataStore } from '../../store/metadataStore';
+import { ConfirmationModal } from '../../components/common/ConfirmationModal';
 import { 
   updateTicket as apiUpdateTicket, 
   deleteTicket as apiDeleteTicket,
@@ -52,6 +53,8 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticketId, 
   const [fullscreenImage, setFullscreenImage] = useState<string | null>(null);
   const [showShare, setShowShare] = useState(false);
   const [showReopenModal, setShowReopenModal] = useState(false);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   // Pickers State
   const [showStatusPicker, setShowStatusPicker] = useState(false);
@@ -59,6 +62,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticketId, 
   const [showScopePicker, setShowScopePicker] = useState(false);
   const [showAssignPicker, setShowAssignPicker] = useState(false);
   const [showSprintPicker, setShowSprintPicker] = useState(false);
+  const [showNoSprintConfirm, setShowNoSprintConfirm] = useState(false);
 
   // Metadata creation
   const [isAddingPriority, setIsAddingPriority] = useState(false);
@@ -147,27 +151,39 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticketId, 
       const res = await apiUpdateTicket(ticket._id, { title: editedTitle, description: editedDesc });
       if (res.success) {
         setTicket(res.data);
-        setIsEditing(false);
         onUpdate?.(res.data);
+        setIsEditing(false);
+        const actRes = await getTicketActivity(ticket._id);
+        if (actRes.success) setActivities(actRes.data);
       }
     } catch (err) {
-      console.error("Save edit failed", err);
+      console.error("Save edit fail", err);
     } finally {
       setSaving(false);
     }
   };
 
-  const handleDelete = async () => {
+  const handleNoSprintFound = () => {
+    setShowNoSprintConfirm(true);
+  };
+
+  const handleDeleteClick = () => {
+    setShowDeleteConfirm(true);
+  };
+
+  const confirmDelete = async () => {
     if (!ticket) return;
-    if (window.confirm('Erase this node from reality?')) {
-      try {
-        const res = await apiDeleteTicket(ticket._id);
-        if (res.success) {
-          onClose();
-        }
-      } catch (err) {
-        console.error("Delete failed", err);
+    setIsDeleting(true);
+    try {
+      const res = await apiDeleteTicket(ticket._id);
+      if (res.success) {
+        onClose();
+        setShowDeleteConfirm(false);
       }
+    } catch (err) {
+      console.error("Delete failed", err);
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -308,12 +324,24 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticketId, 
   };
 
   const handleClickOutside = useCallback((e: MouseEvent) => {
-    if (fullscreenImage || showShare || showReopenModal) return;
-    if (modalRef.current && !modalRef.current.contains(e.target as Node)) {
-       const isPickerClick = (e.target as HTMLElement).closest('[data-picker-dropdown]');
+    if (fullscreenImage || showShare || showReopenModal || showDeleteConfirm || showNoSprintConfirm) return;
+    
+    const target = e.target as HTMLElement;
+    
+    // Logic to close pickers
+    if (!target.closest('[data-picker-dropdown]') && !target.closest('[data-picker-trigger]')) {
+      setShowStatusPicker(false);
+      setShowPriorityPicker(false);
+      setShowScopePicker(false);
+      setShowAssignPicker(false);
+      setShowSprintPicker(false);
+    }
+
+    if (modalRef.current && !modalRef.current.contains(target)) {
+       const isPickerClick = target.closest('[data-picker-dropdown]');
        if (!isPickerClick) onClose();
     }
-  }, [onClose, fullscreenImage, showShare, showReopenModal]);
+  }, [onClose, fullscreenImage, showShare, showReopenModal, showDeleteConfirm, showNoSprintConfirm]);
 
   useEffect(() => {
     document.addEventListener('mousedown', handleClickOutside);
@@ -369,7 +397,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticketId, 
           setShowShare={setShowShare} setShowReopenModal={setShowReopenModal}
           handleCloseTicket={handleCloseTicket}
           isEditing={isEditing} setIsEditing={setIsEditing}
-          handleSaveEdit={handleSaveEdit} handleDelete={handleDelete}
+          handleSaveEdit={handleSaveEdit} handleDelete={handleDeleteClick}
           saving={saving}
         />
 
@@ -435,6 +463,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticketId, 
             showScopePicker={showScopePicker} setShowScopePicker={setShowScopePicker}
             showSprintPicker={showSprintPicker} setShowSprintPicker={setShowSprintPicker}
             handleQuickUpdate={handleQuickUpdate}
+            onNoActiveSprint={handleNoSprintFound}
             isAddingPriority={isAddingPriority} setIsAddingPriority={setIsAddingPriority}
             newPriorityName={newPriorityName} setNewPriorityName={setNewPriorityName}
             isAddingScope={isAddingScope} setIsAddingScope={setIsAddingScope}
@@ -481,6 +510,28 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticketId, 
         reopenReason={reopenReason} setReopenReason={setReopenReason}
         reopenType={reopenType} setReopenType={setReopenType}
         handleReopenTicket={handleReopenTicket} saving={saving}
+      />
+
+      <ConfirmationModal
+        isOpen={showDeleteConfirm}
+        onClose={() => setShowDeleteConfirm(false)}
+        onConfirm={confirmDelete}
+        loading={isDeleting}
+        title="Erase Ticket?"
+        message="This ticket will be scrubbed from the active workspace. This action is definitive and cannot be reversed."
+        confirmText="Erase Node"
+        cancelText="Abort"
+        type="danger"
+      />
+
+      <ConfirmationModal
+        isOpen={showNoSprintConfirm}
+        onClose={() => setShowNoSprintConfirm(false)}
+        onConfirm={() => setShowNoSprintConfirm(false)}
+        title="No Active Sprint"
+        message="Launch sequence failed. No active mission found in the database. Please initialize a sprint in the Sprints module first."
+        confirmText="Understood"
+        type="warning"
       />
     </div>
   );
