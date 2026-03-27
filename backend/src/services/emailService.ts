@@ -20,13 +20,14 @@ export const sendEmail = async (to: string | string[], subject: string, html: st
   }
   
   await transporter.sendMail({
-    from: `"Infino" <${process.env.EMAIL_USER || 'noreply@infino.com'}>`,
+    from: `"Infino Registry" <${process.env.EMAIL_USER || 'noreply@infino.com'}>`,
     sender: 'Infino Security Engine',
     replyTo: 'security@infino.com',
     to: Array.isArray(to) ? to.join(', ') : to,
     subject,
     html,
   });
+  console.log(`✅ Email sent successfully to ${to}`);
 };
 
 const FRONTEND_URL = process.env.FRONTEND_URL || 'https://infino-frontend.onrender.com';
