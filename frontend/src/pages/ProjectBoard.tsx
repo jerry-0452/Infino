@@ -15,7 +15,7 @@ import { restoreTicket, permanentlyDeleteTicket } from '../services/ticket.servi
 import { duplicateBoard as duplicateBoardRemote } from '../services/project.service';
 import { getSocket } from '../services/socket';
 import api from '../services/api';
-import { Plus, Search, Loader2, MoreHorizontal, ArchiveRestore, Trash2, LayoutGrid, PanelBottomOpen, ChevronDown, Palette, Pencil, ClipboardPaste, Copy, ShieldCheck } from 'lucide-react';
+import { Plus, Search, Loader2, MoreHorizontal, ArchiveRestore, Trash2, LayoutGrid, PanelBottomOpen, ChevronDown, Palette, Pencil, ClipboardPaste, Copy, ShieldCheck, Maximize2, Minimize2 } from 'lucide-react';
 import { ConfirmationModal } from '../components/common/ConfirmationModal';
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
@@ -97,6 +97,7 @@ export default function ProjectBoard() {
   const [showHistoryDeleteConfirm, setShowHistoryDeleteConfirm] = useState(false);
   const [historyDeleteTicketId, setHistoryDeleteTicketId] = useState<string | null>(null);
   const [isHistoryDeleting, setIsHistoryDeleting] = useState(false);
+  const [isFullScreen, setIsFullScreen] = useState(false);
 
   const project = useMemo(() => projects.find((item) => item._id === id), [projects, id]);
 
@@ -334,13 +335,16 @@ export default function ProjectBoard() {
 
   return (
     <div className="flex h-screen w-full overflow-hidden bg-[#1e1d22] text-white font-inter">
-      <Sidebar />
+      {!isFullScreen && <Sidebar />}
 
       <main className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        <Navbar onNewTicket={() => setTicketModal(true)} />
+        {!isFullScreen && <Navbar onNewTicket={() => setTicketModal(true)} />}
 
         <div
-          className="flex-1 flex flex-col overflow-hidden p-3 transition-all duration-700 relative"
+          className={cn(
+            "flex-1 flex flex-col overflow-hidden p-3 transition-all duration-700 relative",
+            isFullScreen && "p-0"
+          )}
           style={{ 
             backgroundColor: activeBoard?.wallpaperUrl ? 'transparent' : (activeBoard?.color || DEFAULT_BOARD_COLOR),
             backgroundImage: activeBoard?.wallpaperUrl ? `url(${activeBoard.wallpaperUrl})` : 'none',
@@ -351,50 +355,54 @@ export default function ProjectBoard() {
         >
           {activeBoard?.wallpaperUrl && <div className="absolute inset-0 bg-black/5 pointer-events-none" />}
           
-          <div className="rounded-[24px] border border-white/10 bg-black/5 flex-1 flex overflow-hidden relative z-10">
-            <aside className="w-[250px] shrink-0 bg-[#1c3156] text-white p-4 flex flex-col border-r border-white/10">
-              <div className="flex items-center justify-between mb-4">
-                <div className="flex items-center gap-2 font-semibold">
-                  <LayoutGrid className="w-4 h-4" />
-                  {activeBoard?.name || 'Boards'}
-                </div>
-                <button onClick={() => setShowBoardCreator((value) => !value)} className="p-1 rounded hover:bg-white/10">
-                  <Plus className="w-4 h-4" />
-                </button>
-              </div>
-
-              {showBoardCreator && (
-                <div className="mb-3 space-y-2">
-                  <input
-                    className="w-full h-9 rounded-lg bg-black/20 border border-white/10 px-3 text-sm text-white outline-none placeholder:text-white/50"
-                    placeholder="Create board"
-                    value={newBoardName}
-                    onChange={(event) => setNewBoardName(event.target.value)}
-                    onKeyDown={(event) => event.key === 'Enter' && handleCreateBoard()}
-                  />
-                  <button onClick={handleCreateBoard} className="w-full h-9 rounded-lg bg-white/15 text-sm font-semibold">
-                    Save board
+          <div className={cn(
+            "rounded-[24px] border border-white/10 bg-black/5 flex-1 flex overflow-hidden relative z-10",
+            isFullScreen && "rounded-none border-none bg-transparent"
+          )}>
+            {!isFullScreen && (
+              <aside className="w-[250px] shrink-0 bg-[#1c3156] text-white p-4 flex flex-col border-r border-white/10">
+                <div className="flex items-center justify-between mb-4">
+                  <div className="flex items-center gap-2 font-semibold">
+                    <LayoutGrid className="w-4 h-4" />
+                    {activeBoard?.name || 'Boards'}
+                  </div>
+                  <button onClick={() => setShowBoardCreator((value) => !value)} className="p-1 rounded hover:bg-white/10">
+                    <Plus className="w-4 h-4" />
                   </button>
                 </div>
-              )}
 
-              <div className="space-y-2 overflow-y-auto custom-scrollbar">
-                {boards.map((board) => (
-                  <button
-                    key={board._id}
-                    onClick={() => setActiveBoard(board)}
-                    className={`w-full text-left rounded-xl px-3 py-3 transition border ${activeBoard?._id === board._id ? 'bg-white/10 border-white/20' : 'bg-transparent border-transparent hover:bg-white/5'}`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-sm font-semibold truncate text-white">{board.name}</span>
-                      <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: board.color || DEFAULT_BOARD_COLOR }} />
-                    </div>
-                    {board.description && <p className="text-xs text-white/60 mt-1 line-clamp-2">{board.description}</p>}
-                  </button>
-                ))}
-              </div>
-            </aside>
+                {showBoardCreator && (
+                  <div className="mb-3 space-y-2">
+                    <input
+                      className="w-full h-9 rounded-lg bg-black/20 border border-white/10 px-3 text-sm text-white outline-none placeholder:text-white/50"
+                      placeholder="Create board"
+                      value={newBoardName}
+                      onChange={(event) => setNewBoardName(event.target.value)}
+                      onKeyDown={(event) => event.key === 'Enter' && handleCreateBoard()}
+                    />
+                    <button onClick={handleCreateBoard} className="w-full h-9 rounded-lg bg-white/15 text-sm font-semibold">
+                      Save board
+                    </button>
+                  </div>
+                )}
 
+                <div className="space-y-2 overflow-y-auto custom-scrollbar">
+                  {boards.map((board) => (
+                    <button
+                      key={board._id}
+                      onClick={() => setActiveBoard(board)}
+                      className={`w-full text-left rounded-xl px-3 py-3 transition border ${activeBoard?._id === board._id ? 'bg-white/10 border-white/20' : 'bg-transparent border-transparent hover:bg-white/5'}`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-sm font-semibold truncate text-white">{board.name}</span>
+                        <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: board.color || DEFAULT_BOARD_COLOR }} />
+                      </div>
+                      {board.description && <p className="text-xs text-white/60 mt-1 line-clamp-2">{board.description}</p>}
+                    </button>
+                  ))}
+                </div>
+              </aside>
+            )}
             <section className="flex-1 min-w-0 flex flex-col bg-transparent">
               {!activeBoard ? (
                 <div className="flex-1 flex items-center justify-center p-8">
@@ -617,6 +625,13 @@ export default function ProjectBoard() {
                     <PanelBottomOpen className="w-4 h-4 inline mr-1" />
                     History
                   </button>
+                  <button 
+                    onClick={() => setIsFullScreen(!isFullScreen)} 
+                    className="h-10 w-10 flex items-center justify-center rounded-xl bg-white/20 border border-white/20 text-sm font-bold hover:bg-white/30 transition-all shadow-sm"
+                    title={isFullScreen ? "Minimize" : "Full Screen"}
+                  >
+                    {isFullScreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+                  </button>
                 </div>
               </div>
 
@@ -635,13 +650,42 @@ export default function ProjectBoard() {
                 </div>
               )}
 
-              <div className="flex-1 overflow-hidden p-3">
+              <div className="flex-1 overflow-hidden p-3 relative">
                 <KanbanBoard 
                   columns={columns} 
                   tickets={boardTickets} 
                   onTicketClick={setSelectedTicketId} 
                   onQuickAdd={handleOpenQuickCreate} 
+                  isFullScreen={isFullScreen}
                 />
+
+                {isFullScreen && (
+                  <div className="absolute bottom-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 px-4 py-2 bg-black/40 backdrop-blur-xl border border-white/10 rounded-2xl shadow-2xl animate-in fade-in slide-in-from-bottom-4 duration-500">
+                    <div className="flex items-center gap-1.5 overflow-x-auto max-w-[60vw] custom-scrollbar pb-1">
+                      {boards.map((board) => (
+                        <button
+                          key={board._id}
+                          onClick={() => setActiveBoard(board)}
+                          className={cn(
+                            "px-3 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap border",
+                            activeBoard?._id === board._id 
+                              ? "bg-white text-black border-white" 
+                              : "bg-white/5 text-white/60 border-white/5 hover:bg-white/10 hover:text-white"
+                          )}
+                        >
+                          {board.name}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="w-px h-4 bg-white/10 mx-2 shrink-0" />
+                    <button 
+                      onClick={() => setIsFullScreen(false)}
+                      className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 transition-colors text-white"
+                    >
+                      <Minimize2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                )}
               </div>
               </>
               )}

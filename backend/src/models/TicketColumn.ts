@@ -10,6 +10,8 @@ const TicketColumnSchema = new Schema(
     color: { type: String, default: '#005bc4' },
     posX: { type: Number },
     posY: { type: Number },
+    width: { type: Number },
+    height: { type: Number },
     projectId: { type: String, ref: 'Project', index: true },
     boardId: { type: String, ref: 'Board', index: true },
     organizationId: { type: String, ref: 'Organization', index: true },

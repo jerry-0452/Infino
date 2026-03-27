@@ -50,6 +50,8 @@ export interface TicketColumn {
   color?: string;
   posX?: number;
   posY?: number;
+  width?: number;
+  height?: number;
 }
 
 export interface Sprint {

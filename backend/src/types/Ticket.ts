@@ -7,6 +7,8 @@ export interface ITicketColumn extends Document<string> {
   color?: string;
   posX?: number;
   posY?: number;
+  width?: number;
+  height?: number;
   projectId: string;
   boardId: string;
   organizationId: string;

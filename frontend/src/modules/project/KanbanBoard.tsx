@@ -25,21 +25,22 @@ interface KanbanBoardProps {
   tickets: Ticket[];
   onTicketClick?: (id: string) => void;
   onQuickAdd?: (column: TicketColumn) => void;
+  isFullScreen?: boolean;
 }
 
 const NON_PAN_SELECTOR = 'button, input, textarea, select, [data-no-pan="true"], [role="dialog"]';
 const COLUMN_WIDTH = 258;
+const COLUMN_HEIGHT = 480;
 const COLUMN_GAP = 14;
 const DEFAULT_TOP = 12;
 
-export const KanbanBoard = ({ columns, tickets, onTicketClick, onQuickAdd }: KanbanBoardProps) => {
+export const KanbanBoard = ({ columns, tickets, onTicketClick, onQuickAdd, isFullScreen = false }: KanbanBoardProps) => {
   const { updateTicketLocal } = useTicketStore();
   const { updateColumnLocal } = useProjectStore();
   const [activeTicket, setActiveTicket] = useState<Ticket | null>(null);
   const [workspaceOffset, setWorkspaceOffset] = useState({ x: 0, y: 0 });
   const [isPanning, setIsPanning] = useState(false);
   const [movingColumnId, setMovingColumnId] = useState<string | null>(null);
-  const [armedColumnId, setArmedColumnId] = useState<string | null>(null);
   const dragStartColRef = useRef<string | null>(null);
   const panStateRef = useRef<{ pointerId: number | null; startX: number; startY: number; originX: number; originY: number }>({
     pointerId: null,
@@ -98,8 +99,8 @@ export const KanbanBoard = ({ columns, tickets, onTicketClick, onQuickAdd }: Kan
 
   const canvasSize = useMemo(() => {
     const minX = normalizedColumns.reduce((value, column) => Math.min(value, column.posX || 0), 0);
-    const maxX = normalizedColumns.reduce((value, column) => Math.max(value, (column.posX || 0) + COLUMN_WIDTH), 0);
-    const maxY = normalizedColumns.reduce((value, column) => Math.max(value, (column.posY || DEFAULT_TOP) + 480), 0);
+    const maxX = normalizedColumns.reduce((value, column) => Math.max(value, (column.posX || 0) + (column.width || COLUMN_WIDTH)), 0);
+    const maxY = normalizedColumns.reduce((value, column) => Math.max(value, (column.posY || DEFAULT_TOP) + (column.height || COLUMN_HEIGHT)), 0);
 
     // Adjust workspace width to accommodate potential negative start for DUE column
     const offset = Math.abs(minX);
@@ -127,7 +128,6 @@ export const KanbanBoard = ({ columns, tickets, onTicketClick, onQuickAdd }: Kan
       const latestColumn = normalizedColumns.find((column) => column._id === columnId);
       columnDragRef.current = null;
       setMovingColumnId(null);
-      setArmedColumnId(null);
 
       if (!latestColumn || columnId === 'virtual-due-column') return;
       try {
@@ -171,7 +171,6 @@ export const KanbanBoard = ({ columns, tickets, onTicketClick, onQuickAdd }: Kan
   const handleWorkspacePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
     if ((event.target as HTMLElement).closest(NON_PAN_SELECTOR)) return;
-    setArmedColumnId(null);
 
     panStateRef.current = {
       pointerId: event.pointerId,
@@ -313,10 +312,9 @@ export const KanbanBoard = ({ columns, tickets, onTicketClick, onQuickAdd }: Kan
               tickets={column._id === 'virtual-due-column' ? dueTickets : tickets.filter((ticket) => ticket.columnId === column._id)}
               onTicketClick={onTicketClick || (() => { })}
               onQuickAdd={onQuickAdd}
-              isMoveArmed={armedColumnId === column._id}
-              onArmMove={setArmedColumnId}
               isMoving={movingColumnId === column._id}
               onMoveStart={handleColumnMoveStart}
+              isFullScreen={isFullScreen}
               style={{ left: column.posX, top: column.posY }}
             />
           ))}
@@ -333,4 +331,3 @@ export const KanbanBoard = ({ columns, tickets, onTicketClick, onQuickAdd }: Kan
     </DndContext>
   );
 };
-

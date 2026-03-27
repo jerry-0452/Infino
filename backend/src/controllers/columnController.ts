@@ -25,7 +25,7 @@ export const getProjectColumns = async (req: AuthRequest, res: Response) => {
 
 export const createColumn = async (req: AuthRequest, res: Response) => {
   const projectId = String(req.params.projectId);
-  const { name, order, color, boardId, posX, posY } = req.body;
+  const { name, order, color, boardId, posX, posY, width, height } = req.body;
   const orgId = req.activeOrgId;
 
   if (!orgId) throw new CustomError('Organization context required', HTTP_STATUS.FORBIDDEN);
@@ -37,6 +37,8 @@ export const createColumn = async (req: AuthRequest, res: Response) => {
     color: color || '#005bc4',
     posX: typeof posX === 'number' ? posX : 0,
     posY: typeof posY === 'number' ? posY : 0,
+    width: typeof width === 'number' ? width : undefined,
+    height: typeof height === 'number' ? height : undefined,
     projectId: String(projectId),
     boardId: String(boardId),
     organizationId: String(orgId),
@@ -51,13 +53,17 @@ export const updateColumn = async (req: AuthRequest, res: Response) => {
 
   if (!orgId) throw new CustomError('Organization context required', HTTP_STATUS.FORBIDDEN);
 
-  // Only allow updating name, order, color
+  // Only allow updating safe mutable presentation fields
   const updateData: Record<string, any> = {};
   if (req.body.name) updateData.name = String(req.body.name).toUpperCase().trim();
   if (typeof req.body.order === 'number') updateData.order = req.body.order;
   if (req.body.color) updateData.color = req.body.color;
   if (typeof req.body.posX === 'number') updateData.posX = req.body.posX;
   if (typeof req.body.posY === 'number') updateData.posY = req.body.posY;
+  if (typeof req.body.width === 'number') updateData.width = req.body.width;
+  if (typeof req.body.height === 'number') updateData.height = req.body.height;
+  if (req.body.width === null) updateData.width = null;
+  if (req.body.height === null) updateData.height = null;
 
   const column = await TicketColumn.findOneAndUpdate(
     { _id: columnId, organizationId: String(orgId) },
@@ -141,6 +147,8 @@ export const copyColumnToBoard = async (req: AuthRequest, res: Response) => {
     color: sourceColumn.color,
     posX: typeof sourceColumn.posX === 'number' ? sourceColumn.posX + 28 : nextOrder * 280,
     posY: typeof sourceColumn.posY === 'number' ? sourceColumn.posY + 28 : 0,
+    width: sourceColumn.width,
+    height: sourceColumn.height,
     projectId: targetBoard.projectId,
     boardId: targetBoard._id,
     organizationId: String(orgId),

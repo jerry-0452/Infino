@@ -12,14 +12,17 @@ interface Props {
   tickets: Ticket[];
   onTicketClick: (id: string) => void;
   onQuickAdd?: (column: TicketColumn) => void;
-  isMoveArmed?: boolean;
-  onArmMove?: (columnId: string) => void;
   style?: CSSProperties;
   isMoving?: boolean;
   onMoveStart?: (event: ReactPointerEvent<HTMLDivElement>, column: TicketColumn) => void;
+  isFullScreen?: boolean;
 }
 
-export const ColumnContainer = ({ column, tickets, onTicketClick, onQuickAdd, isMoveArmed = false, onArmMove, style, isMoving = false, onMoveStart }: Props) => {
+export const ColumnContainer = ({ column, tickets, onTicketClick, onQuickAdd, style, isMoving = false, onMoveStart, isFullScreen = false }: Props) => {
+  const MIN_COLUMN_WIDTH = 220;
+  const MAX_COLUMN_WIDTH = 720;
+  const MIN_COLUMN_HEIGHT = 84;
+  const MAX_COLUMN_HEIGHT = 1200;
   const containerRef = useRef<HTMLDivElement | null>(null);
   const { isOver, setNodeRef: setDroppableRef } = useDroppable({
     id: column._id,
@@ -35,6 +38,8 @@ export const ColumnContainer = ({ column, tickets, onTicketClick, onQuickAdd, is
   const [showCopyPicker, setShowCopyPicker] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [isResizing, setIsResizing] = useState(false);
+  const resizeRef = useRef<{ startX: number; startY: number; startW: number; startH: number; mode: 'width' | 'height' | 'both' } | null>(null);
   const hasCards = tickets.length > 0;
   const isExpanded = hasCards;
 
@@ -53,6 +58,59 @@ export const ColumnContainer = ({ column, tickets, onTicketClick, onQuickAdd, is
     document.addEventListener('pointerdown', handlePointerDownOutside);
     return () => document.removeEventListener('pointerdown', handlePointerDownOutside);
   }, []);
+
+  const persistColumnSize = async () => {
+    if (column.isVirtual) return;
+    try {
+      await api.put(`/columns/${column._id}`, {
+        width: containerRef.current?.offsetWidth,
+        height: containerRef.current?.offsetHeight,
+      });
+    } catch (err) {}
+  };
+
+  const startResize = (e: ReactPointerEvent, mode: 'width' | 'height' | 'both') => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsResizing(true);
+    resizeRef.current = {
+      startX: e.clientX,
+      startY: e.clientY,
+      startW: containerRef.current?.offsetWidth || 246,
+      startH: containerRef.current?.offsetHeight || (isExpanded ? 460 : 84),
+      mode,
+    };
+
+    const handleResizeMove = (moveEvent: PointerEvent) => {
+      if (!resizeRef.current) return;
+      const deltaX = moveEvent.clientX - resizeRef.current.startX;
+      const deltaY = moveEvent.clientY - resizeRef.current.startY;
+      const nextWidth =
+        resizeRef.current.mode === 'height'
+          ? resizeRef.current.startW
+          : Math.max(MIN_COLUMN_WIDTH, Math.min(MAX_COLUMN_WIDTH, resizeRef.current.startW + deltaX));
+      const nextHeight =
+        resizeRef.current.mode === 'width'
+          ? resizeRef.current.startH
+          : Math.max(MIN_COLUMN_HEIGHT, Math.min(MAX_COLUMN_HEIGHT, resizeRef.current.startH + deltaY));
+      updateColumnLocal(column._id, { width: nextWidth, height: nextHeight });
+    };
+
+    const handleResizeUp = async () => {
+      setIsResizing(false);
+      window.removeEventListener('pointermove', handleResizeMove);
+      window.removeEventListener('pointerup', handleResizeUp);
+
+      await persistColumnSize();
+    };
+
+    window.addEventListener('pointermove', handleResizeMove);
+    window.addEventListener('pointerup', handleResizeUp);
+  };
+
+  const handleResizeStart = (e: ReactPointerEvent) => startResize(e, 'both');
+  const handleWidthResizeStart = (e: ReactPointerEvent) => startResize(e, 'width');
+  const handleHeightResizeStart = (e: ReactPointerEvent) => startResize(e, 'height');
 
   const handleRename = async () => {
     if (!editedName.trim() || editedName === column.name) {
@@ -93,18 +151,23 @@ export const ColumnContainer = ({ column, tickets, onTicketClick, onQuickAdd, is
         setDroppableRef(node);
         containerRef.current = node;
       }}
-      style={style}
+      style={{
+        ...style,
+        width: column.width ? `${column.width}px` : undefined,
+        height: column.height ? `${column.height}px` : undefined,
+        minWidth: column.width ? `${column.width}px` : '246px',
+        maxWidth: column.width ? `${column.width}px` : '246px',
+      }}
       data-no-pan="true"
-      className={`absolute touch-none bg-[#1f1f28]/94 backdrop-blur rounded-[18px] w-[246px] min-w-[246px] max-w-[246px] flex flex-col border shadow-[0_10px_24px_rgba(15,23,42,0.16)] overflow-visible transition-all duration-200 ${isExpanded ? 'max-h-[460px]' : 'min-h-[84px]'} ${showMenu || showColorPicker || showCopyPicker ? 'z-[70]' : ''} ${isMoving ? 'opacity-90 ring-2 ring-blue-500 z-[90]' : isMoveArmed ? 'ring-2 ring-amber-400/70 border-amber-300/40 z-[75]' : 'border-white/10'}`}
+      className={`absolute touch-none bg-[#1f1f28]/94 backdrop-blur rounded-[18px] flex flex-col border shadow-[0_10px_24px_rgba(15,23,42,0.16)] transition-shadow duration-200 ${showMenu || showColorPicker || showCopyPicker ? 'overflow-visible z-[120]' : 'overflow-hidden'} ${isFullScreen ? 'z-[60]' : ''} ${isExpanded && !column.height ? 'max-h-[460px]' : ''} ${!isExpanded && !column.height ? 'min-h-[84px]' : ''} ${isMoving ? 'opacity-90 ring-2 ring-blue-500 z-[140] shadow-[0_20px_40px_rgba(37,99,235,0.28)]' : 'border-white/10 hover:border-white/20'} ${isResizing ? 'ring-2 ring-blue-500/50' : ''}`}
     >
       <div 
-        className="sticky top-0 z-10 rounded-t-[18px] group shrink-0 px-3.5 py-3"
+        className={`sticky top-0 z-10 rounded-t-[18px] group shrink-0 px-3.5 py-3 ${column.isVirtual ? 'cursor-default' : isMoving ? 'cursor-grabbing' : 'cursor-grab'}`}
         style={{ backgroundColor: column.color || '#2f2f3a' }}
-        onDoubleClick={() => onArmMove?.(column._id)}
         onPointerDown={(event) => {
           const target = event.target as HTMLElement;
           if (target.closest('button, input, textarea, select')) return;
-          if (!isMoveArmed) return;
+          if (column.isVirtual) return;
           onMoveStart?.(event, column);
         }}
       >
@@ -112,14 +175,13 @@ export const ColumnContainer = ({ column, tickets, onTicketClick, onQuickAdd, is
           <div className="flex items-center gap-2 min-w-0 flex-1">
             <div
               data-no-pan="true"
-              onDoubleClick={() => onArmMove?.(column._id)}
               onPointerDown={(event) => {
-                if (!isMoveArmed) return;
+                if (column.isVirtual) return;
                 event.preventDefault();
                 event.stopPropagation();
                 onMoveStart?.(event, column);
               }}
-              className="cursor-grab active:cursor-grabbing p-1 -ml-1 rounded text-white/80 hover:bg-white/10"
+              className={`${column.isVirtual ? 'cursor-default' : isMoving ? 'cursor-grabbing' : 'cursor-grab'} p-1 -ml-1 rounded text-white/80 hover:bg-white/10`}
             >
               <GripVertical className="w-3.5 h-3.5" />
             </div>
@@ -221,6 +283,16 @@ export const ColumnContainer = ({ column, tickets, onTicketClick, onQuickAdd, is
               >
                 <Trash2 className="w-3.5 h-3.5" /> Delete
               </button>
+              <button
+                onClick={async () => {
+                  updateColumnLocal(column._id, { width: undefined, height: undefined });
+                  await api.put(`/columns/${column._id}`, { width: null, height: null });
+                  setShowMenu(false);
+                }}
+                className="w-full text-left px-3 py-2 text-sm text-white hover:bg-white/10 flex items-center gap-2 transition-colors"
+              >
+                <GripVertical className="w-3.5 h-3.5" /> Reset size
+              </button>
             </div>
             {showColorPicker && (
               <div
@@ -276,7 +348,7 @@ export const ColumnContainer = ({ column, tickets, onTicketClick, onQuickAdd, is
       </div>
 
       {isExpanded ? (
-        <div className={`overflow-y-auto overscroll-contain scroll-smooth px-2 py-2 flex flex-col gap-2 custom-scrollbar transition-all duration-300 min-h-[50px] flex-1 max-h-[340px] ${isOver ? 'bg-blue-500/10 ring-2 ring-blue-500/30' : ''}`}>
+        <div className={`overflow-y-auto overscroll-contain scroll-smooth px-2 py-2 flex flex-col gap-2 custom-scrollbar transition-all duration-300 min-h-[50px] flex-1 ${column.height ? '' : 'max-h-[340px]'} ${isOver ? 'bg-blue-500/10 ring-2 ring-blue-500/30' : ''}`}>
           <SortableContext items={tickets.filter(Boolean).map(t => t._id)} strategy={verticalListSortingStrategy}>
             {tickets.filter(Boolean).map(ticket => (
               <TicketCard 
@@ -294,12 +366,36 @@ export const ColumnContainer = ({ column, tickets, onTicketClick, onQuickAdd, is
           )}
           
           {!isOver && !hasCards && (
-            <div className="rounded-xl border border-dashed border-white/10 flex flex-col items-center justify-center px-3 py-6 opacity-40">
+            <div className="rounded-xl border border-dashed border-white/10 flex-1 flex flex-col items-center justify-center px-3 py-6 opacity-40">
                <div className="text-[11px] font-medium text-muted uppercase tracking-tighter">Empty Sector</div>
             </div>
           )}
         </div>
       ) : null}
+
+      <div 
+        onPointerDown={handleWidthResizeStart}
+        className="absolute top-14 right-0 h-[calc(100%-24px)] w-4 cursor-ew-resize z-20 group/resize-x"
+        title="Drag to resize width"
+      >
+        <div className="absolute right-0 top-1/2 -translate-y-1/2 w-1.5 h-20 rounded-full bg-white/10 group-hover/resize-x:bg-blue-500/70 transition-colors" />
+      </div>
+
+      <div
+        onPointerDown={handleHeightResizeStart}
+        className="absolute bottom-0 left-3 right-3 h-4 cursor-ns-resize z-20 group/resize-y"
+        title="Drag to resize height"
+      >
+        <div className="absolute bottom-0 left-1/2 -translate-x-1/2 h-1.5 w-20 rounded-full bg-white/10 group-hover/resize-y:bg-blue-500/70 transition-colors" />
+      </div>
+
+      <div 
+        onPointerDown={handleResizeStart}
+        className="absolute bottom-0 right-0 w-5 h-5 cursor-se-resize flex items-center justify-center group/resize z-20"
+        title="Drag to resize width and height"
+      >
+        <div className="w-2 h-2 rounded-full bg-white/20 group-hover/resize:bg-blue-500 transition-colors" />
+      </div>
 
     </div>
     <ConfirmationModal
