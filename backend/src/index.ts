@@ -28,8 +28,8 @@ app.use(cors({
   credentials: true,
 }));
 
-// Additional preflight request handler for robustness
-app.options('*', cors() as any);
+// Additional preflight request handler for Express 5.x compatibility
+app.options('(.*)', cors() as any);
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use('/uploads', express.static(path.join(process.cwd(), 'uploads')));
