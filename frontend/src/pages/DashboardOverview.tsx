@@ -10,7 +10,6 @@ import {
   Plus, 
   Briefcase,
   ListTodo,
-  LoaderCircle,
   CheckCircle2,
   CircleDashed,
   Search,
