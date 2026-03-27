@@ -79,6 +79,7 @@ export interface Project {
   name: string;
   description: string;
   organizationId: string;
+  status?: 'ACTIVE' | 'CLOSED';
 }
 
 export interface Board {

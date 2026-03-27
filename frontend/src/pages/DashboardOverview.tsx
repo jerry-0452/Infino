@@ -276,29 +276,81 @@ export default function DashboardOverview() {
             </section>
           )}
 
-          <section className="bg-card border border-main rounded-xl p-6">
-            <div className="flex items-center gap-3 mb-4">
-              <Briefcase className="w-5 h-5 text-[var(--accent)]" />
-              <h2 className="text-base font-semibold text-main">Workspace Summary</h2>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div className="rounded-lg bg-input border border-main p-4">
-                <p className="text-xs font-semibold text-muted uppercase tracking-wide">Projects</p>
-                <p className="text-2xl font-bold text-main mt-2">{projects.length}</p>
+          {projects.length > 0 && (
+            <section className="bg-card border border-main rounded-2xl p-7 shadow-sm transition-all animate-in fade-in slide-in-from-bottom-5 duration-700">
+              <div className="flex items-center justify-between mb-8">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 bg-[var(--accent)]/10 rounded-xl flex items-center justify-center">
+                    <Briefcase className="w-5 h-5 text-[var(--accent)]" />
+                  </div>
+                  <div>
+                    <h2 className="text-lg font-bold text-main tracking-tight">Organization Landscape</h2>
+                    <p className="text-xs text-muted font-medium">Holistic summary of your {currentOrg?.name || 'Workspace'} performance</p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 px-3 py-1.5 bg-emerald-50 dark:bg-emerald-950/20 rounded-lg">
+                  <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                  <span className="text-[10px] font-black text-emerald-600 uppercase tracking-widest">Systems Nominal</span>
+                </div>
               </div>
-              <div className="rounded-lg bg-input border border-main p-4">
-                <p className="text-xs font-semibold text-muted uppercase tracking-wide">Tasks Loaded</p>
-                <p className="text-2xl font-bold text-main mt-2">{tickets.length}</p>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                <div className="group rounded-2xl bg-input/50 border border-main p-6 transition-all hover:bg-card hover:shadow-lg hover:-translate-y-1">
+                  <p className="text-[10px] font-black text-muted uppercase tracking-[0.15em] mb-4">Total Ecosystem</p>
+                  <div className="flex items-end justify-between">
+                    <div>
+                      <span className="text-4xl font-black text-main leading-none tracking-tighter">{projects.length}</span>
+                      <span className="ml-2 text-xs font-bold text-muted">Projects</span>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-[10px] font-bold text-emerald-500 uppercase">{projects.filter(p => !p.status || p.status === 'ACTIVE').length} Operational</p>
+                      <p className="text-[10px] font-bold text-slate-400 uppercase">{projects.filter(p => p.status === 'CLOSED').length} Archived</p>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="group rounded-2xl bg-input/50 border border-main p-6 transition-all hover:bg-card hover:shadow-lg hover:-translate-y-1">
+                  <p className="text-[10px] font-black text-muted uppercase tracking-[0.15em] mb-4">Missions Loaded</p>
+                  <div className="flex items-end justify-between">
+                    <div>
+                      <span className="text-4xl font-black text-main leading-none tracking-tighter">{tickets.length}</span>
+                      <span className="ml-2 text-xs font-bold text-muted">Tasks</span>
+                    </div>
+                    <div className="w-12 h-1.5 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden mb-2">
+                      <div 
+                        className="h-full bg-blue-500 transition-all duration-1000" 
+                        style={{ width: `${Math.min(100, (tickets.filter(t => t.status === 'DONE').length / (tickets.length || 1)) * 100)}%` }} 
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="group rounded-2xl bg-input/50 border border-main p-6 transition-all hover:bg-card hover:shadow-lg hover:-translate-y-1 md:col-span-2">
+                  <p className="text-[10px] font-black text-muted uppercase tracking-[0.15em] mb-4">Execution Status</p>
+                  <div className="grid grid-cols-2 gap-4 mt-2">
+                    <div className="flex items-start gap-3">
+                      <div className="w-8 h-8 rounded-lg bg-sky-50 dark:bg-sky-950/20 flex items-center justify-center text-sky-500">
+                        <Activity className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <p className="text-lg font-black text-main leading-none tracking-tighter">{tickets.filter(t => t.status !== 'DONE' && t.status !== 'DELETED').length}</p>
+                        <p className="text-[10px] font-bold text-muted uppercase tracking-wider">In Orbit</p>
+                      </div>
+                    </div>
+                    <div className="flex items-start gap-3">
+                      <div className="w-8 h-8 rounded-lg bg-emerald-50 dark:bg-emerald-950/20 flex items-center justify-center text-emerald-500">
+                        <CheckCircle2 className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <p className="text-lg font-black text-main leading-none tracking-tighter">{tickets.filter(t => t.status === 'DONE').length}</p>
+                        <p className="text-[10px] font-bold text-muted uppercase tracking-wider">Completed</p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
               </div>
-              <div className="rounded-lg bg-input border border-main p-4">
-                <p className="text-xs font-semibold text-muted uppercase tracking-wide">System State</p>
-                <p className="text-base font-semibold text-main mt-3 flex items-center gap-2">
-                  <LoaderCircle className="w-4 h-4 text-[var(--accent)]" />
-                  Operational
-                </p>
-              </div>
-            </div>
-          </section>
+            </section>
+          )}
         </div>
       </main>
     </div>

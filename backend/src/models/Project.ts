@@ -20,6 +20,7 @@ const ProjectSchema = new Schema(
       },
     ],
     groups: [{ type: String, ref: 'Group' }], // Group-based access
+    status: { type: String, enum: ['ACTIVE', 'CLOSED'], default: 'ACTIVE' },
     createdBy: { type: String, ref: 'User', required: true },
   },
   { timestamps: true }
