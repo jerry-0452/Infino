@@ -32,7 +32,7 @@ export const sendEmail = async (to: string | string[], subject: string, html: st
 const FRONTEND_URL = process.env.FRONTEND_URL || 'https://infino-frontend.onrender.com';
 
 export const sendInviteEmail = async (email: string, token: string): Promise<void> => {
-  const link = `${FRONTEND_URL}/accept-invite?token=${token}`;
+  const link = `${FRONTEND_URL}/#/accept-invite?token=${token}`;
   const subject = "You're invited to Infino 🚀";
   const html = inviteTemplate(link, 'A workspace member');
   
@@ -40,7 +40,7 @@ export const sendInviteEmail = async (email: string, token: string): Promise<voi
 };
 
 export const sendVerificationEmail = async (email: string, token: string): Promise<void> => {
-  const link = `${FRONTEND_URL}/verify-email?token=${token}`;
+  const link = `${FRONTEND_URL}/#/verify-email?token=${token}`;
   const subject = 'Verify your Infino email';
   const html = verificationTemplate(link);
   
@@ -48,7 +48,7 @@ export const sendVerificationEmail = async (email: string, token: string): Promi
 };
 
 export const sendResetPasswordEmail = async (email: string, token: string): Promise<void> => {
-  const link = `${FRONTEND_URL}/reset-password?token=${token}`;
+  const link = `${FRONTEND_URL}/#/reset-password?token=${token}`;
   const subject = 'Reset your Infino password';
   const html = resetPasswordTemplate(link);
   
