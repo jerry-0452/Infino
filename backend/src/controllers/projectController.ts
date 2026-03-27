@@ -10,9 +10,28 @@ import {
   getProjectByIdService, 
   updateProjectService, 
   deleteProjectService,
-  updateProjectMembersService
+  updateProjectMembersService,
+  updateMemberPermissionsService
 } from '../services/projectService';
 import Joi from 'joi';
+
+export const updateMemberPermissions = async (req: AuthRequest, res: Response) => {
+   const schema = Joi.object({
+     userId: Joi.string().required(),
+     permissions: Joi.object().required()
+   });
+ 
+   const { error, value } = schema.validate(req.body);
+   if (error) throw new CustomError(error.details[0].message, HTTP_STATUS.BAD_REQUEST);
+ 
+   const data = await updateMemberPermissionsService(
+     req.params.id as string, 
+     value.userId, 
+     value.permissions, 
+     req.activeOrgId as string
+   );
+   sendResponse(res, HTTP_STATUS.OK, true, 'Member permissions updated', data);
+};
 
 export const createProject = async (req: AuthRequest, res: Response) => {
   const { error, value } = createProjectSchema.validate(req.body);

@@ -5,7 +5,8 @@ import {
   getProjectDetailsById, 
   updateProject, 
   deleteProject,
-  updateProjectMembers
+  updateProjectMembers,
+  updateMemberPermissions
 } from '../controllers/projectController';
 import { asyncHandler } from '../utils/asyncHandler';
 import { authMiddleware } from '../middlewares/auth';
@@ -20,6 +21,7 @@ router.get('/', asyncHandler(getProjects));
 router.get('/:id', asyncHandler(getProjectDetailsById));
 router.put('/:id', adminOnly, asyncHandler(updateProject));
 router.put('/:id/members', adminOnly, asyncHandler(updateProjectMembers));
+router.put('/:id/member-permissions', adminOnly, asyncHandler(updateMemberPermissions));
 router.delete('/:id', adminOnly, asyncHandler(deleteProject));
 
 export default router;

@@ -8,10 +8,13 @@ export interface IProject extends Document<string> {
   members: Array<{
     userId: string;
     permissions: {
-      canView: boolean;
-      canCreateTicket: boolean;
-      canEditTicket: boolean;
-      canDeleteTicket: boolean;
+      canViewTickets: boolean;
+      canCreateTickets: boolean;
+      canEditTickets: boolean;
+      canDeleteTickets: boolean;
+      canAssignTickets: boolean;
+      canManageMetadata: boolean;
+      canInviteMembers: boolean;
     };
   }>;
   groups: string[];

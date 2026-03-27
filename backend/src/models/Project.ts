@@ -12,10 +12,13 @@ const ProjectSchema = new Schema(
       {
         userId: { type: String, ref: 'User' },
         permissions: {
-          canView: { type: Boolean, default: true },
-          canCreateTicket: { type: Boolean, default: true },
-          canEditTicket: { type: Boolean, default: true },
-          canDeleteTicket: { type: Boolean, default: false },
+          canViewTickets: { type: Boolean, default: true },
+          canCreateTickets: { type: Boolean, default: true },
+          canEditTickets: { type: Boolean, default: true },
+          canDeleteTickets: { type: Boolean, default: false },
+          canAssignTickets: { type: Boolean, default: true },
+          canManageMetadata: { type: Boolean, default: false },
+          canInviteMembers: { type: Boolean, default: false },
         },
       },
     ],

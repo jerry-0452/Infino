@@ -14,10 +14,13 @@ export const createProjectService = async (data: { name: string; organizationId:
       {
         userId,
         permissions: {
-          canView: true,
-          canCreateTicket: true,
-          canEditTicket: true,
-          canDeleteTicket: true,
+          canViewTickets: true,
+          canCreateTickets: true,
+          canEditTickets: true,
+          canDeleteTickets: true,
+          canAssignTickets: true,
+          canManageMetadata: true,
+          canInviteMembers: true,
         },
       },
     ],
@@ -80,8 +83,24 @@ export const updateProjectMembersService = async (projectId: string, payload: { 
   if (!project) throw new CustomError('Project not found', HTTP_STATUS.NOT_FOUND);
 
   if (payload.userIds) {
-    const members = payload.userIds.map(uid => ({ userId: uid, permissions: { canView: true, canCreateTicket: true, canEditTicket: true, canDeleteTicket: false } }));
-    project.members = members as any;
+    // Merge existing members or create new with defaults
+    const newMembers = payload.userIds.map(uid => {
+      const existing = project.members.find(m => m.userId === uid);
+      if (existing) return existing;
+      return { 
+        userId: uid, 
+        permissions: { 
+          canViewTickets: true, 
+          canCreateTickets: true, 
+          canEditTickets: true, 
+          canDeleteTickets: false,
+          canAssignTickets: true,
+          canManageMetadata: false,
+          canInviteMembers: false,
+        } 
+      };
+    });
+    project.members = newMembers as any;
   }
 
   if (payload.groupIds) {
@@ -90,6 +109,18 @@ export const updateProjectMembersService = async (projectId: string, payload: { 
 
   await project.save();
   return project;
+};
+
+export const updateMemberPermissionsService = async (projectId: string, userId: string, permissions: any, orgId: string) => {
+   const project = await Project.findOne({ _id: projectId, organizationId: orgId });
+   if (!project) throw new CustomError('Project not found', HTTP_STATUS.NOT_FOUND);
+ 
+   const member = project.members.find(m => m.userId === userId);
+   if (!member) throw new CustomError('Member not in project', HTTP_STATUS.NOT_FOUND);
+ 
+   member.permissions = { ...member.permissions, ...permissions } as any;
+   await project.save();
+   return project;
 };
 
 export const getProjectByIdService = async (projectId: string, orgId: string) => {

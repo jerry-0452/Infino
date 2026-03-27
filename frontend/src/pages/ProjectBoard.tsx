@@ -6,6 +6,7 @@ import { KanbanBoard } from '../modules/project/KanbanBoard';
 import { CreateTicketModal } from '../modules/ticket/CreateTicketModal';
 import { TicketDetailModal } from '../modules/ticket/TicketDetailModal';
 import { CreateProjectModal } from '../modules/project/CreateProjectModal';
+import { ProjectTeamsModal } from '../modules/project/ProjectTeamsModal';
 import { useProjectStore } from '../store/projectStore';
 import { useTicketStore } from '../store/ticketStore';
 import { useUIStore } from '../store/uiStore';
@@ -14,7 +15,7 @@ import { restoreTicket, permanentlyDeleteTicket } from '../services/ticket.servi
 import { duplicateBoard as duplicateBoardRemote } from '../services/project.service';
 import { getSocket } from '../services/socket';
 import api from '../services/api';
-import { Plus, Search, Loader2, MoreHorizontal, ArchiveRestore, Trash2, LayoutGrid, PanelBottomOpen, ChevronDown, Palette, Pencil, ClipboardPaste, Copy } from 'lucide-react';
+import { Plus, Search, Loader2, MoreHorizontal, ArchiveRestore, Trash2, LayoutGrid, PanelBottomOpen, ChevronDown, Palette, Pencil, ClipboardPaste, Copy, ShieldCheck } from 'lucide-react';
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
 
@@ -80,6 +81,7 @@ export default function ProjectBoard() {
   const [isDeletingBoard, setIsDeletingBoard] = useState(false);
   const [quickCreateColumnId, setQuickCreateColumnId] = useState<string | null>(null);
   const [quickCreateStatus, setQuickCreateStatus] = useState<string>('TO DO');
+  const [showProjectTeams, setShowProjectTeams] = useState(false);
 
   const project = useMemo(() => projects.find((item) => item._id === id), [projects, id]);
 
@@ -386,6 +388,13 @@ export default function ProjectBoard() {
                         <span>{activeBoard?.name || 'Board'}</span>
                         <ChevronDown className="w-4 h-4" />
                       </button>
+                      <button 
+                         onClick={() => setShowProjectTeams(true)}
+                         className="flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-white/5 border border-white/10 text-[10px] font-black uppercase tracking-widest hover:bg-white/10 transition-all ml-2"
+                      >
+                         <ShieldCheck className="w-3 h-3 text-blue-400" />
+                         Project Credentials
+                      </button>
                       {showBoardMenu && (
                         <div className="absolute left-0 top-full mt-2 w-48 rounded-xl border border-white/10 bg-[#2b2b31] p-2 shadow-2xl z-50">
                           <button
@@ -626,6 +635,15 @@ export default function ProjectBoard() {
       />
       <CreateProjectModal isOpen={isProjectModalOpen} onClose={() => setProjectModal(false)} />
       <TicketDetailModal ticketId={selectedTicketId} onClose={() => setSelectedTicketId(null)} />
+      
+      {id && (
+        <ProjectTeamsModal 
+          isOpen={showProjectTeams} 
+          onClose={() => setShowProjectTeams(false)} 
+          projectId={id} 
+          projectName={project?.name || 'Project'} 
+        />
+      )}
 
       {showRenameBoardModal && (
         <div className="fixed inset-0 z-[250] flex items-center justify-center p-4">
