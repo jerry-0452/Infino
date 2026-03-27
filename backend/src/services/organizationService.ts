@@ -115,3 +115,28 @@ export const getMemberProductivityService = async (orgId: string) => {
 
   return summaries;
 };
+export const updateMemberRoleService = async (orgId: string, id: string, role: string, designation?: string, type: 'MEMBER' | 'INVITE' = 'MEMBER') => {
+  if (type === 'MEMBER') {
+    const user = await User.findOne({ _id: id, 'memberships.organizationId': orgId });
+    if (!user) throw new CustomError('Member not found in organization', HTTP_STATUS.NOT_FOUND);
+
+    await User.updateOne(
+      { _id: id, 'memberships.organizationId': orgId },
+      { 
+        $set: { 
+          'memberships.$.role': role,
+          'memberships.$.designation': designation 
+        } 
+      }
+    );
+    return { message: 'Member role updated successfully' };
+  } else {
+    const invite = await Invite.findOne({ _id: id, organizationId: orgId, status: 'PENDING' });
+    if (!invite) throw new CustomError('Pending invite not found', HTTP_STATUS.NOT_FOUND);
+
+    invite.role = role as any;
+    if (designation) invite.designation = designation;
+    await invite.save();
+    return { message: 'Invite role updated successfully' };
+  }
+};

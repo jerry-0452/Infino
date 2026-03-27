@@ -233,3 +233,11 @@ export const listOrganizationInvitesService = async (organizationId: string) => 
     };
   });
 };
+export const deleteInviteService = async (orgId: string, inviteId: string) => {
+  const invite = await Invite.findOne({ _id: inviteId, organizationId: orgId });
+  if (!invite) throw new CustomError('Invite not found', HTTP_STATUS.NOT_FOUND);
+
+  await Invite.deleteOne({ _id: inviteId });
+  emitInviteLifecycleEvent(orgId, { inviteId, status: 'DELETED' });
+  return true;
+};

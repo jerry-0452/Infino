@@ -8,7 +8,8 @@ import {
   getOrganizationMembers,
   getOrganizationInvites,
   removeMember,
-  getMemberProductivitySummary
+  getMemberProductivitySummary,
+  updateMemberRole
 } from '../controllers/organizationController';
 import { asyncHandler } from '../utils/asyncHandler';
 import { authMiddleware } from '../middlewares/auth';
@@ -25,5 +26,6 @@ router.get('/members', authMiddleware, asyncHandler(getOrganizationMembers));
 router.get('/invites', authMiddleware, adminOnly, asyncHandler(getOrganizationInvites));
 router.delete('/members/:userId', authMiddleware, adminOnly, asyncHandler(removeMember));
 router.get('/productivity', authMiddleware, adminOnly, asyncHandler(getMemberProductivitySummary));
+router.put('/members/:id', authMiddleware, adminOnly, asyncHandler(updateMemberRole));
 
 export default router;

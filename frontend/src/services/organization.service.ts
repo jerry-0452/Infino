@@ -9,3 +9,5 @@ export const getMembers = (search?: string): Promise<any> =>
   api.get(`/organizations/members${search ? `?search=${encodeURIComponent(search)}` : ''}`);
 export const getInvites = (): Promise<any> => api.get('/organizations/invites');
 export const removeMember = (userId: string): Promise<any> => api.delete(`/organizations/members/${userId}`);
+export const updateMemberRole = (userId: string, data: { role: string; designation?: string; type: 'MEMBER' | 'INVITE' }): Promise<any> =>
+  api.put(`/organizations/members/${userId}`, data);

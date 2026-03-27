@@ -25,3 +25,10 @@ export const acceptInviteSchema = Joi.object({
     'string.pattern.base': 'Password must be strong',
   }),
 });
+
+export const updateMemberRoleSchema = Joi.object({
+  role: Joi.string().valid('ADMIN', 'MEMBER', 'VIEWER').required(),
+  designation: Joi.string().trim().allow(''),
+  type: Joi.string().valid('MEMBER', 'INVITE').required(),
+});
+

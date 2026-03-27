@@ -3,7 +3,7 @@ import { formatDistanceToNow } from 'date-fns';
 import { Sidebar } from '../modules/dashboard/Sidebar';
 import { Navbar } from '../modules/dashboard/Navbar';
 import { useAuthStore } from '../store/authStore';
-import { getMembers, removeMember } from '../services/organization.service';
+import { getMembers, removeMember, updateMemberRole } from '../services/organization.service';
 import { sendInvite } from '../services/invite.service';
 import { getSocket } from '../services/socket';
 import type { TeamEntry } from '../types';
@@ -37,6 +37,10 @@ export default function TeamsPage() {
   const [inviteError, setInviteError] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [activeTab, setActiveTab] = useState<'TEAM' | 'INVITES'>('TEAM');
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editRole, setEditRole] = useState('');
+  const [editDesignation, setEditDesignation] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
 
   const fetchTeamEntries = async (q?: string) => {
     setLoading(true);
@@ -110,6 +114,25 @@ export default function TeamsPage() {
       }
     } catch (err: any) {
       alert(err.message || 'Failed to remove member');
+    }
+  };
+  
+  const handleUpdateRole = async (entry: TeamEntry) => {
+    setIsSaving(true);
+    try {
+      const res = await updateMemberRole(entry._id, {
+        role: editRole,
+        designation: editDesignation,
+        type: entry.type
+      });
+      if (res.success) {
+        setEditingId(null);
+        await fetchTeamEntries();
+      }
+    } catch (err: any) {
+      alert(err.message || 'Failed to update permission');
+    } finally {
+      setIsSaving(false);
     }
   };
 
@@ -324,32 +347,89 @@ export default function TeamsPage() {
 
                         <div className="min-w-0 flex-1">
                           <div className="flex items-start justify-between gap-3">
-                            <div className="min-w-0">
+                            <div className="min-w-0 flex-1">
                               <h3 className="text-sm font-bold text-main truncate group-hover:text-[var(--accent)] transition-colors flex items-center gap-2">
                                 {displayName}
                                 {entry._id === user?._id && <span className="text-[10px] bg-accent/10 text-accent px-1.5 py-0.5 rounded-md font-black italic">YOU</span>}
                               </h3>
                               <p className="text-xs text-muted truncate mt-0.5">{entry.email}</p>
-                              {entry.designation && (
-                                <p className="text-[11px] text-[var(--accent)] font-bold mt-1.5 flex items-center gap-1.5">
-                                  <Briefcase className="w-3 h-3" />
-                                  {entry.designation}
-                                </p>
+                              
+                              {editingId === entry._id ? (
+                                <div className="mt-2 space-y-2 animate-in fade-in slide-in-from-top-1">
+                                  <input
+                                    className="w-full px-2 py-1 bg-input border border-main rounded-md text-[11px] text-main focus:outline-none focus:border-[var(--accent)]"
+                                    value={editDesignation}
+                                    placeholder="Designation"
+                                    onChange={(e) => setEditDesignation(e.target.value)}
+                                  />
+                                  <div className="flex items-center gap-2">
+                                    <select
+                                      className="flex-1 px-2 py-1 bg-input border border-main rounded-md text-[11px] text-main focus:outline-none focus:border-[var(--accent)]"
+                                      value={editRole}
+                                      onChange={(e) => setEditRole(e.target.value)}
+                                    >
+                                      <option value="MEMBER">Member</option>
+                                      <option value="ADMIN">Admin</option>
+                                      <option value="VIEWER">Viewer</option>
+                                    </select>
+                                    <button
+                                      disabled={isSaving}
+                                      onClick={() => handleUpdateRole(entry)}
+                                      className="px-2 py-1 bg-blue-600 text-white rounded-md text-[10px] font-bold hover:bg-blue-700 disabled:opacity-50"
+                                    >
+                                      {isSaving ? '...' : 'Save'}
+                                    </button>
+                                    <button
+                                      onClick={() => setEditingId(null)}
+                                      className="px-2 py-1 bg-input border border-main text-muted rounded-md text-[10px] font-bold"
+                                    >
+                                      Cancel
+                                    </button>
+                                  </div>
+                                </div>
+                              ) : (
+                                <>
+                                  {entry.designation && (
+                                    <p className="text-[11px] text-[var(--accent)] font-bold mt-1.5 flex items-center gap-1.5">
+                                      <Briefcase className="w-3 h-3" />
+                                      {entry.designation}
+                                    </p>
+                                  )}
+                                </>
                               )}
                             </div>
-                            <div className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider border shrink-0 ${getStatusBadge(entry.status)}`}>
-                              {entry.status === 'PENDING' ? <Clock3 className="w-3 h-3" /> : <ShieldCheck className="w-3 h-3" />}
-                              {entry.status}
+                            
+                            <div className="flex flex-col items-end gap-2 shrink-0">
+                               <div className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider border ${getStatusBadge(entry.status)}`}>
+                                 {entry.status === 'PENDING' ? <Clock3 className="w-3 h-3" /> : <ShieldCheck className="w-3 h-3" />}
+                                 {entry.status}
+                               </div>
+                               
+                               <div className="flex items-center gap-1">
+                                  {isAdmin && entry._id !== user?._id && (
+                                    <>
+                                      <button
+                                        onClick={() => {
+                                          setEditingId(entry._id);
+                                          setEditRole(entry.role);
+                                          setEditDesignation(entry.designation || '');
+                                        }}
+                                        className="p-1 px-1.5 text-slate-400 hover:text-blue-500 hover:bg-blue-50 rounded-lg transition-all"
+                                        title="Edit Permission"
+                                      >
+                                        <Shield className="w-3.5 h-3.5" />
+                                      </button>
+                                      <button
+                                        onClick={() => handleRemoveMember(entry._id)}
+                                        className="p-1 px-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-all"
+                                        title="Remove Member"
+                                      >
+                                        <X className="w-3.5 h-3.5" />
+                                      </button>
+                                    </>
+                                  )}
+                               </div>
                             </div>
-                            {isAdmin && entry._id !== user?._id && (
-                              <button
-                                onClick={() => handleRemoveMember(entry._id)}
-                                className="p-1 px-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-all"
-                                title="Remove Member"
-                              >
-                                <X className="w-3.5 h-3.5" />
-                              </button>
-                            )}
                           </div>
 
                           <div className="mt-4 pt-3 border-t border-main/50 flex flex-wrap items-center justify-between gap-2">
