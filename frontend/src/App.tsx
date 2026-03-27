@@ -81,12 +81,14 @@ export default function App() {
   useEffect(() => {
     if (token && (!currentOrg || typeof currentOrg === 'string')) {
       getMyOrganizations().then(res => {
-        if (res.success && res.data?.length > 0) {
+        if (res?.success && Array.isArray(res.data) && res.data.length > 0) {
           // Find if we matches currentOrg ID or just take first
           const match = res.data.find((o: any) => o._id === currentOrg) || res.data[0];
           setOrg(match);
         }
-      }).catch(() => {});
+      }).catch((err) => {
+        console.error('Org fetch failed:', err);
+      });
     }
   }, [token, currentOrg, setOrg]);
 
