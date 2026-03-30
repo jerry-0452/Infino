@@ -23,7 +23,7 @@ import { isPast, isToday } from 'date-fns';
 interface KanbanBoardProps {
   columns: TicketColumn[];
   tickets: Ticket[];
-  onTicketClick?: (id: string) => void;
+  onTicketClick?: (id: string, tab?: 'DETAILS' | 'TELEMETRY' | 'COMMENTS') => void;
   onQuickAdd?: (column: TicketColumn) => void;
   isFullScreen?: boolean;
 }

@@ -1,5 +1,5 @@
-import React from 'react';
-import { CheckCircle2, Trash2, Plus } from 'lucide-react';
+import React, { useState } from 'react';
+import { CheckCircle2, Trash2, Plus, UserPlus, Check } from 'lucide-react';
 import { cn } from '../../utils/cn';
 
 interface ChecklistSectionProps {
@@ -17,7 +17,9 @@ interface ChecklistSectionProps {
   handleRenameChecklistItem: (id: string) => void;
   handleDeleteChecklistItem: (id: string) => void;
   handleAddChecklistItem: (e: React.FormEvent) => void;
+  handleAssignChecklistItem: (itemId: string, assignedUsers: string[]) => void;
   appendChecklistSubpoint: (val: string) => string;
+  members: any[];
 }
 
 export const ChecklistSection: React.FC<ChecklistSectionProps> = ({
@@ -30,8 +32,11 @@ export const ChecklistSection: React.FC<ChecklistSectionProps> = ({
   handleRenameChecklistItem,
   handleDeleteChecklistItem,
   handleAddChecklistItem,
-  appendChecklistSubpoint
+  handleAssignChecklistItem,
+  appendChecklistSubpoint,
+  members
 }) => {
+  const [assignDropdownId, setAssignDropdownId] = useState<string | null>(null);
   return (
     <div className="flex-1 space-y-6">
       <div className="flex items-center justify-between mb-4">
@@ -74,9 +79,53 @@ export const ChecklistSection: React.FC<ChecklistSectionProps> = ({
               </span>
             )}
 
-            <button onClick={(e) => { e.stopPropagation(); handleDeleteChecklistItem(item._id); }} className="opacity-0 group-hover:opacity-100 p-1.5 text-muted hover:text-red-500 hover:bg-red-500/10 rounded-lg transition-all active:scale-90">
-              <Trash2 className="w-3.5 h-3.5" />
-            </button>
+            <div className="opacity-0 group-hover:opacity-100 flex items-center justify-end">
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={(e) => { e.stopPropagation(); setAssignDropdownId(assignDropdownId === item._id ? null : item._id); }}
+                  className={cn("p-1.5 rounded-lg transition-all active:scale-90", item.assignedUsers?.length > 0 ? "text-blue-500 hover:bg-blue-500/10" : "text-muted hover:text-blue-500 hover:bg-blue-500/10")}
+                >
+                  <UserPlus className="w-3.5 h-3.5" />
+                </button>
+                {assignDropdownId === item._id && (
+                  <div className="absolute right-0 top-full mt-2 w-48 bg-card border border-main rounded-lg shadow-xl z-50 p-2 py-2 flex flex-col gap-1 max-h-[240px] overflow-y-auto custom-scrollbar">
+                     <p className="text-[9px] font-black uppercase tracking-widest text-muted px-2 pb-1 border-b border-main mb-1">Assign Operatives</p>
+                     {members.map(m => {
+                        const isSelected = (item.assignedUsers || []).includes(String(m._id));
+                        return (
+                          <label key={m._id} className="flex items-center gap-3 px-2 py-1.5 hover:bg-input rounded cursor-pointer group transition-colors">
+                             <div className={cn("w-3 h-3 rounded border flex items-center justify-center transition-colors", isSelected ? "bg-blue-600 border-blue-600" : "border-main group-hover:border-blue-500")}>
+                                {isSelected && <Check className="w-2.5 h-2.5 text-white" />}
+                             </div>
+                             <div className="flex-1 min-w-0">
+                                <p className={cn("text-[11px] font-semibold truncate", isSelected ? "text-blue-500" : "text-main")}>{m.firstName} {m.lastName}</p>
+                             </div>
+                             <input 
+                               type="checkbox"
+                               className="hidden"
+                               checked={isSelected}
+                               onChange={() => {
+                                 let newAssignees = [...(item.assignedUsers || [])];
+                                 if (isSelected) {
+                                   newAssignees = newAssignees.filter(id => id !== String(m._id));
+                                 } else {
+                                   newAssignees.push(String(m._id));
+                                 }
+                                 handleAssignChecklistItem(item._id, newAssignees);
+                               }}
+                             />
+                          </label>
+                        );
+                     })}
+                     {members.length === 0 && <p className="text-[10px] text-muted text-center py-2">No members found</p>}
+                  </div>
+                )}
+              </div>
+              <button type="button" onClick={(e) => { e.stopPropagation(); handleDeleteChecklistItem(item._id); }} className="p-1.5 text-muted hover:text-red-500 hover:bg-red-500/10 rounded-lg transition-all active:scale-90">
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
         ))}
 

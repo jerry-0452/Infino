@@ -138,7 +138,7 @@ export const addChecklistItem = async (req: AuthRequest, res: Response) => {
   const { error, value } = addChecklistItemSchema.validate(req.body);
   if (error) throw new CustomError(error.details[0].message, HTTP_STATUS.BAD_REQUEST);
 
-  const data = await addChecklistItemService(req.params.id as string, value.title, req.user!.userId);
+  const data = await addChecklistItemService(req.params.id as string, value.title, req.user!.userId, value.assignedUsers);
   sendResponse(res, HTTP_STATUS.OK, true, 'Checklist item added', data);
 };
 

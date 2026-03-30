@@ -21,7 +21,8 @@ export const createTicketSchema = Joi.object({
   checklist: Joi.array().items(Joi.object({
     title: Joi.string().trim().required(),
     isDone: Joi.boolean().default(false),
-    order: Joi.number().default(0)
+    order: Joi.number().default(0),
+    assignedUsers: Joi.array().items(Joi.string()).optional(),
   })).default([]),
   attachedFiles: Joi.array().items(Joi.string()).max(10).default([]),
 });
@@ -45,6 +46,7 @@ export const updateTicketSchema = Joi.object({
     isDone: Joi.boolean().default(false),
     order: Joi.number().default(0),
     assignedTo: Joi.string().optional().allow(null, ''),
+    assignedUsers: Joi.array().items(Joi.string()).optional(),
     createdAt: Joi.date().optional(),
   })).optional(),
   attachedFiles: Joi.array().items(Joi.string()).max(10).optional(),
@@ -57,6 +59,7 @@ export const updateTicketStatusSchema = Joi.object({
 export const addChecklistItemSchema = Joi.object({
   title: Joi.string().trim().required(),
   assignedTo: Joi.string().optional().allow(null, ''),
+  assignedUsers: Joi.array().items(Joi.string()).optional(),
 });
 
 export const updateChecklistItemSchema = Joi.object({
@@ -64,4 +67,5 @@ export const updateChecklistItemSchema = Joi.object({
   isDone: Joi.boolean(),
   completed: Joi.boolean(), // alias for isDone
   assignedTo: Joi.string().optional().allow(null, ''),
+  assignedUsers: Joi.array().items(Joi.string()).optional(),
 });

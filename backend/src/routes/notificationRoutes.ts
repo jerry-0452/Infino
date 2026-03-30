@@ -4,7 +4,8 @@ import asyncHandler from 'express-async-handler';
 import { 
   getUserNotifications, 
   markAsRead, 
-  clearNotifications 
+  clearNotifications,
+  deleteNotification
 } from '../controllers/notificationController';
 
 const router = Router();
@@ -13,6 +14,8 @@ router.use(authMiddleware);
 
 router.get('/', asyncHandler(getUserNotifications));
 router.patch('/:id/read', asyncHandler(markAsRead));
+router.patch('/read-all', asyncHandler(clearNotifications));
 router.delete('/clear', asyncHandler(clearNotifications));
+router.delete('/:id', asyncHandler(deleteNotification));
 
 export default router;

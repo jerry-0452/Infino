@@ -33,6 +33,7 @@ const TicketSchema = new Schema(
         title: { type: String, required: true, trim: true },
         isDone: { type: Boolean, default: false },
         assignedTo: { type: String, ref: 'User' },
+        assignedUsers: [{ type: String, ref: 'User' }],
         order: { type: Number, default: 0 },
         createdAt: { type: Date, default: Date.now },
       },

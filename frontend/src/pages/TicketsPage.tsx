@@ -1,15 +1,15 @@
-import { useEffect, useState, useMemo } from 'react';
+import { useEffect, useState, useMemo, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Sidebar } from '../modules/dashboard/Sidebar';
 import { Navbar } from '../modules/dashboard/Navbar';
 import { TicketDetailModal } from '../modules/ticket/TicketDetailModal';
 import { useTicketStore } from '../store/ticketStore';
 import { useProjectStore } from '../store/projectStore';
-import { useAuthStore } from '../store/authStore';
 import { useMetadataStore } from '../store/metadataStore';
 import { useUIStore } from '../store/uiStore';
 import { CustomDatePicker } from '../components/ui/CustomCalendar';
 import { deleteTicket as apiDeleteTicket } from '../services/ticket.service';
+import api from '../services/api';
 import {
   Search,
   AlertTriangle,
@@ -23,7 +23,9 @@ import {
   Activity,
   ShieldCheck,
   CheckSquare,
-  Trash2
+  Trash2,
+  UserPlus,
+  Check
 } from 'lucide-react';
 import { isPast, isToday } from 'date-fns';
 import type { Priority } from '../types';
@@ -53,20 +55,22 @@ export default function TicketsPage() {
   const { tickets, fetchTickets, deleteTicketAction } = useTicketStore();
   const { projects, boards, columns, fetchProjects, fetchBoards, fetchColumns } = useProjectStore();
   const { priorities, scopes, fetchMetadata } = useMetadataStore();
-  const { user } = useAuthStore();
   const { setTicketModal } = useUIStore();
 
   const [searchParams] = useSearchParams();
   const initialSearch = searchParams.get('search') || '';
 
-  const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
+  const [selectedTicketId, setSelectedTicketId] = useState<{id: string, tab?: 'DETAILS' | 'TELEMETRY' | 'COMMENTS'} | null>(null);
   const [searchQuery, setSearchQuery] = useState(initialSearch);
   const [filterPriority, setFilterPriority] = useState<Priority | ''>('');
   const [filterStatus, setFilterStatus] = useState('');
   const [filterProject, setFilterProject] = useState(() => localStorage.getItem('infino-last-project') || '');
   const [filterBoard, setFilterBoard] = useState(() => localStorage.getItem('infino-last-board') || '');
   const [filterScope, setFilterScope] = useState('');
-  const [filterMyTickets, setFilterMyTickets] = useState(false);
+  const [filterUsers, setFilterUsers] = useState<string[]>([]);
+  const [members, setMembers] = useState<any[]>([]);
+  const [showUserDropdown, setShowUserDropdown] = useState(false);
+  const userDropdownRef = useRef<HTMLDivElement>(null);
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
@@ -82,14 +86,15 @@ export default function TicketsPage() {
     init();
   }, [fetchProjects, fetchMetadata]);
 
-  // Auto-select first project if nothing in localStorage
+  // Auto-select first project only if literally null (first time ever)
   useEffect(() => {
-    if (projects.length > 0 && !filterProject && !localStorage.getItem('infino-last-project')) {
+    if (projects.length > 0 && localStorage.getItem('infino-last-project') === null) {
       const firstProject = projects[0]._id;
       setFilterProject(firstProject);
       fetchBoards(firstProject);
+      localStorage.setItem('infino-last-project', firstProject);
     }
-  }, [projects, filterProject, fetchBoards]);
+  }, [projects, fetchBoards]);
 
   // Auto-select first board when project is selected or boards are loaded
   useEffect(() => {
@@ -118,29 +123,44 @@ export default function TicketsPage() {
   }, [filterProject, filterBoard, fetchColumns]);
 
   useEffect(() => {
-    // Only fetch if both project and board are selected, UNLESS we are viewing My Tickets
-    if (!filterMyTickets && (!filterProject || !filterBoard)) {
-      return;
-    }
+    const fetchOrgMembers = async () => {
+       try {
+         const res: any = await api.get('/organizations/members');
+         if (res.success) setMembers(res.data);
+       } catch {}
+    };
+    fetchOrgMembers();
+  }, []);
 
-    // Persist selections
-    localStorage.setItem('infino-last-project', filterProject);
-    localStorage.setItem('infino-last-board', filterBoard);
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (userDropdownRef.current && !userDropdownRef.current.contains(e.target as Node)) {
+        setShowUserDropdown(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  useEffect(() => {
+    // Save to localStorage, using string 'null' equivalent handling if needed
+    localStorage.setItem('infino-last-project', filterProject || '');
+    localStorage.setItem('infino-last-board', filterBoard || '');
 
     const timer = setTimeout(() => {
       fetchTickets({
         search: searchQuery || undefined,
         priority: filterPriority || undefined,
         status: filterStatus || undefined,
-        projectId: filterMyTickets ? undefined : (filterProject || undefined),
-        boardId: filterMyTickets ? undefined : (filterBoard || undefined),
+        projectId: filterProject || undefined,
+        boardId: filterBoard || undefined,
         scope: filterScope || undefined,
         fromDate: dateFrom || undefined,
-        assignedUsers: (filterMyTickets && user) ? (Array.isArray(user._id) ? user._id : [user._id]) : undefined
+        assignedUsers: filterUsers.length > 0 ? filterUsers : undefined
       });
     }, 300);
     return () => clearTimeout(timer);
-  }, [searchQuery, filterPriority, filterStatus, filterProject, filterBoard, filterScope, filterMyTickets, dateFrom, dateTo, user, fetchTickets]);
+  }, [searchQuery, filterPriority, filterStatus, filterProject, filterBoard, filterScope, filterUsers, dateFrom, dateTo, fetchTickets]);
 
   const enrichedTickets = useMemo(() => {
     return tickets.map(t => ({
@@ -186,7 +206,7 @@ export default function TicketsPage() {
     setFilterProject('');
     setFilterBoard('');
     setSearchQuery('');
-    setFilterMyTickets(false);
+    setFilterUsers([]);
     setFilterScope('');
     setDateFrom('');
     setDateTo('');
@@ -194,7 +214,7 @@ export default function TicketsPage() {
     localStorage.removeItem('infino-last-board');
   };
 
-  const activeFiltersCount = [filterPriority, filterStatus, filterProject, filterBoard].filter(Boolean).length;
+  const activeFiltersCount = [filterPriority, filterStatus, filterProject, filterBoard, filterScope].filter(Boolean).length + filterUsers.length;
 
   const handleDeleteTicket = async () => {
     if (!deleteTargetId || isDeletingTicket) return;
@@ -254,7 +274,7 @@ export default function TicketsPage() {
                   </div>
                ))}
             </section>
-          ) : filterMyTickets ? (
+          ) : filterUsers.length > 0 ? (
             <section className="flex flex-wrap gap-4 animate-in fade-in slide-in-from-bottom-2 duration-500">
                {[
                  { label: 'Total Assigned', val: tickets.length, icon: Target, color: 'text-blue-600' },
@@ -322,6 +342,55 @@ export default function TicketsPage() {
                         ))}
                       </select>
                     )}
+
+                    <div className="relative" ref={userDropdownRef}>
+                      <button
+                        onClick={() => setShowUserDropdown(!showUserDropdown)}
+                        className={`h-9 px-3 border rounded-md text-sm outline-none cursor-pointer flex items-center gap-2 transition-colors ${filterUsers.length > 0 ? 'bg-blue-600/10 text-blue-500 border-blue-500/30' : 'bg-input text-main border-main hover:border-blue-500'}`}
+                      >
+                        <UserPlus className="w-4 h-4" />
+                        {filterUsers.length > 0 ? `${filterUsers.length} Assignees` : 'Assignees'}
+                      </button>
+                      
+                      {showUserDropdown && (
+                        <div className="absolute left-0 top-full mt-2 w-56 bg-card border border-main rounded-lg shadow-xl z-50 p-2 py-3 flex flex-col gap-1 max-h-[300px] overflow-y-auto custom-scrollbar animate-in fade-in slide-in-from-top-2">
+                           <p className="text-[10px] font-black uppercase tracking-widest text-muted px-2 pb-1 border-b border-main mb-1">Filter by Assignees</p>
+                           {members.map(m => {
+                              const isSelected = filterUsers.includes(String(m._id));
+                              return (
+                                <label key={m._id} className="flex items-center gap-3 px-2 py-1.5 hover:bg-input rounded cursor-pointer group transition-colors">
+                                   <div className={`w-4 h-4 rounded border flex items-center justify-center transition-colors ${isSelected ? 'bg-blue-600 border-blue-600' : 'border-main group-hover:border-blue-500'}`}>
+                                      {isSelected && <Check className="w-3 h-3 text-white" />}
+                                   </div>
+                                   <div className="flex-1 min-w-0">
+                                      <p className={`text-xs font-semibold truncate ${isSelected ? 'text-blue-500' : 'text-main'}`}>{m.firstName} {m.lastName}</p>
+                                   </div>
+                                   <input 
+                                     type="checkbox"
+                                     className="hidden"
+                                     checked={isSelected}
+                                     onChange={() => {
+                                       if (isSelected) {
+                                         setFilterUsers(prev => prev.filter(id => id !== String(m._id)));
+                                       } else {
+                                         setFilterUsers(prev => [...prev, String(m._id)]);
+                                       }
+                                     }}
+                                   />
+                                </label>
+                              );
+                           })}
+                           {members.length === 0 && <p className="text-xs text-muted text-center py-4">No members found</p>}
+                           
+                           <button 
+                             onClick={() => setFilterUsers([])}
+                             className="mt-2 text-[10px] uppercase font-bold text-muted hover:text-red-500 tracking-wider text-center pt-2 border-t border-main"
+                           >
+                             Clear Selection
+                           </button>
+                        </div>
+                      )}
+                    </div>
 
                     <select 
                       className="h-9 px-3 bg-input border border-main rounded-md text-sm text-main outline-none focus:border-blue-500 cursor-pointer w-[120px]"
@@ -409,7 +478,7 @@ export default function TicketsPage() {
            </section>
 
            <section className="pb-10 min-h-[400px]">
-              {(!filterMyTickets && (!filterProject || !filterBoard)) ? (
+              {(filterUsers.length === 0 && (!filterProject || !filterBoard)) ? (
                 <div className="flex flex-col items-center justify-center py-20 bg-input/20 border border-main rounded-3xl animate-in fade-in duration-500">
                    <div className="w-16 h-16 bg-blue-600/10 rounded-full flex items-center justify-center mb-4">
                       <Layers className="w-8 h-8 text-blue-600" />
@@ -424,14 +493,14 @@ export default function TicketsPage() {
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 animate-in slide-in-from-bottom-4 duration-500">
                     {enrichedTickets.map((ticket) => (
                       <div key={ticket._id} className="relative group">
-                        {filterMyTickets && (
+                        {filterUsers.length > 0 && (
                           <div className="absolute -top-3 left-4 px-2 py-0.5 bg-blue-600 text-white text-[8px] font-black uppercase rounded-full z-10 shadow-lg border border-blue-400">
                              {ticket.projectName || 'Global'}
                           </div>
                         )}
                         <TicketCard
                           ticket={ticket}
-                          onClick={() => setSelectedTicketId(ticket._id)}
+                          onClick={(tab) => setSelectedTicketId({ id: ticket._id, tab })}
                         />
                       </div>
                     ))}
@@ -455,7 +524,7 @@ export default function TicketsPage() {
                            <tr
                              key={ticket._id}
                              className="hover:bg-input/30 cursor-pointer transition-all group"
-                             onClick={() => setSelectedTicketId(ticket._id)}
+                             onClick={() => setSelectedTicketId({ id: ticket._id })}
                            >
                              <td className="px-6 py-4">
                                <span className="text-[10px] font-black uppercase tracking-tighter px-2 py-1 bg-input border border-main rounded-full">{ticket.status}</span>
@@ -500,7 +569,8 @@ export default function TicketsPage() {
       </main>
 
       <TicketDetailModal
-        ticketId={selectedTicketId}
+        ticketId={selectedTicketId?.id || null}
+        initialTab={selectedTicketId?.tab}
         onClose={() => setSelectedTicketId(null)}
       />
 

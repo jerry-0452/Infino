@@ -23,4 +23,7 @@ const NotificationSchema = new Schema(
   { timestamps: true }
 );
 
+// Auto-delete notifications after 7 days
+NotificationSchema.index({ createdAt: 1 }, { expireAfterSeconds: 7 * 24 * 60 * 60 });
+
 export const Notification = mongoose.model<INotification>('Notification', NotificationSchema);

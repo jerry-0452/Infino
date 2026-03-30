@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { differenceInDays } from 'date-fns';
 import api from '../services/api';
 
 interface NotificationUser {
@@ -29,6 +30,10 @@ interface NotificationStore {
   addNotification: (notification: Notification) => void;
 }
 
+// Filter out notifications older than 7 days (frontend safety net)
+const filterExpired = (notifs: Notification[]) =>
+  notifs.filter(n => differenceInDays(new Date(), new Date(n.createdAt)) < 7);
+
 export const useNotificationStore = create<NotificationStore>((set, get) => ({
   notifications: [],
   unreadCount: 0,
@@ -39,10 +44,10 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
     try {
       const res: any = await api.get('/notifications');
       if (res.success) {
-        const notifs = res.data || [];
+        const notifs = filterExpired(res.data || []);
         set({ 
           notifications: notifs, 
-          unreadCount: notifs.filter((n: any) => !n.isRead).length 
+          unreadCount: notifs.filter((n: Notification) => !n.isRead).length 
         });
       }
     } catch {

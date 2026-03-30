@@ -54,19 +54,6 @@ export interface TicketColumn {
   height?: number;
 }
 
-export interface Sprint {
-  _id: string;
-  name: string;
-  projectId: string;
-  organizationId: string;
-  startDate: string;
-  endDate: string;
-  status: 'PLANNED' | 'ACTIVE' | 'COMPLETED';
-  goal?: string;
-  ticketCount?: number;
-  completedTicketCount?: number;
-  progress?: number;
-}
 
 export interface BacklogMeta {
   isInBacklog: boolean;
@@ -94,18 +81,19 @@ export interface Board {
   order: number;
 }
 
-export interface TeamEntry {
-  _id: string;
-  firstName: string;
-  lastName: string;
-  email: string;
-  role: Role;
-  designation?: string;
-  status: 'ACTIVE' | 'PENDING' | 'ACCEPTED' | 'EXPIRED';
-  type: 'MEMBER' | 'INVITE';
-  invitedAt?: string;
-  expiresAt?: string;
-}
+  export interface TeamEntry {
+    _id: string;
+    firstName: string;
+    lastName: string;
+    email: string;
+    avatarUrl?: string;
+    role: Role;
+    designation?: string;
+    status: 'ACTIVE' | 'PENDING' | 'ACCEPTED' | 'EXPIRED';
+    type: 'MEMBER' | 'INVITE';
+    invitedAt?: string;
+    expiresAt?: string;
+  }
 
 export interface IChecklistItem {
   _id: string;

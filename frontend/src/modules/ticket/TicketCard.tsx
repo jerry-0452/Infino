@@ -1,12 +1,12 @@
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { format, isPast, isToday, differenceInDays } from 'date-fns';
-import { CheckSquare, Clock, AlertTriangle, Activity, CheckCircle2, Timer } from 'lucide-react';
+import { CheckSquare, Clock, AlertTriangle, Activity, CheckCircle2, Timer, MessageSquare } from 'lucide-react';
 import type { Ticket } from '../../types';
 
 interface Props {
   ticket: Ticket;
-  onClick?: () => void;
+  onClick?: (tab?: 'DETAILS' | 'TELEMETRY' | 'COMMENTS') => void;
 }
 
 const PRIORITY_STYLES: Record<string, string> = {
@@ -35,16 +35,21 @@ export const TicketCard = ({ ticket, onClick }: Props) => {
   const dueDate = ticket.dueDate ? new Date(ticket.dueDate) : null;
   const isOverdue = dueDate && isPast(dueDate) && !isToday(dueDate) && ticket.status !== 'DONE';
 
+  const expectedDate = ticket.expectedDate ? new Date(ticket.expectedDate) : null;
+  const isExpectedOverdue = expectedDate && isPast(expectedDate) && !isToday(expectedDate) && ticket.status !== 'DONE';
+
+  const isAnyOverdue = isOverdue || isExpectedOverdue;
+
   return (
     <div
       ref={setNodeRef}
       style={style}
       {...attributes}
       {...listeners}
-      onClick={onClick}
+      onClick={() => onClick?.()}
       className={`group relative bg-card p-2.5 rounded-lg shadow-sm border hover:border-[var(--accent)] transition-all cursor-grab active:cursor-grabbing select-none outline-none ${
         isDragging ? 'shadow-lg ring-2 ring-[var(--accent)]/20 border-[var(--accent)]' : 'border-main'
-      } ${isOverdue ? '!border-red-400 ring-1 ring-red-400/20' : ''}`}
+      } ${isAnyOverdue ? '!border-red-400 ring-1 ring-red-400/20' : ''}`}
     >
       {ticket.color && (
         <div
@@ -73,12 +78,12 @@ export const TicketCard = ({ ticket, onClick }: Props) => {
               </div>
             ) : (
               <>
-                {isOverdue ? (
+                {isAnyOverdue ? (
                   <div className="px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-wider bg-red-600 text-white shadow-lg shadow-red-500/20 animate-pulse border border-red-700 flex items-center gap-1">
                     <Clock className="w-2.5 h-2.5" />
                     DUE
                   </div>
-                ) : dueDate && differenceInDays(dueDate, new Date()) <= 1 ? (
+                ) : (dueDate && differenceInDays(dueDate, new Date()) <= 1) || (expectedDate && differenceInDays(expectedDate, new Date()) <= 1) ? (
                   <div className="px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-wider bg-amber-500 text-white border border-amber-600 shadow-[0_0_8px_rgba(245,158,11,0.4)] flex items-center gap-1">
                     <Timer className="w-2.5 h-2.5" />
                     SOON
@@ -103,7 +108,7 @@ export const TicketCard = ({ ticket, onClick }: Props) => {
           </span>
         </div>
 
-        <h4 className="text-[13px] font-semibold text-main leading-snug group-hover:text-[var(--accent)] transition-colors">
+        <h4 className="text-[16px] font-black tracking-tight text-main leading-snug group-hover:text-[var(--accent)] transition-colors py-1">
           {ticket.title}
         </h4>
         
@@ -120,19 +125,39 @@ export const TicketCard = ({ ticket, onClick }: Props) => {
         
         <div className="flex justify-between items-end mt-0.5 pt-2 border-t border-main">
           <div className="flex items-center gap-3">
-             {dueDate && (
-               <div className={`flex items-center gap-1 text-[10px] font-semibold ${isOverdue ? 'text-red-500' : 'text-muted'}`}>
-                 {isOverdue ? <AlertTriangle className="w-3 h-3" /> : <Clock className="w-3 h-3" />}
-                 {format(dueDate, 'MMM d')}
+             {(expectedDate || dueDate) ? (
+               <div className={`flex items-center gap-1 text-[10px] font-semibold ${isAnyOverdue ? 'text-red-500' : 'text-muted'}`}>
+                 {isAnyOverdue ? (
+                   <div className="flex items-center gap-1.5 px-2 py-0.5 bg-red-600 text-white rounded shadow-sm border border-red-700">
+                     <AlertTriangle className="w-3 h-3 animate-pulse" />
+                     <span className="font-bold tracking-wider">{format(isExpectedOverdue ? expectedDate! : dueDate!, 'dd MMM')}</span>
+                   </div>
+                 ) : (
+                   <div className="flex items-center gap-1 px-1.5 py-0.5 bg-input/50 border border-main rounded text-muted font-bold tracking-wide">
+                     <Clock className="w-3 h-3 text-blue-500" />
+                     {format(new Date(ticket.createdAt || new Date()), 'dd MMM')} - {format((expectedDate || dueDate)!, 'dd MMM')}
+                   </div>
+                 )}
                </div>
-             )}
+             ) : null}
              
              {totalChecklist > 0 && (
-                <div className="flex items-center gap-1 text-[10px] font-semibold text-muted">
-                  <CheckSquare className="w-3 h-3" />
+                <div 
+                  className="flex items-center gap-1 text-[10px] font-bold text-muted bg-input/30 px-1.5 py-0.5 rounded border border-main hover:border-emerald-500/50 hover:text-emerald-500 transition-colors cursor-pointer"
+                  onClick={(e) => { e.stopPropagation(); onClick?.('DETAILS'); }}
+                >
+                  <CheckSquare className="w-3 h-3 text-emerald-500" />
                   {completedChecklist}/{totalChecklist}
                 </div>
              )}
+             
+             <div 
+                className="flex items-center gap-1 text-[10px] font-bold text-muted bg-input/30 px-1.5 py-0.5 rounded border border-main hover:border-indigo-500/50 hover:text-indigo-500 transition-colors cursor-pointer"
+                onClick={(e) => { e.stopPropagation(); onClick?.('COMMENTS'); }}
+             >
+                <MessageSquare className="w-3 h-3 text-indigo-500" />
+                {ticket.comments?.length || 0}
+             </div>
           </div>
           
           <div className="flex -space-x-2.5 justify-end">

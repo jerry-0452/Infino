@@ -5,7 +5,8 @@ import { sendResponse } from '../utils/response';
 import { 
   getUserNotificationsService, 
   markAsReadService, 
-  clearAllNotificationsService 
+  clearAllNotificationsService,
+  deleteNotificationService
 } from '../services/notificationService';
 
 export const getUserNotifications = async (req: AuthRequest, res: Response) => {
@@ -30,4 +31,12 @@ export const clearNotifications = async (req: AuthRequest, res: Response) => {
 
   await clearAllNotificationsService(userId, orgId);
   sendResponse(res, HTTP_STATUS.OK, true, 'All notifications cleared');
+};
+
+export const deleteNotification = async (req: AuthRequest, res: Response) => {
+  const id = req.params.id as string;
+  const userId = req.user!.userId;
+
+  await deleteNotificationService(id, userId);
+  sendResponse(res, HTTP_STATUS.OK, true, 'Notification deleted');
 };

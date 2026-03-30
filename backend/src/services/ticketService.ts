@@ -241,7 +241,9 @@ export const getTicketsService = async (filters: any) => {
   if (filters.boardId) query.boardId = filters.boardId;
   if (filters.columnId) query.columnId = filters.columnId;
   if (filters.priority) query.priority = filters.priority;
-  if (filters.assignedUsers) query.assignedUsers = { $in: [filters.assignedUsers] };
+  if (filters.assignedUsers) {
+    query.assignedUsers = { $in: Array.isArray(filters.assignedUsers) ? filters.assignedUsers : [filters.assignedUsers] };
+  }
 
   if (filters.search) {
     query.$or = [
@@ -533,13 +535,19 @@ export const updateTicketStatusService = async (ticketId: string, columnId: stri
   return decorateTicket(currentTicket.toObject(), sprintMap as Map<string, any>);
 };
 
-export const addChecklistItemService = async (ticketId: string, title: string, userId: string) => {
+export const addChecklistItemService = async (ticketId: string, title: string, userId: string, assignedUsers?: string[]) => {
   const ticket = await Ticket.findById(ticketId);
   if (!ticket) throw new CustomError('Ticket not found', HTTP_STATUS.NOT_FOUND);
 
-  const newItem = { title, isDone: false, order: ticket.checklist.length };
+  const newItem = { title, isDone: false, order: ticket.checklist.length, assignedUsers: assignedUsers || [] };
   ticket.checklist.push(newItem as any);
   await ticket.save();
+
+  if (assignedUsers && assignedUsers.length > 0) {
+    assignedUsers.forEach(uid => {
+      notifyUser(uid, ticket.organizationId, 'ASSIGNMENT', `MISSION SPECIFIC: You were assigned to a secure checklist on ${ticket.title}: ${title}`, ticketId, 'Checklist Assignment');
+    });
+  }
 
   logActivity(ticket.organizationId, ticket.projectId, ticketId, userId, 'CHECKLIST_ITEM_ADDED', 'TICKET', { item: title });
   return ticket.checklist;
@@ -554,6 +562,17 @@ export const updateChecklistItemService = async (ticketId: string, itemId: strin
 
   if (update.title !== undefined) item.title = update.title;
   if (update.isDone !== undefined) item.isDone = update.isDone;
+
+  if (update.assignedUsers !== undefined) {
+    const oldUsers = (item as any).assignedUsers || [];
+    (item as any).assignedUsers = update.assignedUsers;
+    const newUsers = update.assignedUsers.filter((u: string) => !oldUsers.includes(u));
+    newUsers.forEach((uid: string) => {
+      if (uid !== String(userId)) {
+        notifyUser(uid, ticket.organizationId, 'ASSIGNMENT', `MISSION SPECIFIC: You were assigned to a secure checklist on ${ticket.title}: ${item.title}`, ticketId, 'Checklist Assignment');
+      }
+    });
+  }
 
   await ticket.save();
   logActivity(ticket.organizationId, ticket.projectId, ticketId, userId, 'CHECKLIST_ITEM_UPDATED', 'TICKET', { itemId, update });

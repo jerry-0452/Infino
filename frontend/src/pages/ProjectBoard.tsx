@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useParams, useNavigate } from 'react-router-dom';
 import { Sidebar } from '../modules/dashboard/Sidebar';
 import { Navbar } from '../modules/dashboard/Navbar';
 import { KanbanBoard } from '../modules/project/KanbanBoard';
@@ -14,8 +14,9 @@ import { useAuthStore } from '../store/authStore';
 import { restoreTicket, permanentlyDeleteTicket } from '../services/ticket.service';
 import { duplicateBoard as duplicateBoardRemote } from '../services/project.service';
 import { getSocket } from '../services/socket';
+import { Plus, Search, Loader2, MoreHorizontal, ArchiveRestore, Trash2, LayoutGrid, PanelBottomOpen, ChevronDown, Palette, Pencil, ClipboardPaste, Copy, ShieldCheck, Maximize2, Minimize2, Layers } from 'lucide-react';
 import api from '../services/api';
-import { Plus, Search, Loader2, MoreHorizontal, ArchiveRestore, Trash2, LayoutGrid, PanelBottomOpen, ChevronDown, Palette, Pencil, ClipboardPaste, Copy, ShieldCheck, Maximize2, Minimize2 } from 'lucide-react';
+import type { TeamEntry, Sprint } from '../types';
 import { ConfirmationModal } from '../components/common/ConfirmationModal';
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
@@ -40,6 +41,7 @@ const WALLPAPERS = [
 
 export default function ProjectBoard() {
   const { id } = useParams();
+  const navigate = useNavigate();
   const {
     fetchProjects,
     projects,
@@ -78,7 +80,7 @@ export default function ProjectBoard() {
   const [useSprintFilter, setUseSprintFilter] = useState(true);
   const [showMyTickets] = useState(false);
 
-  const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
+  const [selectedTicketId, setSelectedTicketId] = useState<{ id: string; tab?: 'DETAILS' | 'TELEMETRY' | 'COMMENTS' } | null>(null);
   const [showHistory, setShowHistory] = useState(false);
   const [historyBusyId, setHistoryBusyId] = useState<string | null>(null);
   const [showBoardCreator, setShowBoardCreator] = useState(false);
@@ -98,8 +100,37 @@ export default function ProjectBoard() {
   const [historyDeleteTicketId, setHistoryDeleteTicketId] = useState<string | null>(null);
   const [isHistoryDeleting, setIsHistoryDeleting] = useState(false);
   const [isFullScreen, setIsFullScreen] = useState(false);
+  const [showFullscreenSwitcher, setShowFullscreenSwitcher] = useState(false);
+  const [switcherTab, setSwitcherTab] = useState<'BOARDS' | 'TEAMS'>('BOARDS');
+  const [members, setMembers] = useState<TeamEntry[]>([]);
+  const [expandedProjectId, setExpandedProjectId] = useState<string | null>(id || null);
+  const boardMenuRef = useRef<HTMLDivElement>(null);
 
   const project = useMemo(() => projects.find((item) => item._id === id), [projects, id]);
+
+  useEffect(() => {
+     const fetchOrgMembers = async () => {
+        try {
+          const res: { success: boolean; data: TeamEntry[] } = await api.get('/organizations/members');
+          if (res.success) setMembers(res.data);
+        } catch (err) {
+          console.error('Failed to fetch org members:', err);
+        }
+     };
+    fetchOrgMembers();
+  }, []);
+
+  // Close board dropdown on outside click
+  useEffect(() => {
+    if (!showBoardMenu) return;
+    const handler = (e: MouseEvent) => {
+      if (boardMenuRef.current && !boardMenuRef.current.contains(e.target as Node)) {
+        setShowBoardMenu(false);
+      }
+    };
+    document.addEventListener('mousedown', handler);
+    return () => document.removeEventListener('mousedown', handler);
+  }, [showBoardMenu]);
 
   useEffect(() => {
     fetchProjects();
@@ -115,6 +146,8 @@ export default function ProjectBoard() {
     fetchColumns(id, activeBoard._id);
     fetchTickets({ projectId: id, boardId: activeBoard._id });
     if (showHistory) fetchDeletedTickets(id);
+    localStorage.setItem('infino-last-project', id);
+    localStorage.setItem('infino-last-board', activeBoard._id);
   }, [id, activeBoard?._id, showHistory, fetchColumns, fetchTickets, fetchDeletedTickets]);
 
   useEffect(() => {
@@ -127,7 +160,9 @@ export default function ProjectBoard() {
       const parsed = JSON.parse(authStorage);
       const currentOrg = parsed?.state?.currentOrg;
       orgId = typeof currentOrg === 'string' ? currentOrg : currentOrg?._id;
-    } catch {}
+    } catch (err) {
+      console.error('Failed to parse auth storage:', err);
+    }
     if (!orgId) return;
 
     const socket = getSocket();
@@ -136,7 +171,7 @@ export default function ProjectBoard() {
     // Fetch Active Sprint
     const fetchActiveSprint = async () => {
       try {
-        const res: any = await api.get(`/sprints/project/${id}/active`);
+        const res: { success: boolean; data: { sprint: Sprint } } = await api.get(`/sprints/project/${id}/active`);
         if (res.success && res.data?.sprint) {
           setActiveSprintId(res.data.sprint._id);
           setActiveSprint(res.data.sprint);
@@ -144,14 +179,15 @@ export default function ProjectBoard() {
           setActiveSprintId(null);
           setActiveSprint(null);
         }
-      } catch (error) {
+      } catch (err) {
+        console.error('Failed to fetch active sprint:', err);
         setActiveSprintId(null);
         setActiveSprint(null);
       }
     };
     fetchActiveSprint();
 
-    const refresh = (payload?: any) => {
+    const refresh = (payload?: { projectId?: string }) => {
       if (payload?.projectId && payload.projectId !== id) return;
       fetchBoards(id);
       fetchActiveSprint();
@@ -209,7 +245,7 @@ export default function ProjectBoard() {
 
     // My Tickets Filter
     if (showMyTickets && user) {
-      filtered = filtered.filter(t => (t.assignedUsers || []).some((u: any) => (u._id || u) === user._id));
+      filtered = filtered.filter(t => (t.assignedUsers || []).some(u => (u._id || (u as unknown as string)) === user._id));
     }
 
     return filtered;
@@ -437,7 +473,7 @@ export default function ProjectBoard() {
                          Project Credentials
                       </button>
                       {showBoardMenu && (
-                        <div className="absolute left-0 top-full mt-2 w-48 rounded-xl border border-white/10 bg-[#2b2b31] p-2 shadow-2xl z-50">
+                          <div ref={boardMenuRef} className="absolute left-0 top-full mt-2 w-48 rounded-xl border border-white/10 bg-[#2b2b31] p-2 shadow-2xl z-[200]">
                           <button
                             onClick={() => {
                               setBoardNameDraft(activeBoard?.name || '');
@@ -485,7 +521,7 @@ export default function ProjectBoard() {
                             <Trash2 className="w-4 h-4" />
                             Remove board
                           </button>
-                        </div>
+                          </div>
                       )}
                     </div>
                   </div>
@@ -522,8 +558,8 @@ export default function ProjectBoard() {
                 </div>
 
                 <div className="flex items-center gap-2">
-                  {(showCanvasColors || showBoardMenu) && (
-                    <div className="fixed inset-0 z-40" onClick={() => { setShowCanvasColors(false); setShowBoardMenu(false); }} />
+                  {showCanvasColors && (
+                    <div className="fixed inset-0 z-40" onClick={() => { setShowCanvasColors(false); }} />
                   )}
                   <div className="relative">
                     <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-white/80" />
@@ -654,37 +690,203 @@ export default function ProjectBoard() {
                 <KanbanBoard 
                   columns={columns} 
                   tickets={boardTickets} 
-                  onTicketClick={setSelectedTicketId} 
+                  onTicketClick={(id, tab) => setSelectedTicketId({ id, tab })} 
                   onQuickAdd={handleOpenQuickCreate} 
                   isFullScreen={isFullScreen}
                 />
 
                 {isFullScreen && (
-                  <div className="absolute bottom-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 px-4 py-2 bg-black/40 backdrop-blur-xl border border-white/10 rounded-2xl shadow-2xl animate-in fade-in slide-in-from-bottom-4 duration-500">
-                    <div className="flex items-center gap-1.5 overflow-x-auto max-w-[60vw] custom-scrollbar pb-1">
-                      {boards.map((board) => (
-                        <button
-                          key={board._id}
-                          onClick={() => setActiveBoard(board)}
-                          className={cn(
-                            "px-3 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap border",
-                            activeBoard?._id === board._id 
-                              ? "bg-white text-black border-white" 
-                              : "bg-white/5 text-white/60 border-white/5 hover:bg-white/10 hover:text-white"
-                          )}
-                        >
-                          {board.name}
-                        </button>
-                      ))}
-                    </div>
-                    <div className="w-px h-4 bg-white/10 mx-2 shrink-0" />
+                  <>
+                  {/* Bottom bar */}
+                  <div className="absolute bottom-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 px-5 py-2.5 bg-[#1a1a1f]/95 backdrop-blur-xl border border-white/10 rounded-2xl shadow-2xl">
+                    <button 
+                      onClick={() => setShowFullscreenSwitcher(true)}
+                      className="flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all border bg-blue-600/20 text-blue-400 border-blue-500/30 hover:bg-blue-600 hover:text-white"
+                    >
+                      <Layers className="w-4 h-4" />
+                      Command Center
+                    </button>
+                    <div className="w-px h-6 bg-white/10 shrink-0" />
                     <button 
                       onClick={() => setIsFullScreen(false)}
-                      className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 transition-colors text-white"
+                      className="p-2 rounded-xl bg-white/10 hover:bg-white/20 transition-colors text-white"
                     >
                       <Minimize2 className="w-4 h-4" />
                     </button>
                   </div>
+
+                  {/* Command Center Modal */}
+                  {showFullscreenSwitcher && (
+                    <div className="fixed inset-0 z-[300] flex items-center justify-center p-4">
+                      <div className="absolute inset-0 bg-black/70 backdrop-blur-md" onClick={() => setShowFullscreenSwitcher(false)} />
+                      <div className="relative w-full max-w-5xl h-[90vh] bg-[#131317] border border-white/10 rounded-3xl shadow-[0_40px_120px_rgba(0,0,0,0.7)] flex flex-col overflow-hidden animate-in zoom-in-95 fade-in duration-300">
+                        
+                        {/* Header */}
+                        <div className="px-10 pt-8 pb-6 border-b border-white/10 shrink-0">
+                          <div className="flex items-center justify-between">
+                            <div>
+                              <h2 className="text-2xl font-black text-white tracking-tight">Command Center</h2>
+                              <p className="text-sm text-white/40 mt-1 font-medium">Switch between projects, boards & team members</p>
+                            </div>
+                            <button 
+                              onClick={() => setShowFullscreenSwitcher(false)} 
+                              className="w-10 h-10 rounded-xl bg-white/5 hover:bg-white/10 flex items-center justify-center text-white/60 hover:text-white transition-all"
+                            >
+                              ✕
+                            </button>
+                          </div>
+                          
+                          {/* Tabs */}
+                          <div className="flex items-center gap-1 mt-6 bg-white/5 p-1.5 rounded-xl max-w-md">
+                            <button 
+                              onClick={() => setSwitcherTab('BOARDS')}
+                              className={cn("flex-1 text-xs font-black uppercase tracking-widest py-3 rounded-lg transition-all", switcherTab === 'BOARDS' ? "bg-blue-600 text-white shadow-lg shadow-blue-600/20" : "text-white/40 hover:text-white hover:bg-white/5")}
+                            >
+                              Projects & Boards
+                            </button>
+                            <button 
+                              onClick={() => setSwitcherTab('TEAMS')}
+                              className={cn("flex-1 text-xs font-black uppercase tracking-widest py-3 rounded-lg transition-all", switcherTab === 'TEAMS' ? "bg-blue-600 text-white shadow-lg shadow-blue-600/20" : "text-white/40 hover:text-white hover:bg-white/5")}
+                            >
+                              Team Members
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* Body */}
+                        <div className="flex-1 overflow-y-auto custom-scrollbar p-8">
+                          {switcherTab === 'BOARDS' && (
+                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                              {projects.map(p => {
+                                const isExpanded = expandedProjectId === p._id;
+                                const projectBoards = boards.filter(b => b.projectId === p._id);
+                                const isActiveProject = p._id === id;
+                                return (
+                                  <div key={p._id} className={cn(
+                                    "rounded-xl border transition-all flex flex-col",
+                                    isActiveProject ? "border-blue-500/30 bg-blue-600/5" : "border-white/5 bg-white/[0.02] hover:border-white/10"
+                                  )}>
+                                    <button
+                                      onClick={() => setExpandedProjectId(isExpanded ? null : p._id)}
+                                      className="w-full flex items-center justify-between px-4 py-3.5 group"
+                                    >
+                                      <div className="flex items-center gap-3">
+                                        <div className={cn("w-9 h-9 rounded-xl flex items-center justify-center text-sm font-black shadow-md", isActiveProject ? "bg-blue-600 text-white shadow-blue-600/30" : "bg-white/10 text-white/70")}>
+                                          {p.name?.charAt(0)?.toUpperCase() || 'P'}
+                                        </div>
+                                        <div className="text-left">
+                                          <p className={cn("text-sm font-bold truncate", isActiveProject ? "text-blue-400" : "text-white")}>{p.name}</p>
+                                          <p className="text-[10px] text-white/30 font-medium">{projectBoards.length} board{projectBoards.length !== 1 ? 's' : ''}</p>
+                                        </div>
+                                      </div>
+                                      <div className="flex items-center gap-3">
+                                        {isActiveProject && (
+                                          <span className="text-[9px] font-black uppercase tracking-widest px-2.5 py-1 bg-blue-600/20 text-blue-400 rounded-full border border-blue-500/20">Active</span>
+                                        )}
+                                        <ChevronDown className={cn("w-5 h-5 text-white/30 transition-transform duration-200", isExpanded ? "rotate-180" : "")} />
+                                      </div>
+                                    </button>
+                                    
+                                    {isExpanded && (
+                                      <div className="px-4 pb-3 space-y-1.5 border-t border-white/5 pt-3">
+                                        {projectBoards.length > 0 ? projectBoards.map(b => (
+                                          <button
+                                            key={b._id}
+                                            onClick={() => {
+                                              if (p._id !== id) {
+                                                navigate(`/projects/${p._id}`);
+                                              } else {
+                                                setActiveBoard(b);
+                                              }
+                                              setShowFullscreenSwitcher(false);
+                                            }}
+                                            className={cn(
+                                              "w-full text-left px-3.5 py-2.5 rounded-lg text-xs font-semibold flex items-center gap-2.5 transition-all",
+                                              activeBoard?._id === b._id && isActiveProject
+                                                ? "bg-blue-600 text-white shadow-lg shadow-blue-600/20" 
+                                                : "hover:bg-white/5 text-white/70 hover:text-white"
+                                            )}
+                                          >
+                                            <span className="w-2.5 h-2.5 rounded-full shrink-0 border border-white/20" style={{ backgroundColor: b.color || DEFAULT_BOARD_COLOR }} />
+                                            {b.name}
+                                            {activeBoard?._id === b._id && isActiveProject && (
+                                              <span className="ml-auto text-[8px] font-black uppercase tracking-widest opacity-70">Current</span>
+                                            )}
+                                          </button>
+                                        )) : (
+                                          <p className="text-xs text-white/20 px-4 py-3 italic">No boards in this project</p>
+                                        )}
+                                      </div>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+
+                          {switcherTab === 'TEAMS' && (
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                              {members.map(m => {
+                                const isMe = user?._id === m._id;
+                                return (
+                                  <button 
+                                    key={m._id}
+                                    disabled={isMe}
+                                    onClick={() => {
+                                      if (isMe) return;
+                                      setShowFullscreenSwitcher(false);
+                                      setIsFullScreen(false);
+                                      navigate(`/tickets?search=${encodeURIComponent(m.firstName + ' ' + m.lastName)}`);
+                                    }}
+                                    className={cn(
+                                      "flex items-center gap-4 p-5 rounded-2xl border transition-all text-left relative overflow-hidden",
+                                      isMe 
+                                        ? "border-white/5 bg-white/[0.01] opacity-70 cursor-default" 
+                                        : "border-white/5 bg-white/[0.02] hover:border-blue-500/30 hover:bg-blue-600/5 group"
+                                    )}
+                                  >
+                                    <div className={cn(
+                                      "w-14 h-14 rounded-2xl border-2 border-white/10 flex items-center justify-center text-lg font-black text-white uppercase shadow-xl overflow-hidden shrink-0 transition-transform text-center",
+                                      isMe ? "bg-white/5" : "bg-gradient-to-br from-blue-600 to-indigo-700 group-hover:scale-105"
+                                    )}>
+                                      {(m.avatarUrl || (isMe && user?.avatarUrl)) ? (
+                                        <img 
+                                          src={m.avatarUrl || user?.avatarUrl || ''} 
+                                          alt={m.firstName} 
+                                          className="w-full h-full object-cover" 
+                                          onError={(e) => {
+                                            const img = e.currentTarget;
+                                            img.style.display = 'none';
+                                            // Handle case where image fails to load
+                                          }}
+                                        />
+                                      ) : (
+                                        m.firstName?.[0]
+                                      )}
+                                    </div>
+                                    <div className="min-w-0 flex-1">
+                                      <div className="flex items-center gap-2">
+                                        <p className={cn("text-sm font-bold truncate transition-colors", isMe ? "text-white/60" : "text-white group-hover:text-blue-400")}>
+                                          {m.firstName} {m.lastName}
+                                        </p>
+                                      </div>
+                                      <p className="text-[10px] text-white/30 uppercase tracking-wider font-medium mt-0.5">{m.designation || m.role || 'Member'}</p>
+                                    </div>
+                                    {isMe && (
+                                      <div className="absolute top-3 right-3 text-[9px] font-black uppercase tracking-widest px-2 py-0.5 bg-white/5 text-white/30 rounded border border-white/5">
+                                        You
+                                      </div>
+                                    )}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                  </>
                 )}
               </div>
               </>
@@ -757,7 +959,11 @@ export default function ProjectBoard() {
         initialStatus={quickCreateStatus}
       />
       <CreateProjectModal isOpen={isProjectModalOpen} onClose={() => setProjectModal(false)} />
-      <TicketDetailModal ticketId={selectedTicketId} onClose={() => setSelectedTicketId(null)} />
+      <TicketDetailModal 
+        ticketId={selectedTicketId?.id || null} 
+        initialTab={selectedTicketId?.tab}
+        onClose={() => setSelectedTicketId(null)} 
+      />
       
       {id && (
         <ProjectTeamsModal 

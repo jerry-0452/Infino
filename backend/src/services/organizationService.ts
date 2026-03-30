@@ -59,7 +59,7 @@ export const getOrganizationMembersService = async (orgId: string, search?: stri
     inviteQuery.email = searchRegex;
   }
 
-  const users = await User.find(query).select('firstName lastName email memberships');
+  const users = await User.find(query).select('firstName lastName email avatarUrl memberships');
   const invites = await Invite.find(inviteQuery).select('email role status designation createdAt expiresAt');
 
   // Format to return members with their specific roles for this org
@@ -70,6 +70,7 @@ export const getOrganizationMembersService = async (orgId: string, search?: stri
       firstName: u.firstName,
       lastName: u.lastName,
       email: u.email,
+      avatarUrl: u.avatarUrl,
       role: membership?.role || 'MEMBER',
       designation: membership?.designation || '',
       status: 'ACTIVE',

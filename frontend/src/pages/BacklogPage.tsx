@@ -48,19 +48,20 @@ export default function BacklogPage() {
   const backlogTickets = useMemo(() => {
     return tickets.filter(t => {
       const isOverdue = t.dueDate && isPast(new Date(t.dueDate)) && !isToday(new Date(t.dueDate)) && t.status !== 'DONE';
+      const isExpectedOverdue = t.expectedDate && isPast(new Date(t.expectedDate)) && !isToday(new Date(t.expectedDate)) && t.status !== 'DONE';
       const isReopenedBug = t.status === 'REOPENED' && (t.ticketType === 'BUG' || t.reopenedCount > 0);
       const isPending = t.status === 'PENDING' || t.status === 'BACKLOG';
       const hasBacklogReason = !!t.backlogReason;
       
       // Only show if it matches specific backlog criteria defined by user
-      return isOverdue || isReopenedBug || isPending || hasBacklogReason;
+      return isOverdue || isExpectedOverdue || isReopenedBug || isPending || hasBacklogReason;
     });
   }, [tickets]);
 
   const getBacklogReason = (t: any) => {
     if (t.backlogReason) return { label: t.backlogReason.toUpperCase(), color: 'text-indigo-500 bg-indigo-500/10 border-indigo-500/20' };
     if (t.status === 'REOPENED') return { label: 'REOPENED BUG', color: 'text-red-500 bg-red-500/10 border-red-500/20' };
-    if (t.dueDate && isPast(new Date(t.dueDate)) && !isToday(new Date(t.dueDate)) && t.status !== 'DONE') return { label: 'MISSION OVERDUE', color: 'text-orange-500 bg-orange-500/10 border-orange-500/20' };
+    if ((t.dueDate && isPast(new Date(t.dueDate)) && !isToday(new Date(t.dueDate)) && t.status !== 'DONE') || (t.expectedDate && isPast(new Date(t.expectedDate)) && !isToday(new Date(t.expectedDate)) && t.status !== 'DONE')) return { label: 'MISSION OVERDUE', color: 'text-orange-500 bg-orange-500/10 border-orange-500/20' };
     if (t.status === 'PENDING' || t.status === 'BACKLOG') return { label: 'PENDING MISSION', color: 'text-slate-500 bg-slate-500/10 border-slate-500/20' };
     if (t.ticketType === 'BUG' || t.scope === 'Bug' || t.scope === 'QA') return { label: 'SYSTEM BUG', color: 'text-rose-500 bg-rose-500/10 border-rose-500/20' };
     if (t.priority === 'CRITICAL') return { label: 'CRITICAL MISSION', color: 'text-purple-500 bg-purple-500/10 border-purple-500/20' };
@@ -81,7 +82,7 @@ export default function BacklogPage() {
   const stats = useMemo(() => {
     return {
       total: filteredTickets.length,
-      overdue: filteredTickets.filter(t => t.dueDate && isPast(new Date(t.dueDate)) && !isToday(new Date(t.dueDate)) && t.status !== 'DONE').length,
+      overdue: filteredTickets.filter(t => (t.dueDate && isPast(new Date(t.dueDate)) && !isToday(new Date(t.dueDate)) && t.status !== 'DONE') || (t.expectedDate && isPast(new Date(t.expectedDate)) && !isToday(new Date(t.expectedDate)) && t.status !== 'DONE')).length,
       critical: filteredTickets.filter(t => t.priority === 'CRITICAL' || t.priority === 'HIGH').length
     };
   }, [filteredTickets]);

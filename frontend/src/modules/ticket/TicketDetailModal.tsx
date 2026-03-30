@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { 
-  Activity, Clock, CheckCircle2, X, Loader2
+  Activity, Clock, CheckCircle2, X, Loader2, Calendar, AlertCircle
 } from 'lucide-react';
-import { differenceInDays, isPast, isToday } from 'date-fns';
+import { differenceInDays, isPast, isToday, format } from 'date-fns';
 import { ShareTicketModal } from './ShareTicketModal';
 import { ReopenModal } from './ReopenModal';
 import { ActivityLogSection } from './ActivityLogSection';
@@ -39,11 +39,12 @@ const ICON_MAP: Record<string, any> = { Activity, Shield, Brain, Terminal, Serve
 
 interface TicketDetailModalProps {
   ticketId: string | null;
+  initialTab?: 'DETAILS' | 'TELEMETRY' | 'COMMENTS';
   onClose: () => void;
   onUpdate?: (ticket: any) => void;
 }
 
-export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticketId, onClose, onUpdate }) => {
+export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticketId, initialTab, onClose, onUpdate }) => {
   const [ticket, setTicket] = useState<Ticket | null>(null);
   const [loading, setLoading] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
@@ -87,6 +88,13 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticketId, 
   // Member State
   const [memberResults, setMemberResults] = useState<any[]>([]);
   const [loadingMembers, setLoadingMembers] = useState(false);
+  const [activeTab, setActiveTab] = useState<'DETAILS' | 'TELEMETRY' | 'COMMENTS'>(initialTab || 'DETAILS');
+
+  useEffect(() => {
+    if (initialTab) {
+      setActiveTab(initialTab);
+    }
+  }, [initialTab]);
 
   const { user } = useAuthStore();
   const { priorities, scopes, statuses } = useMetadataStore();
@@ -209,7 +217,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticketId, 
     try {
       const res = await addChecklistItem(ticket._id, newChecklistItem);
       if (res.success) {
-        setTicket(res.data);
+        setTicket(curr => curr ? { ...curr, checklist: res.data } : null);
         setNewChecklistItem('');
         setIsAddingItem(false);
       }
@@ -223,7 +231,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticketId, 
     try {
       const res = await toggleChecklistItem(ticket._id, itemId);
       if (res.success) {
-        setTicket(res.data);
+        setTicket(curr => curr ? { ...curr, checklist: res.data } : null);
       }
     } catch (err) {
       console.error("Toggle checklist failed", err);
@@ -235,7 +243,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticketId, 
     try {
       const res = await updateChecklistItem(ticket._id, itemId, { title: editChecklistValue });
       if (res.success) {
-        setTicket(res.data);
+        setTicket(curr => curr ? { ...curr, checklist: res.data } : null);
         setEditingChecklistItem(null);
       }
     } catch (err) {
@@ -248,10 +256,23 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticketId, 
     try {
       const res = await deleteChecklistItem(ticket._id, itemId);
       if (res.success) {
-        setTicket(res.data);
+        setTicket(curr => curr ? { ...curr, checklist: res.data } : null);
       }
     } catch (err) {
       console.error("Delete checklist item failed", err);
+    }
+  };
+
+  const handleAssignChecklistItem = async (itemId: string, assignedUsers: string[]) => {
+    if (!ticket) return;
+    try {
+      const res = await updateChecklistItem(ticket._id, itemId, { assignedUsers });
+      if (res.success) {
+        setTicket(curr => curr ? { ...curr, checklist: res.data } : null);
+        onUpdate?.({ ...ticket, checklist: res.data });
+      }
+    } catch (err) {
+      console.error("Assign checklist item failed", err);
     }
   };
 
@@ -262,7 +283,8 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticketId, 
       setIsAddingComment(true);
       const res = await addComment(ticket._id, newCommentText, mentions);
       if (res.success) {
-        setTicket(res.data);
+        setTicket(curr => curr ? { ...curr, comments: res.data } : null);
+        onUpdate?.({ ...ticket, comments: res.data });
         setNewCommentText('');
       }
     } catch (err) {
@@ -277,7 +299,8 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticketId, 
     try {
       const res = await deleteComment(ticket._id, commentId);
       if (res.success) {
-        setTicket(res.data);
+        setTicket(curr => curr ? { ...curr, comments: res.data } : null);
+        onUpdate?.({ ...ticket, comments: res.data });
       }
     } catch (err) {
       console.error("Delete comment fail", err);
@@ -367,8 +390,11 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticketId, 
     ? Math.round((ticket.checklist.filter(i => i.isDone).length / ticket.checklist.length) * 100)
     : 0;
   
-  const isOverdue = ticket.dueDate && isPast(new Date(ticket.dueDate)) && !isToday(new Date(ticket.dueDate)) && ticket.status !== 'DONE';
-  const isDueSoon = ticket.dueDate && differenceInDays(new Date(ticket.dueDate), new Date()) <= 1 && !isOverdue && ticket.status !== 'DONE';
+  const dueDate = ticket.dueDate ? new Date(ticket.dueDate) : null;
+  const expectedDate = ticket.expectedDate ? new Date(ticket.expectedDate) : null;
+  
+  const isOverdue = ((dueDate && isPast(dueDate) && !isToday(dueDate)) || (expectedDate && isPast(expectedDate) && !isToday(expectedDate))) && ticket.status !== 'DONE';
+  const isDueSoon = ((dueDate && differenceInDays(dueDate, new Date()) <= 1) || (expectedDate && differenceInDays(expectedDate, new Date()) <= 1)) && !isOverdue && ticket.status !== 'DONE';
   const isDone = ticket.status === 'DONE';
 
   const prioTheme = priorities.find(p => p.name === ticket.priority) || { bg: 'bg-card text-main border-main', label: ticket.priority, dot: 'bg-slate-300' };
@@ -401,6 +427,28 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticketId, 
           saving={saving}
         />
 
+        <div className="flex border-b border-main bg-input/20 px-10 shrink-0">
+          <button 
+             onClick={() => setActiveTab('DETAILS')}
+             className={`px-6 py-4 text-xs font-black uppercase tracking-widest border-b-2 transition-all ${activeTab === 'DETAILS' ? 'border-blue-500 text-blue-500' : 'border-transparent text-muted hover:text-main'}`}
+          >
+            Ticket Details
+          </button>
+          <button 
+             onClick={() => setActiveTab('TELEMETRY')}
+             className={`px-6 py-4 text-xs font-black uppercase tracking-widest border-b-2 transition-all ${activeTab === 'TELEMETRY' ? 'border-blue-500 text-blue-500' : 'border-transparent text-muted hover:text-main'}`}
+          >
+            Activity Logs
+          </button>
+          <button 
+             onClick={() => setActiveTab('COMMENTS')}
+             className={`px-6 py-4 text-xs font-black uppercase tracking-widest border-b-2 transition-all ${activeTab === 'COMMENTS' ? 'border-blue-500 text-blue-500' : 'border-transparent text-muted hover:text-main'}`}
+          >
+            Comments {(ticket.comments?.length || 0) > 0 && <span className="ml-1 px-1.5 py-0.5 bg-blue-500/20 text-blue-500 rounded text-[9px]">{ticket.comments?.length}</span>}
+          </button>
+        </div>
+
+        {activeTab === 'DETAILS' ? (
         <div className="flex-1 overflow-y-auto custom-scrollbar p-10 space-y-8 text-main">
           
           <div className="space-y-6">
@@ -471,11 +519,10 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticketId, 
             createMetadata={async (data) => useMetadataStore.getState().createMetadata(data)}
           />
 
-          <ActivityLogSection activities={activities} loadingActivity={loadingActivity} />
-
           <ChecklistSection 
             ticket={ticket} 
             progress={progress}
+            members={memberResults}
             editingChecklistItem={editingChecklistItem}
             setEditingChecklistItem={setEditingChecklistItem}
             editChecklistValue={editChecklistValue}
@@ -487,21 +534,72 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticketId, 
             handleToggleChecklist={handleToggleChecklist}
             handleRenameChecklistItem={handleRenameChecklistItem}
             handleDeleteChecklistItem={handleDeleteChecklistItem}
+            handleAssignChecklistItem={handleAssignChecklistItem}
             handleAddChecklistItem={handleAddChecklistItem}
             appendChecklistSubpoint={(val) => val + " : "}
           />
-
-          <CommentSection 
-            ticket={ticket} 
-            user={user} 
-            members={memberResults}
-            newCommentText={newCommentText} 
-            setNewCommentText={setNewCommentText}
-            isAddingComment={isAddingComment}
-            handleAddComment={handleAddComment}
-            handleDeleteComment={handleDeleteComment}
-          />
         </div>
+        ) : activeTab === 'TELEMETRY' ? (
+        <div className="flex-1 overflow-y-auto custom-scrollbar p-10 space-y-8 text-main">
+          <div className="space-y-6">
+             <h3 className="text-sm font-black text-main uppercase tracking-widest flex items-center gap-2">
+               <Calendar className="w-4 h-4 text-blue-500" /> Timeline Data
+             </h3>
+             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className="bg-input/20 border border-main rounded-2xl p-4">
+                   <p className="text-[10px] font-black text-muted uppercase tracking-widest">Created On</p>
+                   <p className="text-sm font-bold text-main mt-1">{format(new Date(ticket.createdAt), 'MMM d, yyyy')}</p>
+                </div>
+                {ticket.dueDate && (
+                   <div className="bg-input/20 border border-main rounded-2xl p-4">
+                      <p className="text-[10px] font-black text-muted uppercase tracking-widest">Due Date</p>
+                      <p className="text-sm font-bold text-main mt-1">{format(new Date(ticket.dueDate), 'MMM d, yyyy')}</p>
+                   </div>
+                )}
+                {expectedDate && (
+                   <div className={`border rounded-2xl p-4 ${isPast(expectedDate) && !isToday(expectedDate) && ticket.status !== 'DONE' ? 'bg-red-50 dark:bg-red-950/20 border-red-500/30' : 'bg-input/20 border-main'}`}>
+                      <p className={`text-[10px] font-black uppercase tracking-widest ${isPast(expectedDate) && !isToday(expectedDate) && ticket.status !== 'DONE' ? 'text-red-500' : 'text-muted'}`}>Expected Date</p>
+                      <div className="mt-1">
+                         {isPast(expectedDate) && !isToday(expectedDate) && ticket.status !== 'DONE' 
+                           ? (
+                             <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-red-600 border border-red-700 rounded-lg shadow-lg shadow-red-500/20 mt-1">
+                               <AlertCircle className="w-3 h-3 text-white animate-pulse" />
+                               <span className="text-xs font-bold text-white uppercase tracking-widest">{format(expectedDate, 'MMM d, yyyy')}</span>
+                             </div>
+                           )
+                           : (
+                             <p className="text-sm font-bold text-main">
+                               {`${format(new Date(ticket.createdAt || new Date()), 'MMM d')} - ${format(expectedDate, 'MMM d, yyyy')}`}
+                             </p>
+                           )
+                         }
+                      </div>
+                   </div>
+                )}
+                {ticket.closedAt && (
+                   <div className="bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-500/30 rounded-2xl p-4">
+                      <p className="text-[10px] font-black text-emerald-600 uppercase tracking-widest">Completed On</p>
+                      <p className="text-sm font-bold text-emerald-700 mt-1">{format(new Date(ticket.closedAt), 'MMM d, yyyy')}</p>
+                   </div>
+                )}
+             </div>
+          </div>
+          <ActivityLogSection activities={activities} loadingActivity={loadingActivity} />
+        </div>
+        ) : (
+          <div className="flex-1 overflow-y-auto custom-scrollbar p-10 bg-card">
+            <CommentSection 
+              ticket={ticket} 
+              user={user} 
+              members={memberResults}
+              newCommentText={newCommentText} 
+              setNewCommentText={setNewCommentText}
+              isAddingComment={isAddingComment}
+              handleAddComment={handleAddComment}
+              handleDeleteComment={handleDeleteComment}
+            />
+          </div>
+        )}
       </div>
 
       <ShareTicketModal ticket={ticket} isOpen={showShare} onClose={() => setShowShare(false)} />

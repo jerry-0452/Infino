@@ -10,7 +10,7 @@ import { ConfirmationModal } from '../../components/common/ConfirmationModal';
 interface Props {
   column: any; // Using any to support virtual column objects
   tickets: Ticket[];
-  onTicketClick: (id: string) => void;
+  onTicketClick: (id: string, tab?: 'DETAILS' | 'TELEMETRY' | 'COMMENTS') => void;
   onQuickAdd?: (column: TicketColumn) => void;
   style?: CSSProperties;
   isMoving?: boolean;
@@ -42,6 +42,32 @@ export const ColumnContainer = ({ column, tickets, onTicketClick, onQuickAdd, st
   const resizeRef = useRef<{ startX: number; startY: number; startW: number; startH: number; mode: 'width' | 'height' | 'both' } | null>(null);
   const hasCards = tickets.length > 0;
   const isExpanded = hasCards;
+
+  // Content-aware auto-sizing: columns adjust based on tickets they contain
+  const TICKET_CARD_HEIGHT = 140; // approximate height of one ticket card + gap (labels + title + desc + footer)
+  const BASE_HEADER_HEIGHT = 84;  // header + "add card" button area
+  const DEFAULT_COL_WIDTH = 246;
+  const EXPANDED_COL_WIDTH = 280; // wider when column has tickets
+  const DRAG_BOOST_WIDTH = 300;   // even wider when dragging over
+
+  // Calculate needed height based on ticket count
+  const contentHeight = hasCards 
+    ? BASE_HEADER_HEIGHT + (tickets.length * TICKET_CARD_HEIGHT) + 20
+    : BASE_HEADER_HEIGHT;
+  
+  // Width: if column has tickets or is being dragged over, expand
+  const computedWidth = isOver 
+    ? Math.max(column.width || DEFAULT_COL_WIDTH, DRAG_BOOST_WIDTH)
+    : hasCards 
+      ? Math.max(column.width || DEFAULT_COL_WIDTH, EXPANDED_COL_WIDTH) 
+      : (column.width || DEFAULT_COL_WIDTH);
+
+  // Height: match content, or expand during drag  
+  const computedHeight = isOver 
+    ? Math.max(column.height || contentHeight, contentHeight, 280) // expand for drop zone
+    : hasCards 
+      ? Math.max(column.height || contentHeight, contentHeight)
+      : (column.height || BASE_HEADER_HEIGHT);
 
   const COLUMN_COLORS = ['#005bc4', '#0f766e', '#7c3aed', '#d97706', '#dc2626', '#4b5563'];
   const allBoards = useProjectStore((state) => state.boards);
@@ -153,13 +179,14 @@ export const ColumnContainer = ({ column, tickets, onTicketClick, onQuickAdd, st
       }}
       style={{
         ...style,
-        width: column.width ? `${column.width}px` : undefined,
-        height: column.height ? `${column.height}px` : undefined,
-        minWidth: column.width ? `${column.width}px` : '246px',
-        maxWidth: column.width ? `${column.width}px` : '246px',
+        width: `${computedWidth}px`,
+        height: `${computedHeight}px`,
+        minWidth: `${computedWidth}px`,
+        maxWidth: `${computedWidth}px`,
+        transition: isResizing || isMoving ? 'none' : 'width 0.3s cubic-bezier(0.4,0,0.2,1), height 0.3s cubic-bezier(0.4,0,0.2,1), min-width 0.3s cubic-bezier(0.4,0,0.2,1), max-width 0.3s cubic-bezier(0.4,0,0.2,1), box-shadow 0.3s ease, opacity 0.2s ease',
       }}
       data-no-pan="true"
-      className={`absolute touch-none bg-[#1f1f28]/94 backdrop-blur rounded-[18px] flex flex-col border shadow-[0_10px_24px_rgba(15,23,42,0.16)] transition-shadow duration-200 ${showMenu || showColorPicker || showCopyPicker ? 'overflow-visible z-[120]' : 'overflow-hidden'} ${isFullScreen ? 'z-[60]' : ''} ${isExpanded && !column.height ? 'max-h-[460px]' : ''} ${!isExpanded && !column.height ? 'min-h-[84px]' : ''} ${isMoving ? 'opacity-90 ring-2 ring-blue-500 z-[140] shadow-[0_20px_40px_rgba(37,99,235,0.28)]' : 'border-white/10 hover:border-white/20'} ${isResizing ? 'ring-2 ring-blue-500/50' : ''}`}
+      className={`absolute touch-none bg-[#1f1f28]/94 backdrop-blur rounded-[18px] flex flex-col border shadow-[0_10px_24px_rgba(15,23,42,0.16)] ${showMenu || showColorPicker || showCopyPicker ? 'overflow-visible z-[120]' : 'overflow-hidden'} ${isFullScreen ? 'z-[60]' : ''} ${isMoving ? 'opacity-90 ring-2 ring-blue-500 z-[140] shadow-[0_20px_40px_rgba(37,99,235,0.28)]' : isOver ? 'border-blue-500/50 ring-2 ring-blue-500/30 shadow-[0_0_30px_rgba(59,130,246,0.15)] z-[130]' : 'border-white/10 hover:border-white/20'} ${isResizing ? 'ring-2 ring-blue-500/50' : ''}`}
     >
       <div 
         className={`sticky top-0 z-10 rounded-t-[18px] group shrink-0 px-3.5 py-3 ${column.isVirtual ? 'cursor-default' : isMoving ? 'cursor-grabbing' : 'cursor-grab'}`}
@@ -347,20 +374,20 @@ export const ColumnContainer = ({ column, tickets, onTicketClick, onQuickAdd, st
         )}
       </div>
 
-      {isExpanded ? (
-        <div className={`overflow-y-auto overscroll-contain scroll-smooth px-2 py-2 flex flex-col gap-2 custom-scrollbar transition-all duration-300 min-h-[50px] flex-1 ${column.height ? '' : 'max-h-[340px]'} ${isOver ? 'bg-blue-500/10 ring-2 ring-blue-500/30' : ''}`}>
+      {(isExpanded || isOver) ? (
+        <div className={`overflow-y-auto overscroll-contain scroll-smooth px-2 py-2 flex flex-col gap-2 custom-scrollbar transition-all duration-300 min-h-[50px] flex-1 ${isOver ? 'bg-blue-500/5' : ''}`}>
           <SortableContext items={tickets.filter(Boolean).map(t => t._id)} strategy={verticalListSortingStrategy}>
             {tickets.filter(Boolean).map(ticket => (
               <TicketCard 
                 key={ticket._id} 
                 ticket={ticket} 
-                onClick={() => onTicketClick(ticket._id)} 
+                onClick={(tab) => onTicketClick(ticket._id, tab)} 
               />
             ))}
           </SortableContext>
           
           {isOver && !hasCards && (
-            <div className="rounded-xl border border-dashed border-blue-500 bg-blue-500/10 flex flex-col items-center justify-center px-3 py-10 animate-pulse">
+            <div className="rounded-xl border-2 border-dashed border-blue-500 bg-blue-500/10 flex flex-col items-center justify-center px-3 py-10 animate-pulse">
                <div className="text-[12px] font-black uppercase text-blue-600 tracking-widest">Drop here</div>
             </div>
           )}

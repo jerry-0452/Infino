@@ -50,7 +50,7 @@ export const KanbanColumn = ({ id, status, tickets, onRefresh, onTicketClick, on
       onDrop={handleDrop} 
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
-      className={`flex flex-col h-full rounded-2xl w-[320px] min-w-[320px] transition-all duration-200 ${
+      className={`flex flex-col h-full rounded-2xl w-[260px] min-w-[260px] transition-all duration-200 ${
         isDragOver 
           ? 'bg-[#005bc4]/5 dark:bg-[#005bc4]/10 border-2 border-dashed border-[#005bc4]/30' 
           : 'bg-[#f0f4f7] dark:bg-[#161b22] border border-[#eaeff2] dark:border-slate-800'

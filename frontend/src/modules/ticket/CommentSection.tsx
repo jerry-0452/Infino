@@ -1,5 +1,5 @@
 import React, { useState, useRef, useMemo } from 'react';
-import { MessageSquare, Loader2, Trash2, AtSign, Send, User } from 'lucide-react';
+import { MessageSquare, Loader2, Trash2, AtSign, Send, User, Hash, CheckSquare } from 'lucide-react';
 import { format } from 'date-fns';
 
 interface CommentSectionProps {
@@ -22,6 +22,8 @@ export const CommentSection: React.FC<CommentSectionProps> = ({
   const [showMentions, setShowMentions] = useState(false);
   const [mentionSearch, setMentionSearch] = useState('');
   const [selectedMentions, setSelectedMentions] = useState<string[]>([]);
+  const [showChecklists, setShowChecklists] = useState(false);
+  const [checklistSearch, setChecklistSearch] = useState('');
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const filteredMembers = useMemo(() => {
@@ -31,6 +33,12 @@ export const CommentSection: React.FC<CommentSectionProps> = ({
     );
   }, [members, mentionSearch]);
 
+  const filteredChecklists = useMemo(() => {
+    return (ticket?.checklist || []).filter((c: any) => 
+      c.title.toLowerCase().includes(checklistSearch.toLowerCase())
+    );
+  }, [ticket, checklistSearch]);
+
   const handleTextChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     const value = e.target.value;
     setNewCommentText(value);
@@ -39,21 +47,43 @@ export const CommentSection: React.FC<CommentSectionProps> = ({
     e.target.style.height = 'auto';
     e.target.style.height = e.target.scrollHeight + 'px';
 
-    // Mention detection
+    // Mention/Checklist detection
     const cursorPosition = e.target.selectionStart;
     const textBeforeCursor = value.substring(0, cursorPosition);
     const lastAtIdx = textBeforeCursor.lastIndexOf('@');
+    const lastHashIdx = textBeforeCursor.lastIndexOf('#');
 
+    let mentionActive = false;
+    
+    // Check @ mention
     if (lastAtIdx !== -1 && (lastAtIdx === 0 || textBeforeCursor[lastAtIdx - 1] === ' ' || textBeforeCursor[lastAtIdx - 1] === '\n')) {
-      const searchStr = textBeforeCursor.substring(lastAtIdx + 1);
-      if (!searchStr.includes(' ')) {
-        setMentionSearch(searchStr);
-        setShowMentions(true);
-      } else {
-        setShowMentions(false);
+      if (lastHashIdx === -1 || lastAtIdx > lastHashIdx) {
+        const searchStr = textBeforeCursor.substring(lastAtIdx + 1);
+        if (!searchStr.includes(' ')) {
+          setMentionSearch(searchStr);
+          setShowMentions(true);
+          setShowChecklists(false);
+          mentionActive = true;
+        }
       }
-    } else {
+    }
+    
+    // Check # checklist mention
+    if (!mentionActive && lastHashIdx !== -1 && (lastHashIdx === 0 || textBeforeCursor[lastHashIdx - 1] === ' ' || textBeforeCursor[lastHashIdx - 1] === '\n')) {
+      if (lastAtIdx === -1 || lastHashIdx > lastAtIdx) {
+        const searchStr = textBeforeCursor.substring(lastHashIdx + 1);
+        if (!searchStr.includes(' ')) {
+          setChecklistSearch(searchStr);
+          setShowChecklists(true);
+          setShowMentions(false);
+          mentionActive = true;
+        }
+      }
+    }
+
+    if (!mentionActive) {
       setShowMentions(false);
+      setShowChecklists(false);
     }
   };
 
@@ -82,6 +112,29 @@ export const CommentSection: React.FC<CommentSectionProps> = ({
     }, 0);
   };
 
+  const selectChecklist = (item: any) => {
+    const cursorPosition = textareaRef.current?.selectionStart || 0;
+    const value = newCommentText;
+    const textBeforeHash = value.substring(0, value.lastIndexOf('#', cursorPosition));
+    const textAfterMention = value.substring(cursorPosition);
+    
+    const mentionText = `[Task: ${item.title}] `;
+    const newText = textBeforeHash + mentionText + textAfterMention;
+    
+    setNewCommentText(newText);
+    setShowChecklists(false);
+    
+    setTimeout(() => {
+      if (textareaRef.current) {
+        textareaRef.current.focus();
+        const newPos = textBeforeHash.length + mentionText.length;
+        textareaRef.current.setSelectionRange(newPos, newPos);
+        textareaRef.current.style.height = 'auto';
+        textareaRef.current.style.height = textareaRef.current.scrollHeight + 'px';
+      }
+    }, 0);
+  };
+
   const onAddComment = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newCommentText.trim()) return;
@@ -97,7 +150,7 @@ export const CommentSection: React.FC<CommentSectionProps> = ({
             <MessageSquare className="w-5 h-5 text-blue-500" />
           </div>
           <div>
-            <h4 className="text-[12px] font-black uppercase tracking-[0.2em] text-white">Mission Protocol Log</h4>
+            <h4 className="text-[12px] font-black uppercase tracking-[0.2em] text-white">Comments</h4>
             <p className="text-[9px] font-bold text-slate-500 uppercase tracking-widest mt-0.5">Telemetry Synchronization Active</p>
           </div>
         </div>
@@ -139,16 +192,47 @@ export const CommentSection: React.FC<CommentSectionProps> = ({
           </div>
         )}
 
+        {showChecklists && filteredChecklists.length > 0 && (
+          <div 
+             className="absolute left-0 bottom-full mb-4 w-72 bg-[#0f172a] border border-white/10 rounded-3xl shadow-[0_40px_100px_-20px_rgba(0,0,0,0.8)] z-50 overflow-hidden backdrop-blur-3xl animate-in fade-in slide-in-from-bottom-2 duration-300"
+          >
+             <div className="p-4 bg-white/5 border-b border-white/5 flex items-center justify-between">
+               <span className="text-[9px] font-black text-amber-500 uppercase tracking-[0.2em] flex items-center gap-2">
+                 <Hash className="w-3 h-3" /> Link Checklist
+               </span>
+               <span className="text-[8px] font-bold text-slate-500 uppercase">{filteredChecklists.length} Found</span>
+             </div>
+             <div className="max-h-60 overflow-y-auto p-2 space-y-1 custom-scrollbar">
+                {filteredChecklists.map((c: any) => (
+                  <button
+                    key={c._id}
+                    type="button"
+                    onClick={() => selectChecklist(c)}
+                    className="w-full flex items-center gap-3 p-3 rounded-2xl hover:bg-amber-600/20 group/item transition-all text-left border border-transparent hover:border-amber-500/30"
+                  >
+                    <div className={`w-8 h-8 rounded-xl flex items-center justify-center border ${c.isDone ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-400' : 'bg-slate-800 border-white/5 text-slate-500'}`}>
+                       <CheckSquare className="w-4 h-4" />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                       <p className="text-[11px] font-medium text-white truncate">{c.title}</p>
+                       <p className="text-[9px] font-black text-slate-500 uppercase mt-0.5">{c.isDone ? 'COMPLETED' : 'PENDING'}</p>
+                    </div>
+                  </button>
+                ))}
+             </div>
+          </div>
+        )}
+
         <div className="relative">
             <textarea
               ref={textareaRef}
               className="w-full bg-white/[0.03] border-2 border-white/5 rounded-[40px] px-8 py-6 text-[15px] text-white placeholder:text-slate-600 outline-none focus:border-blue-600/40 focus:bg-white/[0.05] transition-all min-h-[80px] max-h-[400px] resize-none pr-20 shadow-inner italic font-medium"
-              placeholder="Transmit mission update... (Use @ to mention operatives)"
+              placeholder="Transmit mission update... (Use @ to mention operatives, # to tag a checklist)"
               value={newCommentText}
               onChange={handleTextChange}
               onFocus={() => {
-                 if (newCommentText.includes('@')) {
-                    // re-check if mention was active
+                 if (newCommentText.includes('@') || newCommentText.includes('#')) {
+                    // re-check if mention/checklist was active
                     handleTextChange({ target: textareaRef.current } as any);
                  }
               }}
