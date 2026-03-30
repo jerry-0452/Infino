@@ -3,6 +3,7 @@ import { Document, Schema } from 'mongoose';
 export type NotificationType = 
   | 'MENTION' 
   | 'ASSIGNMENT' 
+  | 'CHECKLIST_ASSIGNMENT'
   | 'STATUS_CHANGE' 
   | 'COMMENT'
   | 'DUE_SOON' 

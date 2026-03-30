@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { CheckCircle2, Trash2, Plus, UserPlus, Check } from 'lucide-react';
 import { cn } from '../../utils/cn';
+import { useAuthStore } from '../../store/authStore';
 
 interface ChecklistSectionProps {
   ticket: any;
@@ -37,6 +38,7 @@ export const ChecklistSection: React.FC<ChecklistSectionProps> = ({
   members
 }) => {
   const [assignDropdownId, setAssignDropdownId] = useState<string | null>(null);
+  const { user } = useAuthStore();
   return (
     <div className="flex-1 space-y-6">
       <div className="flex items-center justify-between mb-4">
@@ -55,31 +57,51 @@ export const ChecklistSection: React.FC<ChecklistSectionProps> = ({
       </div>
 
       <div className="space-y-3">
-        {(ticket?.checklist || []).map((item: any) => (
-          <div key={item._id} className="group relative flex items-start gap-3 p-4 bg-input/20 border border-main rounded-2xl hover:bg-input/40 transition-all">
-            <button onClick={() => handleToggleChecklist(item._id, item.isDone)} className={cn("mt-0.5 w-6 h-6 rounded-lg border-2 flex items-center justify-center transition-all shadow-sm", item.isDone ? "bg-blue-600 border-blue-600 scale-110" : "bg-input border-main hover:border-blue-500/50")}>
+        {(ticket?.checklist || []).map((item: any) => {
+          const isAssignedToMe = item.assignedUsers?.includes(user?._id);
+          const assignedMembers = members.filter(m => item.assignedUsers?.includes(String(m._id)));
+          
+          return (
+          <div key={item._id} className={cn("group relative flex items-start gap-3 p-4 rounded-2xl hover:bg-input/40 transition-all", isAssignedToMe ? "bg-blue-500/10 border-2 border-blue-500/30 shadow-lg shadow-blue-500/5" : "bg-input/20 border border-main")}>
+            <button onClick={() => handleToggleChecklist(item._id, item.isDone)} className={cn("mt-0.5 w-6 h-6 rounded-lg border-2 flex items-center justify-center transition-all shadow-sm", item.isDone ? "bg-blue-600 border-blue-600 scale-110" : isAssignedToMe ? "bg-blue-500/20 border-blue-500 hover:border-blue-600" : "bg-input border-main hover:border-blue-500/50")}>
               {item.isDone && <CheckCircle2 className="w-4 h-4 text-white" />}
             </button>
 
-            {editingChecklistItem === item._id ? (
-              <input
-                className="flex-1 bg-transparent border-none outline-none text-sm font-bold text-main"
-                autoFocus
-                value={editChecklistValue}
-                onChange={e => setEditChecklistValue(e.target.value)}
-                onBlur={() => handleRenameChecklistItem(item._id)}
-                onKeyDown={e => e.key === 'Enter' && handleRenameChecklistItem(item._id)}
-              />
-            ) : (
-              <span
-                onClick={() => { setEditingChecklistItem(item._id); setEditChecklistValue(item.title); }}
-                className={cn("flex-1 text-sm font-bold cursor-text transition-all", item.isDone ? "text-muted line-through opacity-50" : "text-main")}
-              >
-                {item.title}
-              </span>
-            )}
+            <div className="flex-1 min-w-0">
+              {editingChecklistItem === item._id ? (
+                <input
+                  className="w-full bg-transparent border-none outline-none text-sm font-bold text-main"
+                  autoFocus
+                  value={editChecklistValue}
+                  onChange={e => setEditChecklistValue(e.target.value)}
+                  onBlur={() => handleRenameChecklistItem(item._id)}
+                  onKeyDown={e => e.key === 'Enter' && handleRenameChecklistItem(item._id)}
+                />
+              ) : (
+                <div className="space-y-1.5">
+                  <span
+                    onClick={() => { setEditingChecklistItem(item._id); setEditChecklistValue(item.title); }}
+                    className={cn("block text-sm font-bold cursor-text transition-all", item.isDone ? "text-muted line-through opacity-50" : isAssignedToMe ? "text-blue-600" : "text-main")}
+                  >
+                    {item.title}
+                  </span>
+                  {assignedMembers.length > 0 && (
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      {assignedMembers.map(member => (
+                        <div key={member._id} className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-500/10 border border-blue-500/20">
+                          <div className="w-4 h-4 rounded-full bg-blue-600 flex items-center justify-center text-[9px] font-bold text-white">
+                            {member.firstName?.[0]}{member.lastName?.[0]}
+                          </div>
+                          <span className="text-[10px] font-semibold text-blue-600">{member.firstName} {member.lastName}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
 
-            <div className="opacity-0 group-hover:opacity-100 flex items-center justify-end">
+            <div className="opacity-0 group-hover:opacity-100 flex items-center justify-end shrink-0">
               <div className="relative">
                 <button
                   type="button"
@@ -127,7 +149,8 @@ export const ChecklistSection: React.FC<ChecklistSectionProps> = ({
               </button>
             </div>
           </div>
-        ))}
+        );
+        })}
 
         {isAddingItem ? (
           <div className="p-4 bg-input/40 border border-blue-500/30 rounded-2xl animate-in slide-in-from-bottom-2 duration-300">

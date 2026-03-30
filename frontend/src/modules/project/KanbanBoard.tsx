@@ -116,7 +116,7 @@ export const KanbanBoard = ({ columns, tickets, onTicketClick, onQuickAdd, isFul
       if (columnDragRef.current.columnId === 'virtual-due-column') return; // Don't move virtual column
 
       const rect = canvasRef.current.getBoundingClientRect();
-      const nextX = Math.max(-500, event.clientX - rect.left - columnDragRef.current.offsetX - workspaceOffset.x);
+      const nextX = Math.max(0, event.clientX - rect.left - columnDragRef.current.offsetX - workspaceOffset.x);
       const nextY = Math.max(8, event.clientY - rect.top - columnDragRef.current.offsetY - workspaceOffset.y);
       updateColumnLocal(columnDragRef.current.columnId, { posX: nextX, posY: nextY });
     };

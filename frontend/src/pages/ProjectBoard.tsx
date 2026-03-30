@@ -105,6 +105,7 @@ export default function ProjectBoard() {
   const [members, setMembers] = useState<TeamEntry[]>([]);
   const [expandedProjectId, setExpandedProjectId] = useState<string | null>(id || null);
   const boardMenuRef = useRef<HTMLDivElement>(null);
+  const canvasDropdownRef = useRef<HTMLDivElement>(null);
 
   const project = useMemo(() => projects.find((item) => item._id === id), [projects, id]);
 
@@ -131,6 +132,18 @@ export default function ProjectBoard() {
     document.addEventListener('mousedown', handler);
     return () => document.removeEventListener('mousedown', handler);
   }, [showBoardMenu]);
+
+  // Close canvas dropdown on outside click
+  useEffect(() => {
+    if (!showCanvasColors) return;
+    const handler = (e: MouseEvent) => {
+      if (canvasDropdownRef.current && !canvasDropdownRef.current.contains(e.target as Node)) {
+        setShowCanvasColors(false);
+      }
+    };
+    document.addEventListener('mousedown', handler);
+    return () => document.removeEventListener('mousedown', handler);
+  }, [showCanvasColors]);
 
   useEffect(() => {
     fetchProjects();
@@ -558,9 +571,6 @@ export default function ProjectBoard() {
                 </div>
 
                 <div className="flex items-center gap-2">
-                  {showCanvasColors && (
-                    <div className="fixed inset-0 z-40" onClick={() => { setShowCanvasColors(false); }} />
-                  )}
                   <div className="relative">
                     <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-white/80" />
                     <input
@@ -586,7 +596,7 @@ export default function ProjectBoard() {
                       Paste board
                     </button>
                   )}
-                  <div className="relative">
+                  <div ref={canvasDropdownRef} className="relative">
                     <button onClick={() => { setShowBoardMenu(false); setShowCanvasColors((value) => !value); }} className="h-10 px-4 rounded-xl bg-white/20 border border-white/20 text-sm font-bold hover:bg-white/30 transition-all shadow-sm relative z-50">
                       <Palette className="w-4 h-4 inline mr-1" />
                       Canvas

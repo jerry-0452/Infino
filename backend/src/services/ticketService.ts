@@ -569,7 +569,7 @@ export const updateChecklistItemService = async (ticketId: string, itemId: strin
     const newUsers = update.assignedUsers.filter((u: string) => !oldUsers.includes(u));
     newUsers.forEach((uid: string) => {
       if (uid !== String(userId)) {
-        notifyUser(uid, ticket.organizationId, 'ASSIGNMENT', `MISSION SPECIFIC: You were assigned to a secure checklist on ${ticket.title}: ${item.title}`, ticketId, 'Checklist Assignment');
+        notifyUser(uid, ticket.organizationId, 'CHECKLIST_ASSIGNMENT', `You were assigned to checklist item "${item.title}" on ticket: ${ticket.title}`, ticketId, 'Checklist Assignment');
       }
     });
   }
