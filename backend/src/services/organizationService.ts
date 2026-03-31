@@ -116,7 +116,18 @@ export const getMemberProductivityService = async (orgId: string) => {
 
   return summaries;
 };
-export const updateMemberRoleService = async (orgId: string, id: string, role: string, designation?: string, type: 'MEMBER' | 'INVITE' = 'MEMBER') => {
+export const updateMemberRoleService = async (orgId: string, id: string, role: string, designation?: string, type: 'MEMBER' | 'INVITE' = 'MEMBER', requestingUserId?: string) => {
+  // Check if the requesting user is a MEMBER (not ADMIN) - they cannot change permissions
+  if (requestingUserId) {
+    const requestingUser = await User.findOne({ _id: requestingUserId, 'memberships.organizationId': orgId });
+    if (requestingUser) {
+      const membership = requestingUser.memberships.find(m => m.organizationId.toString() === orgId.toString());
+      if (membership?.role === 'MEMBER') {
+        throw new CustomError('Members cannot modify roles or permissions. Only admins can perform this action.', HTTP_STATUS.FORBIDDEN);
+      }
+    }
+  }
+
   if (type === 'MEMBER') {
     const user = await User.findOne({ _id: id, 'memberships.organizationId': orgId });
     if (!user) throw new CustomError('Member not found in organization', HTTP_STATUS.NOT_FOUND);

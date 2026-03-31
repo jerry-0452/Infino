@@ -168,7 +168,7 @@ export const TicketHeaderSection: React.FC<TicketHeaderSectionProps> = ({
           type="button"
           disabled={saving}
           onClick={() => isEditing ? handleSaveEdit() : setIsEditing(true)} 
-          className={cn("h-10 px-5 rounded-2xl text-[10px] font-black uppercase tracking-wider transition-all flex items-center gap-2", isEditing ? "bg-blue-600 text-white shadow-lg active:scale-95" : "bg-card text-main hover:bg-input border border-main")}
+          className={cn("h-10 px-5 rounded-2xl text-[10px] font-black uppercase tracking-wider transition-all flex items-center gap-2", isEditing ? "bg-blue-600 text-white shadow-lg active:scale-95" : "bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-white hover:bg-slate-300 dark:hover:bg-slate-600 border border-slate-300 dark:border-slate-600")}
         >
           {saving ? <Loader2 className="w-3 h-3 animate-spin" /> : <Edit2 className="w-3 h-3" />}
           {isEditing ? 'Save' : 'Edit'}

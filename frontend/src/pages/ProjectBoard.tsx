@@ -18,6 +18,7 @@ import { Plus, Search, Loader2, MoreHorizontal, ArchiveRestore, Trash2, LayoutGr
 import api from '../services/api';
 import type { TeamEntry, Sprint } from '../types';
 import { ConfirmationModal } from '../components/common/ConfirmationModal';
+import { useToastStore } from '../store/toastStore';
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
 
@@ -100,6 +101,7 @@ export default function ProjectBoard() {
   const [historyDeleteTicketId, setHistoryDeleteTicketId] = useState<string | null>(null);
   const [isHistoryDeleting, setIsHistoryDeleting] = useState(false);
   const [isFullScreen, setIsFullScreen] = useState(false);
+  const [isSidePanelCollapsed, setIsSidePanelCollapsed] = useState(false);
   const [showFullscreenSwitcher, setShowFullscreenSwitcher] = useState(false);
   const [switcherTab, setSwitcherTab] = useState<'BOARDS' | 'TEAMS'>('BOARDS');
   const [members, setMembers] = useState<TeamEntry[]>([]);
@@ -297,9 +299,24 @@ export default function ProjectBoard() {
 
   const handleAddColumn = async () => {
     if (!newColumnName.trim() || !id || !activeBoard?._id) return;
+    
+    const { addToast } = useToastStore.getState();
+    
+    // Check for duplicate column name in the same board
+    const normalizedName = newColumnName.trim().toUpperCase();
+    const duplicateExists = columns.some(col => col.name.toUpperCase() === normalizedName);
+    if (duplicateExists) {
+      addToast({
+        type: 'error',
+        title: 'Duplicate Column',
+        message: `A column with the name "${normalizedName}" already exists in this board. Please use a different name.`
+      });
+      return;
+    }
+    
     try {
       const res: any = await api.post(`/columns/${id}`, {
-        name: newColumnName.trim().toUpperCase(),
+        name: normalizedName,
         order: columns.length,
         boardId: activeBoard._id,
         posX: columns.length * 272,
@@ -309,8 +326,25 @@ export default function ProjectBoard() {
         addColumnLocal(res.data);
         setNewColumnName('');
         setShowColumnCreator(false);
+        addToast({
+          type: 'success',
+          title: 'Column Created',
+          message: `Column "${normalizedName}" has been created successfully.`
+        });
+      } else if (res.message) {
+        addToast({
+          type: 'error',
+          title: 'Error',
+          message: res.message
+        });
       }
-    } catch {}
+    } catch (err: any) {
+      addToast({
+        type: 'error',
+        title: 'Error',
+        message: err?.message || 'Failed to create column'
+      });
+    }
   };
 
   const handlePasteColumn = async () => {
@@ -409,18 +443,34 @@ export default function ProjectBoard() {
             isFullScreen && "rounded-none border-none bg-transparent"
           )}>
             {!isFullScreen && (
-              <aside className="w-[250px] shrink-0 bg-[#1c3156] text-white p-4 flex flex-col border-r border-white/10">
+              <aside className={cn(
+                "shrink-0 bg-[#1c3156] text-white flex flex-col border-r border-white/10 transition-all duration-300",
+                isSidePanelCollapsed ? "w-12 p-2" : "w-[250px] p-4"
+              )}>
                 <div className="flex items-center justify-between mb-4">
-                  <div className="flex items-center gap-2 font-semibold">
-                    <LayoutGrid className="w-4 h-4" />
-                    {activeBoard?.name || 'Boards'}
+                  {!isSidePanelCollapsed && (
+                    <div className="flex items-center gap-2 font-semibold">
+                      <LayoutGrid className="w-4 h-4" />
+                      {activeBoard?.name || 'Boards'}
+                    </div>
+                  )}
+                  <div className={cn("flex items-center gap-1", isSidePanelCollapsed && "flex-col")}>
+                    {!isSidePanelCollapsed && (
+                      <button onClick={() => setShowBoardCreator((value) => !value)} className="p-1 rounded hover:bg-white/10" title="Add Board">
+                        <Plus className="w-4 h-4" />
+                      </button>
+                    )}
+                    <button 
+                      onClick={() => setIsSidePanelCollapsed(!isSidePanelCollapsed)} 
+                      className="p-1 rounded hover:bg-white/10"
+                      title={isSidePanelCollapsed ? "Expand Panel" : "Collapse Panel"}
+                    >
+                      <ChevronDown className={cn("w-4 h-4 transition-transform", isSidePanelCollapsed ? "rotate-[-90deg]" : "rotate-90")} />
+                    </button>
                   </div>
-                  <button onClick={() => setShowBoardCreator((value) => !value)} className="p-1 rounded hover:bg-white/10">
-                    <Plus className="w-4 h-4" />
-                  </button>
                 </div>
 
-                {showBoardCreator && (
+                {showBoardCreator && !isSidePanelCollapsed && (
                   <div className="mb-3 space-y-2">
                     <input
                       className="w-full h-9 rounded-lg bg-black/20 border border-white/10 px-3 text-sm text-white outline-none placeholder:text-white/50"
@@ -435,21 +485,39 @@ export default function ProjectBoard() {
                   </div>
                 )}
 
-                <div className="space-y-2 overflow-y-auto custom-scrollbar">
-                  {boards.map((board) => (
-                    <button
-                      key={board._id}
-                      onClick={() => setActiveBoard(board)}
-                      className={`w-full text-left rounded-xl px-3 py-3 transition border ${activeBoard?._id === board._id ? 'bg-white/10 border-white/20' : 'bg-transparent border-transparent hover:bg-white/5'}`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-sm font-semibold truncate text-white">{board.name}</span>
-                        <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: board.color || DEFAULT_BOARD_COLOR }} />
-                      </div>
-                      {board.description && <p className="text-xs text-white/60 mt-1 line-clamp-2">{board.description}</p>}
-                    </button>
-                  ))}
-                </div>
+                {!isSidePanelCollapsed ? (
+                  <div className="space-y-2 overflow-y-auto custom-scrollbar flex-1">
+                    {boards.map((board) => (
+                      <button
+                        key={board._id}
+                        onClick={() => setActiveBoard(board)}
+                        className={`w-full text-left rounded-xl px-3 py-3 transition border ${activeBoard?._id === board._id ? 'bg-white/10 border-white/20' : 'bg-transparent border-transparent hover:bg-white/5'}`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-sm font-semibold truncate text-white">{board.name}</span>
+                          <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: board.color || DEFAULT_BOARD_COLOR }} />
+                        </div>
+                        {board.description && <p className="text-xs text-white/60 mt-1 line-clamp-2">{board.description}</p>}
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="space-y-2 overflow-y-auto flex-1">
+                    {boards.map((board) => (
+                      <button
+                        key={board._id}
+                        onClick={() => setActiveBoard(board)}
+                        className={cn(
+                          "w-8 h-8 rounded-lg flex items-center justify-center transition border",
+                          activeBoard?._id === board._id ? 'bg-white/10 border-white/20' : 'bg-transparent border-transparent hover:bg-white/5'
+                        )}
+                        title={board.name}
+                      >
+                        <span className="w-3 h-3 rounded-full" style={{ backgroundColor: board.color || DEFAULT_BOARD_COLOR }} />
+                      </button>
+                    ))}
+                  </div>
+                )}
               </aside>
             )}
             <section className="flex-1 min-w-0 flex flex-col bg-transparent">

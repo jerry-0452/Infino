@@ -51,16 +51,25 @@ export const useNotificationSocket = () => {
     
     // Join user-specific room for notifications
     socket.emit('join', user._id);
+    
+    // Also join organization room for org-wide notifications
+    const orgId = user.memberships?.[0]?.organizationId;
+    if (orgId) {
+      socket.emit('join-org', orgId);
+    }
 
     const handleNotification = (data: any) => {
+      // Only show notification if it's for the current user
+      if (data.recipientId && data.recipientId !== user._id) return;
+      
       console.log('--- Socket Notification Received ---', data);
       addToast(data);
       
-      // Play a subtle notification sound (optional, but premium feel)
+      // Play a subtle notification sound
       try {
         const audio = new Audio('/notification.mp3'); 
         audio.volume = 0.2;
-        audio.play().catch(() => {}); // Autoplay might be blocked
+        audio.play().catch(() => {});
       } catch {}
     };
 

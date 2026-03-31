@@ -173,11 +173,11 @@ export default function SettingsPage() {
                   onClick={() => setActiveTab(tab.id)}
                   className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all text-sm ${
                     activeTab === tab.id
-                      ? 'bg-[var(--accent)]/10 text-[var(--accent)] font-semibold border border-[var(--accent)]/20'
-                      : 'text-muted hover:bg-input'
+                      ? 'bg-blue-500/10 text-blue-600 font-semibold border border-blue-500/20'
+                      : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
                   }`}
                 >
-                  <tab.icon className="w-4 h-4" />
+                  <tab.icon className={`w-4 h-4 ${activeTab === tab.id ? 'text-blue-600' : 'text-slate-500 dark:text-slate-400'}`} />
                   {tab.label}
                   <ChevronRight className="w-3.5 h-3.5 ml-auto opacity-40" />
                 </button>

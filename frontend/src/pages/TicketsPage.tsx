@@ -506,9 +506,9 @@ export default function TicketsPage() {
                     ))}
                   </div>
                 ) : (
-                 <div className="bg-card border border-main rounded-2xl overflow-hidden animate-in slide-in-from-bottom-4 duration-500">
+                 <div className="bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl overflow-hidden animate-in slide-in-from-bottom-4 duration-500">
                    <table className="w-full text-left">
-                     <thead className="bg-input/50 border-b border-main text-[11px] font-black uppercase tracking-widest text-muted">
+                     <thead className="bg-slate-200 dark:bg-slate-800 border-b border-slate-300 dark:border-slate-700 text-[11px] font-black uppercase tracking-widest text-slate-600 dark:text-slate-300">
                        <tr>
                          <th className="px-6 py-4">Status</th>
                          <th className="px-6 py-4">Title</th>
@@ -517,20 +517,20 @@ export default function TicketsPage() {
                          <th className="px-6 py-4 text-right">Action</th>
                        </tr>
                      </thead>
-                     <tbody className="divide-y divide-border-main">
+                     <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
                        {enrichedTickets.map((ticket) => {
                          const tp = getPriorityTheme(ticket.priority, priorities);
                          return (
                            <tr
                              key={ticket._id}
-                             className="hover:bg-input/30 cursor-pointer transition-all group"
+                             className="hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer transition-all group"
                              onClick={() => setSelectedTicketId({ id: ticket._id })}
                            >
                              <td className="px-6 py-4">
-                               <span className="text-[10px] font-black uppercase tracking-tighter px-2 py-1 bg-input border border-main rounded-full">{ticket.status}</span>
+                               <span className="text-[10px] font-black uppercase tracking-tighter px-2 py-1 bg-slate-200 dark:bg-slate-700 border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 rounded-full">{ticket.status}</span>
                              </td>
                              <td className="px-6 py-4">
-                               <span className="text-sm font-bold text-main">{ticket.title}</span>
+                               <span className="text-sm font-bold text-slate-800 dark:text-white">{ticket.title}</span>
                              </td>
                              <td className="px-6 py-4">
                                <div className="flex items-center gap-2">
@@ -539,12 +539,12 @@ export default function TicketsPage() {
                                </div>
                              </td>
                              <td className="px-6 py-4">
-                               <span className="text-[10px] font-black text-muted uppercase tracking-widest">{(ticket as any).scope || 'General'}</span>
+                               <span className="text-[10px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-widest">{(ticket as any).scope || 'General'}</span>
                              </td>
                              <td className="px-6 py-4 text-right">
                                <button
                                  onClick={(e) => { e.stopPropagation(); setDeleteTargetId(ticket._id); }}
-                                 className="p-2 text-muted/30 hover:text-red-500 hover:bg-red-500/10 rounded-lg transition-all"
+                                 className="p-2 text-slate-400 hover:text-red-500 hover:bg-red-500/10 rounded-lg transition-all"
                                >
                                  <Trash2 className="w-4 h-4" />
                                </button>

@@ -54,10 +54,10 @@ export const TicketMetadataSection: React.FC<TicketMetadataSectionProps> = ({
           <label className="text-[10px] font-black uppercase tracking-widest text-muted ml-1">Status</label>
           <button 
             data-picker-trigger
-            onClick={() => setShowStatusPicker(!showStatusPicker)}
-            className="w-full h-12 bg-input border border-main rounded-2xl px-4 flex items-center justify-between hover:border-blue-500/50 transition-all"
+            onClick={(e) => { e.stopPropagation(); setShowStatusPicker(!showStatusPicker); }}
+            className="w-full h-12 bg-input border border-main rounded-2xl px-4 flex items-center justify-between hover:border-blue-500/50 transition-all cursor-pointer"
           >
-            <div className="flex items-center gap-2 pointer-events-none">
+            <div className="flex items-center gap-2">
               <div className="w-2 h-2 rounded-full bg-blue-500 shadow-[0_0_8px_rgba(59,130,246,0.5)]" />
               <span className="text-xs font-black uppercase">{ticket.status || 'To Do'}</span>
             </div>
@@ -79,10 +79,10 @@ export const TicketMetadataSection: React.FC<TicketMetadataSectionProps> = ({
           <label className="text-[10px] font-black uppercase tracking-widest text-muted ml-1">Priority</label>
           <button 
             data-picker-trigger
-            onClick={() => setShowPriorityPicker(!showPriorityPicker)}
-            className="w-full h-12 bg-input border border-main rounded-2xl px-4 flex items-center justify-between hover:border-blue-500/50 transition-all"
+            onClick={(e) => { e.stopPropagation(); setShowPriorityPicker(!showPriorityPicker); }}
+            className="w-full h-12 bg-input border border-main rounded-2xl px-4 flex items-center justify-between hover:border-blue-500/50 transition-all cursor-pointer"
           >
-            <div className="flex items-center gap-2 pointer-events-none">
+            <div className="flex items-center gap-2">
               <div className={cn("w-2 h-2 rounded-full", prioTheme.dot)} />
               <span className="text-xs font-black uppercase">{prioTheme.label}</span>
             </div>
@@ -113,10 +113,10 @@ export const TicketMetadataSection: React.FC<TicketMetadataSectionProps> = ({
           <label className="text-[10px] font-black uppercase tracking-widest text-muted ml-1">Scope</label>
           <button 
             data-picker-trigger
-            onClick={() => setShowScopePicker(!showScopePicker)}
-            className="w-full h-12 bg-input border border-main rounded-2xl px-4 flex items-center justify-between hover:border-blue-500/50 transition-all"
+            onClick={(e) => { e.stopPropagation(); setShowScopePicker(!showScopePicker); }}
+            className="w-full h-12 bg-input border border-main rounded-2xl px-4 flex items-center justify-between hover:border-blue-500/50 transition-all cursor-pointer"
           >
-            <div className="flex items-center gap-2 pointer-events-none">
+            <div className="flex items-center gap-2">
               {(() => {
                 const scopeItem = scopes.find(s => s.name === ticket.scope);
                 const IconComp = ICON_MAP[scopeItem?.icon as string || 'Activity'] || Activity;
@@ -165,8 +165,8 @@ export const TicketMetadataSection: React.FC<TicketMetadataSectionProps> = ({
           <div className="flex-1 min-w-[240px] relative" data-picker-dropdown="sprint">
             <button 
               data-picker-trigger
-              onClick={() => setShowSprintPicker(!showSprintPicker)}
-              className="w-full h-12 bg-input border border-main rounded-2xl px-4 flex items-center justify-between hover:border-blue-500/50 transition-all"
+              onClick={(e) => { e.stopPropagation(); setShowSprintPicker(!showSprintPicker); }}
+              className="w-full h-12 bg-input border border-main rounded-2xl px-4 flex items-center justify-between hover:border-blue-500/50 transition-all cursor-pointer"
             >
               <div className="flex items-center gap-2">
                 <Activity className={cn("w-3.5 h-3.5", ticket.sprintId ? "text-blue-600 fill-current" : "text-muted")} />

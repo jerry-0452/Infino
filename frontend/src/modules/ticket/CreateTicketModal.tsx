@@ -169,6 +169,9 @@ export const CreateTicketModal = ({ isOpen, onClose, projectId: initialProjectId
         }
       }
 
+      // Find the column that matches the selected status to send columnId directly
+      const selectedColumn = columns.find(c => c.name === status || c.name.toUpperCase() === status.toUpperCase());
+      
       const payload: Record<string, unknown> = {
         title: title.trim(),
         description: description.trim(),
@@ -176,7 +179,7 @@ export const CreateTicketModal = ({ isOpen, onClose, projectId: initialProjectId
         scope,
         projectId: selectedProjectId,
         boardId: selectedBoardId,
-        ...(initialColumnId ? { columnId: initialColumnId } : {}),
+        columnId: initialColumnId || selectedColumn?._id || undefined,
         color: ticketColor,
         status: status || 'TO DO',
         attachedFiles: uploadedFileUrls,

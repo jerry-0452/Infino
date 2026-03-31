@@ -166,7 +166,7 @@ export default function DashboardOverview() {
                <div className="flex items-center gap-3">
                   <button
                      onClick={() => setProjectModal(true)}
-                     className="h-9 px-4 bg-card border border-main text-main rounded-md text-sm font-semibold hover:bg-input transition flex items-center gap-2"
+                     className="h-9 px-4 bg-slate-200 dark:bg-slate-700 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-white rounded-md text-sm font-semibold hover:bg-slate-300 dark:hover:bg-slate-600 transition flex items-center gap-2"
                   >
                      <Plus className="w-4 h-4" /> 
                      New Project
@@ -182,7 +182,7 @@ export default function DashboardOverview() {
                </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-4 bg-card p-4 rounded-2xl border border-main">
+            <div className="flex flex-wrap items-center gap-4 bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-700">
                <div className="flex items-center gap-2 text-xs font-bold text-muted uppercase tracking-wider mr-2">
                   <Layout className="w-4 h-4" />
                   Context:
@@ -225,9 +225,9 @@ export default function DashboardOverview() {
 
           {/* KPI Cards */}
           {selectedProjectId && selectedBoardId ? (
-            <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5 gap-4 animate-in fade-in slide-in-from-bottom-2 duration-500">
-               {stats.map((stat, i) => (
-                 <div key={i} className="bg-card border border-main p-5 rounded-2xl flex items-center justify-between hover:border-[var(--accent)] hover:shadow-xl hover:shadow-blue-500/5 transition-all group">
+            <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5 gap-4">
+               {stats.map((stat) => (
+                 <div key={stat.label} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-5 rounded-2xl flex items-center justify-between hover:border-blue-500/50 hover:shadow-lg transition-all group">
                     <div className="min-w-0 flex-1">
                        <p className="text-[10px] font-black text-muted uppercase tracking-[0.15em] mb-1 opacity-70 group-hover:opacity-100 transition-opacity truncate">{stat.label}</p>
                        <p className="text-3xl font-black text-main tabular-nums leading-none tracking-tighter">{stat.val}</p>
@@ -252,7 +252,7 @@ export default function DashboardOverview() {
                )}
             </section>
           ) : (
-            <section className="py-20 border-2 border-dashed border-main rounded-3xl flex flex-col items-center justify-center text-center px-6 bg-card/50">
+            <section className="py-20 border-2 border-dashed border-slate-300 dark:border-slate-700 rounded-3xl flex flex-col items-center justify-center text-center px-6 bg-slate-50 dark:bg-slate-900/50">
                <div className="w-20 h-20 bg-blue-50 dark:bg-blue-900/20 rounded-3xl flex items-center justify-center text-blue-600 mb-6">
                   <Layout className="w-10 h-10" />
                </div>
@@ -276,7 +276,7 @@ export default function DashboardOverview() {
           )}
 
           {projects.length > 0 && (
-            <section className="bg-card border border-main rounded-2xl p-7 shadow-sm transition-all animate-in fade-in slide-in-from-bottom-5 duration-700">
+            <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl p-7 shadow-sm transition-colors">
               <div className="flex items-center justify-between mb-8">
                 <div className="flex items-center gap-3">
                   <div className="w-10 h-10 bg-[var(--accent)]/10 rounded-xl flex items-center justify-center">
@@ -294,8 +294,8 @@ export default function DashboardOverview() {
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-                <div className="group rounded-2xl bg-input/50 border border-main p-6 transition-all hover:bg-card hover:shadow-lg hover:-translate-y-1">
-                  <p className="text-[10px] font-black text-muted uppercase tracking-[0.15em] mb-4">Total Ecosystem</p>
+                <div className="group rounded-2xl bg-slate-100 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 p-6 transition-all hover:bg-white dark:hover:bg-slate-800 hover:shadow-lg hover:-translate-y-1">
+                  <p className="text-[10px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-[0.15em] mb-4">Total Ecosystem</p>
                   <div className="flex items-end justify-between">
                     <div>
                       <span className="text-4xl font-black text-main leading-none tracking-tighter">{projects.length}</span>
@@ -308,8 +308,8 @@ export default function DashboardOverview() {
                   </div>
                 </div>
 
-                <div className="group rounded-2xl bg-input/50 border border-main p-6 transition-all hover:bg-card hover:shadow-lg hover:-translate-y-1">
-                  <p className="text-[10px] font-black text-muted uppercase tracking-[0.15em] mb-4">Missions Loaded</p>
+                <div className="group rounded-2xl bg-slate-100 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 p-6 transition-all hover:bg-white dark:hover:bg-slate-800 hover:shadow-lg hover:-translate-y-1">
+                  <p className="text-[10px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-[0.15em] mb-4">Missions Loaded</p>
                   <div className="flex items-end justify-between">
                     <div>
                       <span className="text-4xl font-black text-main leading-none tracking-tighter">{tickets.length}</span>
@@ -324,8 +324,8 @@ export default function DashboardOverview() {
                   </div>
                 </div>
 
-                <div className="group rounded-2xl bg-input/50 border border-main p-6 transition-all hover:bg-card hover:shadow-lg hover:-translate-y-1 md:col-span-2">
-                  <p className="text-[10px] font-black text-muted uppercase tracking-[0.15em] mb-4">Execution Status</p>
+                <div className="group rounded-2xl bg-slate-100 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 p-6 transition-all hover:bg-white dark:hover:bg-slate-800 hover:shadow-lg hover:-translate-y-1 md:col-span-2">
+                  <p className="text-[10px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-[0.15em] mb-4">Execution Status</p>
                   <div className="grid grid-cols-2 gap-4 mt-2">
                     <div className="flex items-start gap-3">
                       <div className="w-8 h-8 rounded-lg bg-sky-50 dark:bg-sky-950/20 flex items-center justify-center text-sky-500">

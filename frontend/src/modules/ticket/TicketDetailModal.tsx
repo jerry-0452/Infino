@@ -13,6 +13,7 @@ import { TicketMetadataSection } from './TicketMetadataSection';
 import { useSprintStore } from '../../store/sprintStore';
 import { useAuthStore } from '../../store/authStore';
 import { useMetadataStore } from '../../store/metadataStore';
+import { useTicketStore } from '../../store/ticketStore';
 import { ConfirmationModal } from '../../components/common/ConfirmationModal';
 import { 
   updateTicket as apiUpdateTicket, 
@@ -100,6 +101,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticketId, 
   const { priorities, scopes, statuses } = useMetadataStore();
   const { sprints } = useSprintStore();
   const modalRef = useRef<HTMLDivElement>(null);
+  const [boardColumns, setBoardColumns] = useState<any[]>([]);
 
   const fetchTicketData = useCallback(async (id: string) => {
     try {
@@ -124,6 +126,18 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticketId, 
           setMemberResults(projectRes.data.members?.map((m: any) => m.userId) || []);
         }
         setLoadingMembers(false);
+        
+        // Fetch board columns for status dropdown
+        if (data.projectId && data.boardId) {
+          try {
+            const colRes: any = await import('../../services/api').then(m => m.default.get(`/columns/${data.projectId}`, { params: { boardId: data.boardId } }));
+            if (colRes.success) {
+              setBoardColumns(colRes.data);
+            }
+          } catch (e) {
+            console.error('Failed to fetch columns', e);
+          }
+        }
       }
     } catch (err) {
       console.error("Fetch ticket fail", err);
@@ -143,6 +157,8 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticketId, 
       if (res.success) {
         setTicket(res.data);
         onUpdate?.(res.data);
+        // Update local store immediately for real-time UI update
+        useTicketStore.getState().updateTicketLocal(ticket._id, res.data);
         
         const actRes = await getTicketActivity(ticket._id);
         if (actRes.success) setActivities(actRes.data);
@@ -160,6 +176,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticketId, 
       if (res.success) {
         setTicket(res.data);
         onUpdate?.(res.data);
+        useTicketStore.getState().updateTicketLocal(ticket._id, res.data);
         setIsEditing(false);
         const actRes = await getTicketActivity(ticket._id);
         if (actRes.success) setActivities(actRes.data);
@@ -185,6 +202,8 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticketId, 
     try {
       const res = await apiDeleteTicket(ticket._id);
       if (res.success) {
+        // Update local state immediately so UI reflects the change
+        useTicketStore.getState().deleteTicketAction(ticket._id);
         onClose();
         setShowDeleteConfirm(false);
       }
@@ -351,18 +370,24 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticketId, 
     
     const target = e.target as HTMLElement;
     
-    // Logic to close pickers
-    if (!target.closest('[data-picker-dropdown]') && !target.closest('[data-picker-trigger]')) {
-      setShowStatusPicker(false);
-      setShowPriorityPicker(false);
-      setShowScopePicker(false);
-      setShowAssignPicker(false);
-      setShowSprintPicker(false);
+    // Don't close pickers if clicking on a trigger or inside a dropdown
+    const isPickerTrigger = target.closest('[data-picker-trigger]');
+    const isPickerDropdown = target.closest('[data-picker-dropdown]');
+    
+    if (isPickerTrigger || isPickerDropdown) {
+      // Don't close anything - let the onClick handler manage the state
+      return;
     }
+    
+    // Close all pickers when clicking outside
+    setShowStatusPicker(false);
+    setShowPriorityPicker(false);
+    setShowScopePicker(false);
+    setShowAssignPicker(false);
+    setShowSprintPicker(false);
 
     if (modalRef.current && !modalRef.current.contains(target)) {
-       const isPickerClick = target.closest('[data-picker-dropdown]');
-       if (!isPickerClick) onClose();
+       onClose();
     }
   }, [onClose, fullscreenImage, showShare, showReopenModal, showDeleteConfirm, showNoSprintConfirm]);
 
@@ -504,7 +529,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticketId, 
           </div>
 
           <TicketMetadataSection 
-            ticket={ticket} columns={statuses} priorities={priorities} scopes={scopes} allSprints={sprints}
+            ticket={ticket} columns={boardColumns.length > 0 ? boardColumns : statuses} priorities={priorities} scopes={scopes} allSprints={sprints}
             prioTheme={prioTheme} ICON_MAP={ICON_MAP}
             showStatusPicker={showStatusPicker} setShowStatusPicker={setShowStatusPicker}
             showPriorityPicker={showPriorityPicker} setShowPriorityPicker={setShowPriorityPicker}

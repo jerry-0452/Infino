@@ -31,6 +31,18 @@ export const createColumn = async (req: AuthRequest, res: Response) => {
   if (!orgId) throw new CustomError('Organization context required', HTTP_STATUS.FORBIDDEN);
   if (!name) throw new CustomError('Column name is required', HTTP_STATUS.BAD_REQUEST);
 
+  // Check for duplicate column name in the same board
+  const normalizedName = String(name).toUpperCase().trim();
+  const existingColumn = await TicketColumn.findOne({
+    boardId: String(boardId),
+    organizationId: String(orgId),
+    name: normalizedName
+  });
+  
+  if (existingColumn) {
+    throw new CustomError(`A column with the name "${normalizedName}" already exists in this board`, HTTP_STATUS.BAD_REQUEST);
+  }
+
   const column = await TicketColumn.create({
     name: String(name).toUpperCase().trim(),
     order: typeof order === 'number' ? order : 0,
@@ -55,7 +67,24 @@ export const updateColumn = async (req: AuthRequest, res: Response) => {
 
   // Only allow updating safe mutable presentation fields
   const updateData: Record<string, any> = {};
-  if (req.body.name) updateData.name = String(req.body.name).toUpperCase().trim();
+  
+  // If updating name, check for duplicates in the same board
+  if (req.body.name) {
+    const normalizedName = String(req.body.name).toUpperCase().trim();
+    const currentColumn = await TicketColumn.findById(columnId);
+    if (currentColumn) {
+      const existingColumn = await TicketColumn.findOne({
+        boardId: currentColumn.boardId,
+        organizationId: String(orgId),
+        name: normalizedName,
+        _id: { $ne: columnId }
+      });
+      if (existingColumn) {
+        throw new CustomError(`A column with the name "${normalizedName}" already exists in this board`, HTTP_STATUS.BAD_REQUEST);
+      }
+    }
+    updateData.name = normalizedName;
+  }
   if (typeof req.body.order === 'number') updateData.order = req.body.order;
   if (req.body.color) updateData.color = req.body.color;
   if (typeof req.body.posX === 'number') updateData.posX = req.body.posX;

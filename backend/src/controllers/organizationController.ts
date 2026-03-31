@@ -114,7 +114,8 @@ export const updateMemberRole = async (req: AuthRequest, res: Response) => {
     id, 
     value.role as string, 
     value.designation as string, 
-    value.type as 'MEMBER' | 'INVITE'
+    value.type as 'MEMBER' | 'INVITE',
+    req.user?.userId
   );
   sendResponse(res, HTTP_STATUS.OK, true, 'Member role/permission updated successfully', data);
 };

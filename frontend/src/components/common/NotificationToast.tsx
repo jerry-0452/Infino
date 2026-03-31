@@ -15,36 +15,69 @@ interface NotificationToastProps {
   onClose: (id: string) => void;
 }
 
-const TYPE_CONFIG: Record<string, { icon: any, color: string, bg: string, border: string }> = {
+const TYPE_CONFIG: Record<string, { icon: any, color: string, bg: string, border: string, titleColor: string }> = {
   'ASSIGNMENT': { 
     icon: ShieldCheck, 
     color: 'text-blue-500', 
     bg: 'bg-blue-500/10', 
-    border: 'border-blue-500/20' 
+    border: 'border-blue-500/20',
+    titleColor: 'text-blue-600 dark:text-blue-400'
   },
   'COMMENT': { 
     icon: MessageCircle, 
     color: 'text-emerald-500', 
     bg: 'bg-emerald-500/10', 
-    border: 'border-emerald-500/20' 
+    border: 'border-emerald-500/20',
+    titleColor: 'text-emerald-600 dark:text-emerald-400'
   },
   'STATUS_CHANGE': { 
     icon: ArrowRight, 
     color: 'text-amber-500', 
     bg: 'bg-amber-500/10', 
-    border: 'border-amber-500/20' 
+    border: 'border-amber-500/20',
+    titleColor: 'text-amber-600 dark:text-amber-400'
   },
   'URGENT': { 
     icon: AlertCircle, 
     color: 'text-red-500', 
     bg: 'bg-red-500/10', 
-    border: 'border-red-500/20' 
+    border: 'border-red-500/20',
+    titleColor: 'text-red-600 dark:text-red-400'
+  },
+  'success': { 
+    icon: ShieldCheck, 
+    color: 'text-emerald-500', 
+    bg: 'bg-emerald-500/10', 
+    border: 'border-emerald-500/20',
+    titleColor: 'text-emerald-600 dark:text-emerald-400'
+  },
+  'error': { 
+    icon: AlertCircle, 
+    color: 'text-red-500', 
+    bg: 'bg-red-500/10', 
+    border: 'border-red-500/20',
+    titleColor: 'text-red-600 dark:text-red-400'
+  },
+  'warning': { 
+    icon: AlertCircle, 
+    color: 'text-amber-500', 
+    bg: 'bg-amber-500/10', 
+    border: 'border-amber-500/20',
+    titleColor: 'text-amber-600 dark:text-amber-400'
+  },
+  'info': { 
+    icon: Bell, 
+    color: 'text-blue-500', 
+    bg: 'bg-blue-500/10', 
+    border: 'border-blue-500/20',
+    titleColor: 'text-blue-600 dark:text-blue-400'
   },
   'DEFAULT': { 
     icon: Bell, 
     color: 'text-slate-500', 
     bg: 'bg-slate-500/10', 
-    border: 'border-slate-500/20' 
+    border: 'border-slate-500/20',
+    titleColor: 'text-slate-600 dark:text-slate-400'
   }
 };
 
@@ -69,7 +102,7 @@ export const NotificationToast: React.FC<NotificationToastProps> = ({ toast, onC
   return (
     <div 
       className={cn(
-        "w-[340px] bg-card/95 backdrop-blur-xl border border-main rounded-3xl shadow-2xl overflow-hidden transition-all duration-500 ease-out transform",
+        "w-[340px] bg-white dark:bg-slate-900 backdrop-blur-xl border border-slate-200 dark:border-slate-700 rounded-3xl shadow-2xl overflow-hidden transition-all duration-500 ease-out transform",
         isVisible ? "translate-x-0 opacity-100" : "translate-x-full opacity-0"
       )}
     >
@@ -80,19 +113,19 @@ export const NotificationToast: React.FC<NotificationToastProps> = ({ toast, onC
         
         <div className="flex-1 min-w-0 flex flex-col justify-center">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[10px] font-black uppercase tracking-[0.2em] text-muted leading-none">
-              {toast.title || 'Notification'}
+            <span className={cn("text-[10px] font-black uppercase tracking-[0.2em] leading-none", config.titleColor)}>
+              {toast.title || 'Infino'}
             </span>
-            <span className="text-[9px] font-bold text-muted/40 uppercase">Just now</span>
+            <span className="text-[9px] font-bold text-slate-400 dark:text-slate-500 uppercase">Just now</span>
           </div>
-          <p className="text-xs font-bold text-main mt-1.5 leading-relaxed line-clamp-2">
+          <p className="text-xs font-bold text-slate-800 dark:text-white mt-1.5 leading-relaxed line-clamp-2">
             {toast.message}
           </p>
         </div>
 
         <button 
           onClick={handleClose}
-          className="w-8 h-8 rounded-xl hover:bg-input flex items-center justify-center text-muted hover:text-main transition-colors shrink-0"
+          className="w-8 h-8 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center text-slate-400 hover:text-slate-600 dark:hover:text-white transition-colors shrink-0"
         >
           <X className="w-4 h-4" />
         </button>

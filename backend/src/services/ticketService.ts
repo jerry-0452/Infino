@@ -90,12 +90,24 @@ const findMatchingColumnForStatus = async (params: {
     organizationId: params.organizationId,
   }).sort({ order: 1 }).lean();
 
-  return (
-    columns.find((column) => normalizeWorkflowName(column.name) === normalizedStatus) ||
-    columns.find((column) => normalizeWorkflowName(column.name).includes(normalizedStatus)) ||
-    columns.find((column) => normalizedStatus.includes(normalizeWorkflowName(column.name))) ||
-    null
-  );
+  // First try exact match (normalized)
+  const exactMatch = columns.find((column) => normalizeWorkflowName(column.name) === normalizedStatus);
+  if (exactMatch) return exactMatch;
+
+  // Then try partial matches - but be more strict to avoid false positives
+  // "inprogress" should not match "done"
+  for (const column of columns) {
+    const normalizedColName = normalizeWorkflowName(column.name);
+    // Only match if one contains the other AND they share significant overlap
+    if (normalizedColName === normalizedStatus) return column;
+    if (normalizedColName.length > 3 && normalizedStatus.length > 3) {
+      if (normalizedColName.includes(normalizedStatus) || normalizedStatus.includes(normalizedColName)) {
+        return column;
+      }
+    }
+  }
+
+  return null;
 };
 
 /**

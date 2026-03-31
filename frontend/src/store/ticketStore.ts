@@ -60,7 +60,8 @@ export const useTicketStore = create<TicketState>((set) => ({
   }),
 
   fetchTickets: async (filters: any = {}) => {
-    set({ loading: true, error: null });
+    // Don't set loading to true to prevent UI flickering on frequent fetches
+    set({ error: null });
     try {
       const res = await getTickets(filters);
       if (res.success) {

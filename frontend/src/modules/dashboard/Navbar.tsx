@@ -160,7 +160,7 @@ export const Navbar = ({ onNewTicket }: { onNewTicket?: () => void }) => {
              onClick={() => setShowNotifications(!showNotifications)}
              className={cn(
                "relative p-2 rounded-xl transition-all",
-               showNotifications ? "bg-input text-blue-500 shadow-inner" : "text-muted hover:bg-input hover:text-main"
+               showNotifications ? "bg-blue-500/10 text-blue-500 shadow-inner" : "text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-700 dark:hover:text-white"
              )}
            >
              <Bell className="w-4.5 h-4.5" />
@@ -192,15 +192,15 @@ export const Navbar = ({ onNewTicket }: { onNewTicket?: () => void }) => {
           </button>
 
           {showThemePicker && (
-            <div className="absolute right-0 top-full mt-2 w-48 bg-card border border-main rounded-2xl shadow-2xl z-50 p-1.5 overflow-hidden animate-in fade-in slide-in-from-top-2">
-              <p className="text-[9px] font-black text-muted uppercase tracking-[0.2em] px-2.5 py-2">Appearance</p>
+            <div className="absolute right-0 top-full mt-2 w-48 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl z-50 p-1.5 overflow-hidden">
+              <p className="text-[9px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-[0.2em] px-2.5 py-2">Appearance</p>
               {THEMES.map(t => (
                 <button
                   key={t.id}
                   onClick={() => { setTheme(t.id); setShowThemePicker(false); }}
                   className={cn(
-                    "w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-[11px] font-bold transition-all mb-0.5",
-                    theme === t.id ? "bg-blue-600 text-white" : "text-main hover:bg-input"
+                    "w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-[11px] font-bold transition-all mb-0.5 cursor-pointer",
+                    theme === t.id ? "bg-blue-600 text-white" : "text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
                   )}
                 >
                   <span className="w-3.5 h-3.5 rounded-full border border-black/10 shrink-0" style={{ backgroundColor: t.bg }} />
@@ -218,7 +218,7 @@ export const Navbar = ({ onNewTicket }: { onNewTicket?: () => void }) => {
             onClick={() => setShowProfileMenu(!showProfileMenu)}
             className={cn(
               "flex items-center gap-2 p-1 rounded-xl border transition-all",
-              showProfileMenu ? "border-blue-500 bg-blue-500/5 ring-4 ring-blue-500/5" : "border-transparent hover:bg-input"
+              showProfileMenu ? "border-blue-500 bg-blue-500/5 ring-4 ring-blue-500/5" : "border-transparent hover:bg-slate-100 dark:hover:bg-slate-800"
             )}
           >
             <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center text-white font-black text-[11px] shadow-lg shadow-blue-500/20 overflow-hidden relative">
@@ -251,9 +251,9 @@ export const Navbar = ({ onNewTicket }: { onNewTicket?: () => void }) => {
                  </div>
 
                  <div className="space-y-1.5">
-                    <div className="flex flex-col bg-card/60 rounded-xl p-2 border border-main/50">
-                       <span className="text-[8px] font-black text-muted uppercase tracking-[0.2em]">Security Access</span>
-                       <span className="text-[10px] font-bold text-main truncate mt-0.5">{user?.email}</span>
+                    <div className="flex flex-col bg-slate-100 dark:bg-slate-800 rounded-xl p-2 border border-slate-200 dark:border-slate-700">
+                       <span className="text-[8px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-[0.2em]">Security Access</span>
+                       <span className="text-[10px] font-bold text-slate-800 dark:text-white truncate mt-0.5">{user?.email}</span>
                     </div>
                  </div>
                </div>
@@ -261,7 +261,7 @@ export const Navbar = ({ onNewTicket }: { onNewTicket?: () => void }) => {
                <div className="p-1 space-y-1">
                   <button 
                     onClick={() => { navigate('/settings'); setShowProfileMenu(false); }}
-                    className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-bold text-main hover:bg-input transition-all"
+                    className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all"
                   >
                     <Settings className="w-4 h-4 text-blue-500" />
                     System Settings

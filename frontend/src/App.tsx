@@ -65,11 +65,20 @@ const AppRoutes = () => (
 
 import { NotificationContainer } from './components/common/NotificationToast';
 import { useNotificationSocket } from './hooks/useNotificationSocket';
+import { useToastStore } from './store/toastStore';
 
 export default function App() {
   const { loading, token, currentOrg, setOrg } = useAuthStore();
   const { theme, isProjectModalOpen, setProjectModal, isTicketModalOpen, setTicketModal } = useUIStore();
-  const { toasts, removeToast } = useNotificationSocket();
+  const { toasts: notificationToasts, removeToast: removeNotificationToast } = useNotificationSocket();
+  const { toasts: appToasts, removeToast: removeAppToast } = useToastStore();
+  
+  // Combine notification toasts and app toasts
+  const allToasts = [...notificationToasts, ...appToasts.map(t => ({ ...t, type: t.type }))];
+  const handleRemoveToast = (id: string) => {
+    removeNotificationToast(id);
+    removeAppToast(id);
+  };
 
   useEffect(() => {
     const darkThemes = ['dark', 'soft_dark', 'nord', 'dracula', 'synthwave', 'mocha'];
@@ -111,7 +120,7 @@ export default function App() {
             isOpen={isTicketModalOpen}
             onClose={() => setTicketModal(false)}
           />
-          <NotificationContainer toasts={toasts} removeToast={removeToast} />
+          <NotificationContainer toasts={allToasts} removeToast={handleRemoveToast} />
         </>
       )}
     </HashRouter>

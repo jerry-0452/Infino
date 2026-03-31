@@ -104,11 +104,11 @@ export const useProjectStore = create<ProjectState>((set) => ({
   },
 
   fetchProjects: async () => {
-    set({ loading: true });
+    // Don't set loading to prevent UI flickering on frequent fetches
     try {
       const res = await getMyProjects();
-      if (res.success) set({ projects: res.data });
-    } finally {
+      if (res.success) set({ projects: res.data, loading: false });
+    } catch {
       set({ loading: false });
     }
   },
