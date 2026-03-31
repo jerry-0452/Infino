@@ -90,7 +90,7 @@ export default function AcceptInvitePage() {
 
     setLoading(true);
     try {
-      const res: any = await acceptInvite(token, { firstName: firstName.trim(), lastName: lastName.trim(), password });
+      const res: any = await acceptInvite(token, firstName.trim(), lastName.trim(), password);
       if (res.success) {
         setSuccess(true);
         login(res.data.token, res.data.user);
