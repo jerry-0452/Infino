@@ -1,7 +1,70 @@
-import React, { useState } from 'react';
-import { CheckCircle2, Trash2, Plus, UserPlus, Check } from 'lucide-react';
+import React, { useState, useRef } from 'react';
+import { CheckCircle2, Trash2, Plus, UserPlus, Check, Bold, Highlighter, Heading1, Heading2 } from 'lucide-react';
 import { cn } from '../../utils/cn';
 import { useAuthStore } from '../../store/authStore';
+
+// Helper function to parse and render formatted text
+// Supports: **bold**, ==highlight==, # Heading 1, ## Heading 2
+const renderFormattedText = (text: string, baseClass: string = '') => {
+  // Check for heading at start of line
+  const isH1 = text.trim().startsWith('# ');
+  const isH2 = text.trim().startsWith('## ');
+  
+  let content = text;
+  let headingClass = '';
+  
+  if (isH2) {
+    content = text.replace(/^##\s*/, '');
+    headingClass = 'text-base font-black';
+  } else if (isH1) {
+    content = text.replace(/^#\s*/, '');
+    headingClass = 'text-lg font-black';
+  }
+  
+  // Parse bold and highlight
+  const parts: React.ReactNode[] = [];
+  let remaining = content;
+  let key = 0;
+  
+  while (remaining.length > 0) {
+    // Find bold **text**
+    const boldMatch = remaining.match(/\*\*(.+?)\*\*/);
+    // Find highlight ==text==
+    const highlightMatch = remaining.match(/==(.+?)==/);
+    
+    let firstMatch: { type: 'bold' | 'highlight'; index: number; match: RegExpMatchArray } | null = null;
+    
+    if (boldMatch && boldMatch.index !== undefined) {
+      firstMatch = { type: 'bold', index: boldMatch.index, match: boldMatch };
+    }
+    if (highlightMatch && highlightMatch.index !== undefined) {
+      if (!firstMatch || highlightMatch.index < firstMatch.index) {
+        firstMatch = { type: 'highlight', index: highlightMatch.index, match: highlightMatch };
+      }
+    }
+    
+    if (firstMatch) {
+      // Add text before the match
+      if (firstMatch.index > 0) {
+        parts.push(<span key={key++}>{remaining.slice(0, firstMatch.index)}</span>);
+      }
+      
+      // Add formatted text
+      if (firstMatch.type === 'bold') {
+        parts.push(<strong key={key++} className="font-black">{firstMatch.match[1]}</strong>);
+      } else {
+        parts.push(<mark key={key++} className="bg-yellow-300/50 dark:bg-yellow-500/30 px-1 rounded">{firstMatch.match[1]}</mark>);
+      }
+      
+      remaining = remaining.slice(firstMatch.index + firstMatch.match[0].length);
+    } else {
+      parts.push(<span key={key++}>{remaining}</span>);
+      break;
+    }
+  }
+  
+  return <span className={cn(baseClass, headingClass)}>{parts}</span>;
+};
 
 interface ChecklistSectionProps {
   ticket: any;
@@ -39,6 +102,72 @@ export const ChecklistSection: React.FC<ChecklistSectionProps> = ({
 }) => {
   const [assignDropdownId, setAssignDropdownId] = useState<string | null>(null);
   const { user } = useAuthStore();
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  // Insert formatting at cursor position or wrap selected text
+  const insertFormatting = (format: 'bold' | 'highlight' | 'h1' | 'h2', setValue: (v: string) => void, value: string) => {
+    const textarea = textareaRef.current;
+    if (!textarea) return;
+    
+    const start = textarea.selectionStart;
+    const end = textarea.selectionEnd;
+    const selectedText = value.substring(start, end);
+    
+    let newText = '';
+    let cursorOffset = 0;
+    
+    switch (format) {
+      case 'bold':
+        if (selectedText) {
+          newText = value.substring(0, start) + `**${selectedText}**` + value.substring(end);
+          cursorOffset = end + 4;
+        } else {
+          newText = value.substring(0, start) + '**text**' + value.substring(end);
+          cursorOffset = start + 2;
+        }
+        break;
+      case 'highlight':
+        if (selectedText) {
+          newText = value.substring(0, start) + `==${selectedText}==` + value.substring(end);
+          cursorOffset = end + 4;
+        } else {
+          newText = value.substring(0, start) + '==text==' + value.substring(end);
+          cursorOffset = start + 2;
+        }
+        break;
+      case 'h1':
+        // Add # at start of current line
+        const lineStartH1 = value.lastIndexOf('\n', start - 1) + 1;
+        const currentLineH1 = value.substring(lineStartH1);
+        if (currentLineH1.startsWith('# ')) {
+          newText = value.substring(0, lineStartH1) + currentLineH1.replace(/^# /, '');
+        } else if (currentLineH1.startsWith('## ')) {
+          newText = value.substring(0, lineStartH1) + currentLineH1.replace(/^## /, '# ');
+        } else {
+          newText = value.substring(0, lineStartH1) + '# ' + value.substring(lineStartH1);
+        }
+        cursorOffset = start + 2;
+        break;
+      case 'h2':
+        const lineStartH2 = value.lastIndexOf('\n', start - 1) + 1;
+        const currentLineH2 = value.substring(lineStartH2);
+        if (currentLineH2.startsWith('## ')) {
+          newText = value.substring(0, lineStartH2) + currentLineH2.replace(/^## /, '');
+        } else if (currentLineH2.startsWith('# ')) {
+          newText = value.substring(0, lineStartH2) + currentLineH2.replace(/^# /, '## ');
+        } else {
+          newText = value.substring(0, lineStartH2) + '## ' + value.substring(lineStartH2);
+        }
+        cursorOffset = start + 3;
+        break;
+    }
+    
+    setValue(newText);
+    setTimeout(() => {
+      textarea.focus();
+      textarea.setSelectionRange(cursorOffset, cursorOffset);
+    }, 0);
+  };
   return (
     <div className="flex-1 space-y-6">
       <div className="flex items-center justify-between mb-4">
@@ -69,22 +198,82 @@ export const ChecklistSection: React.FC<ChecklistSectionProps> = ({
 
             <div className="flex-1 min-w-0">
               {editingChecklistItem === item._id ? (
-                <input
-                  className="w-full bg-transparent border-none outline-none text-sm font-bold text-main"
-                  autoFocus
-                  value={editChecklistValue}
-                  onChange={e => setEditChecklistValue(e.target.value)}
-                  onBlur={() => handleRenameChecklistItem(item._id)}
-                  onKeyDown={e => e.key === 'Enter' && handleRenameChecklistItem(item._id)}
-                />
+                <div className="space-y-2">
+                  {/* Formatting Toolbar */}
+                  <div className="flex items-center gap-1 p-1 bg-card border border-main rounded-lg w-fit">
+                    <button
+                      type="button"
+                      onClick={() => insertFormatting('bold', setEditChecklistValue, editChecklistValue)}
+                      className="p-1.5 hover:bg-input rounded text-muted hover:text-main transition-colors"
+                      title="Bold (**text**)"
+                    >
+                      <Bold className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => insertFormatting('highlight', setEditChecklistValue, editChecklistValue)}
+                      className="p-1.5 hover:bg-input rounded text-muted hover:text-yellow-500 transition-colors"
+                      title="Highlight (==text==)"
+                    >
+                      <Highlighter className="w-3.5 h-3.5" />
+                    </button>
+                    <div className="w-px h-4 bg-main mx-1" />
+                    <button
+                      type="button"
+                      onClick={() => insertFormatting('h1', setEditChecklistValue, editChecklistValue)}
+                      className="p-1.5 hover:bg-input rounded text-muted hover:text-main transition-colors"
+                      title="Heading 1 (# text)"
+                    >
+                      <Heading1 className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => insertFormatting('h2', setEditChecklistValue, editChecklistValue)}
+                      className="p-1.5 hover:bg-input rounded text-muted hover:text-main transition-colors"
+                      title="Heading 2 (## text)"
+                    >
+                      <Heading2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                  <textarea
+                    ref={textareaRef}
+                    className="w-full bg-input border border-blue-500 rounded-lg px-3 py-2 text-sm font-bold text-main outline-none resize-none min-h-[80px] leading-relaxed"
+                    autoFocus
+                    rows={3}
+                    value={editChecklistValue}
+                    onChange={e => setEditChecklistValue(e.target.value)}
+                    onBlur={(e) => {
+                      // Don't blur if clicking on toolbar buttons
+                      if (e.relatedTarget?.closest('[data-toolbar]')) return;
+                      handleRenameChecklistItem(item._id);
+                    }}
+                    onKeyDown={e => {
+                      if (e.key === 'Enter' && !e.shiftKey) {
+                        e.preventDefault();
+                        handleRenameChecklistItem(item._id);
+                      } else if (e.key === 'Enter' && e.shiftKey) {
+                        e.preventDefault();
+                        setEditChecklistValue(appendChecklistSubpoint(editChecklistValue));
+                      }
+                    }}
+                    placeholder="Press Shift+Enter to add sub-points. Use toolbar for formatting."
+                  />
+                </div>
               ) : (
                 <div className="space-y-1.5">
-                  <span
+                  <div
                     onClick={() => { setEditingChecklistItem(item._id); setEditChecklistValue(item.title); }}
-                    className={cn("block text-sm font-bold cursor-text transition-all", item.isDone ? "text-muted line-through opacity-50" : isAssignedToMe ? "text-blue-600" : "text-main")}
+                    className={cn("text-sm font-bold cursor-text transition-all whitespace-pre-wrap leading-relaxed", item.isDone ? "text-muted line-through opacity-50" : isAssignedToMe ? "text-blue-600" : "text-main")}
                   >
-                    {item.title}
-                  </span>
+                    {item.title.split('\n').map((line: string, idx: number) => {
+                      const isSubPoint = line.trim().match(/^[a-z]\./i);
+                      return (
+                        <div key={idx} className={cn(isSubPoint ? "pl-4 text-xs font-medium text-muted/80 mt-0.5" : "")}>
+                          {line ? renderFormattedText(line) : '\u00A0'}
+                        </div>
+                      );
+                    })}
+                  </div>
                   {assignedMembers.length > 0 && (
                     <div className="flex items-center gap-1.5 flex-wrap">
                       {assignedMembers.map(member => (
