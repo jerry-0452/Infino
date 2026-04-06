@@ -4,7 +4,7 @@ import { useProjectStore } from '../../store/projectStore';
 import { 
   LayoutDashboard, Users, Calendar, Settings, LogOut, ChevronRight, Plus,
   Ticket, FolderKanban, Palette, MoreHorizontal, Edit2, Trash2, Check, X,
-  AlertTriangle, Zap
+  AlertTriangle, Zap, PanelLeftClose, PanelLeftOpen
 } from 'lucide-react';
 import { useUIStore, THEMES } from '../../store/uiStore';
 import type { ThemeType } from '../../store/uiStore';
@@ -16,7 +16,7 @@ export const Sidebar = () => {
   const location = useLocation();
   const { currentOrg, logout, user } = useAuthStore();
   const { projects, deleteProject, updateProjectRemote } = useProjectStore();
-  const { theme, setTheme, setProjectModal } = useUIStore();
+  const { theme, setTheme, setProjectModal, isSidebarCollapsed, setSidebarCollapsed } = useUIStore();
   const [showThemePicker, setShowThemePicker] = useState(false);
   const [projectMenuId, setProjectMenuId] = useState<string | null>(null);
   const [editingProjectId, setEditingProjectId] = useState<string | null>(null);
@@ -39,27 +39,29 @@ export const Sidebar = () => {
   ];
 
   return (
-    <aside className="w-64 bg-sidebar flex flex-col h-screen z-40 font-inter transition-colors duration-300 overflow-hidden">
+    <aside className={`bg-sidebar flex flex-col h-screen z-40 font-inter transition-all duration-300 overflow-hidden ${isSidebarCollapsed ? 'w-[60px]' : 'w-64'}`}>
       
       {/* Organization Header */}
-      <div className="px-6 pt-8 pb-6">
+      <div className={`pt-8 pb-6 ${isSidebarCollapsed ? 'px-2' : 'px-6'}`}>
         <div className="flex items-center gap-4 cursor-pointer group">
-          <div className="w-10 h-10 bg-gradient-to-br from-[#005bc4] to-[#4388fd] rounded-xl flex items-center justify-center text-white font-bold text-sm shadow-lg shadow-blue-500/20">
+          <div className="w-10 h-10 bg-gradient-to-br from-[#005bc4] to-[#4388fd] rounded-xl flex items-center justify-center text-white font-bold text-sm shadow-lg shadow-blue-500/20 shrink-0">
             {orgInitial}
           </div>
-          <div className="flex flex-col min-w-0">
-            <span className="text-[10px] font-semibold text-[var(--accent)] uppercase tracking-wider">Organization</span>
-            <h2 className="text-base font-bold text-main truncate group-hover:text-[var(--accent)] transition-colors">
-              {orgName}
-            </h2>
-          </div>
+          {!isSidebarCollapsed && (
+            <div className="flex flex-col min-w-0">
+              <span className="text-[10px] font-semibold text-[var(--accent)] uppercase tracking-wider">Organization</span>
+              <h2 className="text-base font-bold text-main truncate group-hover:text-[var(--accent)] transition-colors">
+                {orgName}
+              </h2>
+            </div>
+          )}
         </div>
       </div>
 
       {/* Navigation */}
-      <nav className="flex-1 px-4 space-y-6 overflow-y-auto custom-scrollbar">
+      <nav className={`flex-1 space-y-6 overflow-y-auto custom-scrollbar ${isSidebarCollapsed ? 'px-1.5' : 'px-4'}`}>
         <div>
-          <label className="text-[10px] font-semibold uppercase tracking-wider text-muted ml-3 mb-2 block">Navigation</label>
+          {!isSidebarCollapsed && <label className="text-[10px] font-semibold uppercase tracking-wider text-muted ml-3 mb-2 block">Navigation</label>}
           <div className="space-y-0.5">
             {NAV_ITEMS.map((item) => {
               const isActive = location.pathname === item.href;
@@ -67,14 +69,15 @@ export const Sidebar = () => {
                 <button 
                   key={item.label}
                   onClick={() => navigate(item.href)}
-                  className={`w-full flex items-center gap-3.5 px-3 py-2.5 rounded-xl transition-all duration-200 ${
+                  title={isSidebarCollapsed ? item.label : undefined}
+                  className={`w-full flex items-center ${isSidebarCollapsed ? 'justify-center' : 'gap-3.5'} px-3 py-2.5 rounded-xl transition-all duration-200 ${
                     isActive 
                       ? "bg-blue-500/10 text-blue-600 border border-blue-500/20" 
                       : "text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white"
                   }`}
                 >
-                  <item.icon className={`w-[18px] h-[18px] ${isActive ? 'text-blue-600' : 'text-slate-500 dark:text-slate-400'}`} />
-                  <span className="text-[13px] font-semibold">{item.label}</span>
+                  <item.icon className={`w-[18px] h-[18px] shrink-0 ${isActive ? 'text-blue-600' : 'text-slate-500 dark:text-slate-400'}`} />
+                  {!isSidebarCollapsed && <span className="text-[13px] font-semibold">{item.label}</span>}
                 </button>
               );
             })}
@@ -82,16 +85,28 @@ export const Sidebar = () => {
         </div>
 
         <div>
-          <div className="flex items-center justify-between group px-1">
-                  <span className="text-[10px] font-black text-muted/60 uppercase tracking-[0.2em] group-hover:text-blue-500/60 transition-colors">Projects</span>
-                  <button 
-                    onClick={() => setProjectModal(true)}
-                    className="p-1 hover:bg-blue-50 dark:hover:bg-blue-900/30 text-muted hover:text-blue-600 rounded-md transition-all active:scale-90"
-                    title="New Project"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                  </button>
-                </div>
+          {!isSidebarCollapsed ? (
+            <div className="flex items-center justify-between group px-1">
+              <span className="text-[10px] font-black text-muted/60 uppercase tracking-[0.2em] group-hover:text-blue-500/60 transition-colors">Projects</span>
+              <button 
+                onClick={() => setProjectModal(true)}
+                className="p-1 hover:bg-blue-50 dark:hover:bg-blue-900/30 text-muted hover:text-blue-600 rounded-md transition-all active:scale-90"
+                title="New Project"
+              >
+                <Plus className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          ) : (
+            <div className="flex justify-center mb-1">
+              <button 
+                onClick={() => setProjectModal(true)}
+                className="p-1.5 hover:bg-blue-50 dark:hover:bg-blue-900/30 text-muted hover:text-blue-600 rounded-lg transition-all active:scale-90"
+                title="New Project"
+              >
+                <Plus className="w-4 h-4" />
+              </button>
+            </div>
+          )}
           <div className="space-y-0.5">
             {projects.slice(0, 8).map((project) => {
               const isActive = location.pathname === `/project/${project._id}`;
@@ -123,6 +138,23 @@ export const Sidebar = () => {
                       <X className="w-3.5 h-3.5" />
                     </button>
                   </div>
+                );
+              }
+
+              if (isSidebarCollapsed) {
+                return (
+                  <button
+                    key={project._id}
+                    onClick={() => navigate(`/project/${project._id}`)}
+                    title={project.name}
+                    className={`w-full flex items-center justify-center py-2.5 rounded-xl transition-all duration-200 ${
+                      isActive
+                        ? "bg-blue-500/10 text-blue-600 border border-blue-500/20"
+                        : "text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800"
+                    }`}
+                  >
+                    <FolderKanban className={`w-4 h-4 shrink-0 ${isActive ? 'text-blue-600' : 'text-slate-500 dark:text-slate-400'}`} />
+                  </button>
                 );
               }
 
@@ -199,18 +231,42 @@ export const Sidebar = () => {
       />
 
       {/* Footer Controls */}
-      <div className="p-4 border-t border-main space-y-2">
+      <div className={`border-t border-main space-y-2 ${isSidebarCollapsed ? 'p-1.5' : 'p-4'}`}>
+        {/* Sidebar Toggle */}
+        <button
+          onClick={() => setSidebarCollapsed(!isSidebarCollapsed)}
+          className={`flex items-center ${isSidebarCollapsed ? 'justify-center' : 'justify-between'} w-full px-3 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-blue-500 hover:border-blue-500/50 transition-all`}
+          title={isSidebarCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
+        >
+          {isSidebarCollapsed ? (
+            <PanelLeftOpen className="w-4 h-4" />
+          ) : (
+            <>
+              <div className="flex items-center gap-2">
+                <PanelLeftClose className="w-4 h-4" />
+                <span className="text-xs font-bold">Collapse</span>
+              </div>
+            </>
+          )}
+        </button>
         {/* Theme Picker */}
         <div className="relative">
           <button
             onClick={() => setShowThemePicker(v => !v)}
-            className="flex items-center justify-between w-full px-3 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-white hover:border-blue-500/50 hover:bg-slate-200 dark:hover:bg-slate-700 transition-all"
+            title={isSidebarCollapsed ? `Theme: ${currentTheme.label}` : undefined}
+            className={`flex items-center ${isSidebarCollapsed ? 'justify-center' : 'justify-between'} w-full px-3 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-white hover:border-blue-500/50 hover:bg-slate-200 dark:hover:bg-slate-700 transition-all`}
           >
-            <div className="flex items-center gap-3">
+            {isSidebarCollapsed ? (
               <Palette className="w-4 h-4 text-blue-500" />
-              <span className="text-xs font-bold">{currentTheme.emoji} {currentTheme.label}</span>
-            </div>
-            <ChevronRight className={`w-3.5 h-3.5 transition-transform ${showThemePicker ? 'rotate-90' : ''}`} />
+            ) : (
+              <>
+                <div className="flex items-center gap-3">
+                  <Palette className="w-4 h-4 text-blue-500" />
+                  <span className="text-xs font-bold">{currentTheme.emoji} {currentTheme.label}</span>
+                </div>
+                <ChevronRight className={`w-3.5 h-3.5 transition-transform ${showThemePicker ? 'rotate-90' : ''}`} />
+              </>
+            )}
           </button>
 
           {showThemePicker && (
@@ -239,17 +295,19 @@ export const Sidebar = () => {
         </div>
 
         {/* Settings & Logout */}
-        <div className="flex items-center gap-2">
+        <div className={`flex items-center ${isSidebarCollapsed ? 'flex-col' : ''} gap-2`}>
           <button 
             onClick={() => navigate('/settings')}
-            className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-white hover:text-blue-500 hover:bg-slate-200 dark:hover:bg-slate-700 transition-all border border-slate-200 dark:border-slate-700"
+            title={isSidebarCollapsed ? 'Settings' : undefined}
+            className={`${isSidebarCollapsed ? 'w-full' : 'flex-1'} flex items-center justify-center gap-2 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-white hover:text-blue-500 hover:bg-slate-200 dark:hover:bg-slate-700 transition-all border border-slate-200 dark:border-slate-700`}
           >
             <Settings className="w-4 h-4" />
-            <span className="text-xs font-bold">Settings</span>
+            {!isSidebarCollapsed && <span className="text-xs font-bold">Settings</span>}
           </button>
           <button 
             onClick={logout}
-            className="flex items-center justify-center p-2.5 rounded-xl text-muted hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/20 transition-all border border-transparent hover:border-red-200 dark:hover:border-red-900"
+            title={isSidebarCollapsed ? 'Logout' : undefined}
+            className={`flex items-center justify-center p-2.5 rounded-xl text-muted hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/20 transition-all border border-transparent hover:border-red-200 dark:hover:border-red-900 ${isSidebarCollapsed ? 'w-full' : ''}`}
           >
             <LogOut className="w-4 h-4" />
           </button>

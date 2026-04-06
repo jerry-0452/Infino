@@ -14,7 +14,7 @@ import { useAuthStore } from '../store/authStore';
 import { restoreTicket, permanentlyDeleteTicket } from '../services/ticket.service';
 import { duplicateBoard as duplicateBoardRemote } from '../services/project.service';
 import { getSocket } from '../services/socket';
-import { Plus, Search, Loader2, MoreHorizontal, ArchiveRestore, Trash2, LayoutGrid, PanelBottomOpen, ChevronDown, Palette, Pencil, ClipboardPaste, Copy, ShieldCheck, Maximize2, Minimize2, Layers } from 'lucide-react';
+import { Plus, Search, Loader2, MoreHorizontal, ArchiveRestore, Trash2, LayoutGrid, PanelBottomOpen, ChevronDown, Palette, Pencil, ClipboardPaste, Copy, ShieldCheck, Maximize2, Minimize2, Layers, X } from 'lucide-react';
 import api from '../services/api';
 import type { TeamEntry, Sprint } from '../types';
 import { ConfirmationModal } from '../components/common/ConfirmationModal';
@@ -471,17 +471,35 @@ export default function ProjectBoard() {
                 </div>
 
                 {showBoardCreator && !isSidePanelCollapsed && (
-                  <div className="mb-3 space-y-2">
-                    <input
-                      className="w-full h-9 rounded-lg bg-black/20 border border-white/10 px-3 text-sm text-white outline-none placeholder:text-white/50"
-                      placeholder="Create board"
-                      value={newBoardName}
-                      onChange={(event) => setNewBoardName(event.target.value)}
-                      onKeyDown={(event) => event.key === 'Enter' && handleCreateBoard()}
-                    />
-                    <button onClick={handleCreateBoard} className="w-full h-9 rounded-lg bg-white/15 text-sm font-semibold">
-                      Save board
-                    </button>
+                  <div className="mb-3 space-y-2 animate-in fade-in slide-in-from-top-2 duration-200">
+                    <div className="relative">
+                      <input
+                        autoFocus
+                        className="w-full h-9 rounded-lg bg-black/20 border border-white/10 px-3 pr-8 text-sm text-white outline-none placeholder:text-white/50 focus:border-blue-500/50"
+                        placeholder="Board name..."
+                        value={newBoardName}
+                        onChange={(event) => setNewBoardName(event.target.value)}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter') handleCreateBoard();
+                          if (event.key === 'Escape') { setShowBoardCreator(false); setNewBoardName(''); }
+                        }}
+                      />
+                      <button
+                        onClick={() => { setShowBoardCreator(false); setNewBoardName(''); }}
+                        className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1 rounded hover:bg-white/10 text-white/40 hover:text-white transition-colors"
+                        title="Cancel"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                    <div className="flex gap-1.5">
+                      <button onClick={handleCreateBoard} disabled={!newBoardName.trim()} className="flex-1 h-8 rounded-lg bg-blue-600 hover:bg-blue-700 text-sm font-semibold transition-colors disabled:opacity-40 disabled:cursor-not-allowed">
+                        Save
+                      </button>
+                      <button onClick={() => { setShowBoardCreator(false); setNewBoardName(''); }} className="h-8 px-3 rounded-lg bg-white/10 hover:bg-white/20 text-sm font-medium transition-colors">
+                        Cancel
+                      </button>
+                    </div>
                   </div>
                 )}
 

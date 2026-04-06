@@ -8,6 +8,7 @@ import api from '../../services/api';
 import { createColumn as apiCreateColumn } from '../../services/project.service';
 import { generateTicket as apiGenerateTicket } from '../../services/ai.service';
 import { useMetadataStore } from '../../store/metadataStore';
+import { RichTextEditor } from '../../components/common/RichTextEditor';
 import { CustomDatePicker } from '../../components/ui/CustomCalendar';
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
@@ -601,11 +602,10 @@ export const CreateTicketModal = ({ isOpen, onClose, projectId: initialProjectId
           {/* Description */}
           <div className="space-y-1.5">
             <label className="text-sm font-semibold text-main">Description</label>
-            <textarea 
-              className="w-full bg-input border border-main rounded-xl px-4 py-3 text-sm text-main focus:outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/20 transition-all min-h-[100px] resize-none placeholder:text-[var(--text-muted)]" 
+            <RichTextEditor
+              content={description}
+              onChange={(html) => setDescription(html)}
               placeholder="Add details about this task..."
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
             />
           </div>
 

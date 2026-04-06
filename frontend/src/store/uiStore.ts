@@ -17,10 +17,12 @@ interface UIState {
   theme: ThemeType;
   isProjectModalOpen: boolean;
   isTicketModalOpen: boolean;
+  isSidebarCollapsed: boolean;
   toggleTheme: () => void;
   setTheme: (theme: ThemeType) => void;
   setProjectModal: (open: boolean) => void;
   setTicketModal: (open: boolean) => void;
+  setSidebarCollapsed: (collapsed: boolean) => void;
 }
 
 export const useUIStore = create<UIState>()(
@@ -29,6 +31,7 @@ export const useUIStore = create<UIState>()(
       theme: 'light',
       isProjectModalOpen: false,
       isTicketModalOpen: false,
+      isSidebarCollapsed: false,
       toggleTheme: () => set((state) => {
         const ids = THEMES.map(t => t.id);
         const currentIdx = ids.indexOf(state.theme);
@@ -38,6 +41,7 @@ export const useUIStore = create<UIState>()(
       setTheme: (theme) => set({ theme }),
       setProjectModal: (isProjectModalOpen) => set({ isProjectModalOpen }),
       setTicketModal: (isTicketModalOpen) => set({ isTicketModalOpen }),
+      setSidebarCollapsed: (isSidebarCollapsed) => set({ isSidebarCollapsed }),
     }),
     {
       name: 'infino-ui-storage',

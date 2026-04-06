@@ -1,8 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { 
   Activity, Clock, CheckCircle2, X, Loader2, Calendar, AlertCircle,
-  Bold, Highlighter, Heading1, Heading2, Underline, Palette,
-  FileText, Download, Paperclip, ExternalLink, Eye
+  FileText, Download, Paperclip, ExternalLink, Eye, Upload, Trash2
 } from 'lucide-react';
 import { differenceInDays, isPast, isToday, format } from 'date-fns';
 import { ShareTicketModal } from './ShareTicketModal';
@@ -12,6 +11,7 @@ import { ChecklistSection } from './ChecklistSection';
 import { CommentSection } from './CommentSection';
 import { TicketHeaderSection } from './TicketHeaderSection';
 import { TicketMetadataSection } from './TicketMetadataSection';
+import { RichTextEditor } from '../../components/common/RichTextEditor';
 import { useSprintStore } from '../../store/sprintStore';
 import { useAuthStore } from '../../store/authStore';
 import { useMetadataStore } from '../../store/metadataStore';
@@ -20,6 +20,7 @@ import { ConfirmationModal } from '../../components/common/ConfirmationModal';
 import { 
   updateTicket as apiUpdateTicket, 
   deleteTicket as apiDeleteTicket,
+  uploadAttachments,
   addChecklistItem,
   updateChecklistItem,
   toggleChecklistItem,
@@ -104,179 +105,63 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticketId, 
   const { priorities, scopes, statuses } = useMetadataStore();
   const { sprints } = useSprintStore();
   const modalRef = useRef<HTMLDivElement>(null);
-  const descTextareaRef = useRef<HTMLTextAreaElement>(null);
   const [boardColumns, setBoardColumns] = useState<any[]>([]);
-  const [showColorPicker, setShowColorPicker] = useState(false);
 
-  // Text formatting colors
-  const TEXT_COLORS = ['#ef4444', '#f97316', '#eab308', '#22c55e', '#3b82f6', '#8b5cf6', '#ec4899'];
+  // Edit-mode attachment state
+  const [editAttachedFiles, setEditAttachedFiles] = useState<File[]>([]);
+  const [uploadingAttachments, setUploadingAttachments] = useState(false);
+  const editFileInputRef = useRef<HTMLInputElement>(null);
 
-  // Insert formatting at cursor position for description
-  const insertDescFormatting = (format: 'bold' | 'highlight' | 'h1' | 'h2' | 'underline' | 'color', color?: string) => {
-    const textarea = descTextareaRef.current;
-    if (!textarea) return;
+  // Convert old markdown-like description to HTML for backward compatibility
+  const convertLegacyToHtml = (text: string): string => {
+    if (!text) return '';
+    // If already HTML (starts with < tag), return as-is
+    if (text.trim().startsWith('<')) return text;
     
-    const start = textarea.selectionStart;
-    const end = textarea.selectionEnd;
-    const selectedText = editedDesc.substring(start, end);
-    
-    let newText = '';
-    let cursorOffset = 0;
-    
-    switch (format) {
-      case 'bold':
-        if (selectedText) {
-          newText = editedDesc.substring(0, start) + `**${selectedText}**` + editedDesc.substring(end);
-          cursorOffset = end + 4;
-        } else {
-          newText = editedDesc.substring(0, start) + '**text**' + editedDesc.substring(end);
-          cursorOffset = start + 2;
-        }
-        break;
-      case 'highlight':
-        if (selectedText) {
-          newText = editedDesc.substring(0, start) + `==${selectedText}==` + editedDesc.substring(end);
-          cursorOffset = end + 4;
-        } else {
-          newText = editedDesc.substring(0, start) + '==text==' + editedDesc.substring(end);
-          cursorOffset = start + 2;
-        }
-        break;
-      case 'underline':
-        if (selectedText) {
-          newText = editedDesc.substring(0, start) + `__${selectedText}__` + editedDesc.substring(end);
-          cursorOffset = end + 4;
-        } else {
-          newText = editedDesc.substring(0, start) + '__text__' + editedDesc.substring(end);
-          cursorOffset = start + 2;
-        }
-        break;
-      case 'color':
-        if (selectedText && color) {
-          newText = editedDesc.substring(0, start) + `{${color}:${selectedText}}` + editedDesc.substring(end);
-          cursorOffset = end + color.length + 3;
-        } else if (color) {
-          newText = editedDesc.substring(0, start) + `{${color}:text}` + editedDesc.substring(end);
-          cursorOffset = start + color.length + 2;
-        }
-        setShowColorPicker(false);
-        break;
-      case 'h1':
-        const lineStartH1 = editedDesc.lastIndexOf('\n', start - 1) + 1;
-        const currentLineH1 = editedDesc.substring(lineStartH1);
-        if (currentLineH1.startsWith('# ')) {
-          newText = editedDesc.substring(0, lineStartH1) + currentLineH1.replace(/^# /, '');
-        } else if (currentLineH1.startsWith('## ')) {
-          newText = editedDesc.substring(0, lineStartH1) + currentLineH1.replace(/^## /, '# ');
-        } else {
-          newText = editedDesc.substring(0, lineStartH1) + '# ' + editedDesc.substring(lineStartH1);
-        }
-        cursorOffset = start + 2;
-        break;
-      case 'h2':
-        const lineStartH2 = editedDesc.lastIndexOf('\n', start - 1) + 1;
-        const currentLineH2 = editedDesc.substring(lineStartH2);
-        if (currentLineH2.startsWith('## ')) {
-          newText = editedDesc.substring(0, lineStartH2) + currentLineH2.replace(/^## /, '');
-        } else if (currentLineH2.startsWith('# ')) {
-          newText = editedDesc.substring(0, lineStartH2) + currentLineH2.replace(/^# /, '## ');
-        } else {
-          newText = editedDesc.substring(0, lineStartH2) + '## ' + editedDesc.substring(lineStartH2);
-        }
-        cursorOffset = start + 3;
-        break;
-    }
-    
-    if (newText) {
-      setEditedDesc(newText);
-      setTimeout(() => {
-        textarea.focus();
-        textarea.setSelectionRange(cursorOffset, cursorOffset);
-      }, 0);
-    }
+    return text.split('\n').map(line => {
+      let processed = line;
+      // Headings
+      if (processed.trim().startsWith('## ')) {
+        processed = `<h2>${processed.replace(/^## /, '')}</h2>`;
+        return processed;
+      }
+      if (processed.trim().startsWith('# ')) {
+        processed = `<h1>${processed.replace(/^# /, '')}</h1>`;
+        return processed;
+      }
+      // Bold **text**
+      processed = processed.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+      // Highlight ==text==
+      processed = processed.replace(/==(.+?)==/g, '<mark class="bg-yellow-300/50 dark:bg-yellow-500/30 px-0.5 rounded">$1</mark>');
+      // Underline __text__
+      processed = processed.replace(/__(.+?)__/g, '<u>$1</u>');
+      // Color {#hex:text}
+      processed = processed.replace(/\{(#[a-fA-F0-9]{6}):(.+?)\}/g, '<span style="color: $1">$2</span>');
+      return `<p>${processed}</p>`;
+    }).join('');
   };
 
-  // Render formatted description text
+  // Render description: supports HTML from rich editor and legacy markdown-like syntax
   const renderFormattedDescription = (text: string) => {
     if (!text) return null;
-    
-    return text.split('\n').map((line, lineIdx) => {
-      // Check for headings
-      const isH1 = line.trim().startsWith('# ');
-      const isH2 = line.trim().startsWith('## ');
-      
-      let content = line;
-      let lineClass = '';
-      
-      if (isH2) {
-        content = line.replace(/^## /, '');
-        lineClass = 'text-base font-black text-main';
-      } else if (isH1) {
-        content = line.replace(/^# /, '');
-        lineClass = 'text-lg font-black text-main';
+    const html = text.trim().startsWith('<') ? text : convertLegacyToHtml(text);
+    return (
+      <div 
+        className="prose prose-sm dark:prose-invert max-w-none [&_h1]:text-lg [&_h1]:font-black [&_h1]:text-main [&_h2]:text-base [&_h2]:font-black [&_h2]:text-main [&_mark]:bg-yellow-300/50 [&_mark]:dark:bg-yellow-500/30 [&_mark]:px-0.5 [&_mark]:rounded [&_strong]:font-black [&_u]:decoration-2"
+        dangerouslySetInnerHTML={{ __html: html }} 
+      />
+    );
+  };
+
+  const handleEditFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files) {
+      const newFiles = Array.from(e.target.files);
+      const currentCount = (ticket?.attachedFiles?.length || 0) + editAttachedFiles.length;
+      if (currentCount + newFiles.length > 10) {
+        return;
       }
-      
-      // Parse inline formatting
-      const parts: React.ReactNode[] = [];
-      let remaining = content;
-      let key = 0;
-      
-      while (remaining.length > 0) {
-        // Find patterns
-        const boldMatch = remaining.match(/\*\*(.+?)\*\*/);
-        const highlightMatch = remaining.match(/==(.+?)==/);
-        const underlineMatch = remaining.match(/__(.+?)__/);
-        const colorMatch = remaining.match(/\{(#[a-fA-F0-9]{6}):(.+?)\}/);
-        
-        type MatchType = { type: 'bold' | 'highlight' | 'underline' | 'color'; index: number; match: RegExpMatchArray } | null;
-        let firstMatch: MatchType = null;
-        
-        if (boldMatch?.index !== undefined) {
-          firstMatch = { type: 'bold', index: boldMatch.index, match: boldMatch };
-        }
-        if (highlightMatch?.index !== undefined && (!firstMatch || highlightMatch.index < firstMatch.index)) {
-          firstMatch = { type: 'highlight', index: highlightMatch.index, match: highlightMatch };
-        }
-        if (underlineMatch?.index !== undefined && (!firstMatch || underlineMatch.index < firstMatch.index)) {
-          firstMatch = { type: 'underline', index: underlineMatch.index, match: underlineMatch };
-        }
-        if (colorMatch?.index !== undefined && (!firstMatch || colorMatch.index < firstMatch.index)) {
-          firstMatch = { type: 'color', index: colorMatch.index, match: colorMatch };
-        }
-        
-        if (firstMatch) {
-          if (firstMatch.index > 0) {
-            parts.push(<span key={key++}>{remaining.slice(0, firstMatch.index)}</span>);
-          }
-          
-          switch (firstMatch.type) {
-            case 'bold':
-              parts.push(<strong key={key++} className="font-black">{firstMatch.match[1]}</strong>);
-              break;
-            case 'highlight':
-              parts.push(<mark key={key++} className="bg-yellow-300/50 dark:bg-yellow-500/30 px-1 rounded">{firstMatch.match[1]}</mark>);
-              break;
-            case 'underline':
-              parts.push(<span key={key++} className="underline decoration-2">{firstMatch.match[1]}</span>);
-              break;
-            case 'color':
-              parts.push(<span key={key++} style={{ color: firstMatch.match[1] }}>{firstMatch.match[2]}</span>);
-              break;
-          }
-          
-          remaining = remaining.slice(firstMatch.index + firstMatch.match[0].length);
-        } else {
-          parts.push(<span key={key++}>{remaining}</span>);
-          break;
-        }
-      }
-      
-      return (
-        <div key={lineIdx} className={lineClass || undefined}>
-          {parts.length > 0 ? parts : '\u00A0'}
-        </div>
-      );
-    });
+      setEditAttachedFiles(prev => [...prev, ...newFiles]);
+    }
   };
 
   const fetchTicketData = useCallback(async (id: string) => {
@@ -348,12 +233,33 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticketId, 
     if (!ticket) return;
     try {
       setSaving(true);
-      const res = await apiUpdateTicket(ticket._id, { title: editedTitle, description: editedDesc });
+
+      // Upload new attachments if any
+      let newFileUrls: string[] = [];
+      if (editAttachedFiles.length > 0) {
+        setUploadingAttachments(true);
+        const formData = new FormData();
+        editAttachedFiles.forEach(f => formData.append('attachments', f));
+        const uploadRes: any = await uploadAttachments(formData);
+        if (uploadRes.success) {
+          newFileUrls = uploadRes.data;
+        }
+        setUploadingAttachments(false);
+      }
+
+      const updatedAttachedFiles = [...(ticket.attachedFiles || []), ...newFileUrls];
+
+      const res = await apiUpdateTicket(ticket._id, { 
+        title: editedTitle, 
+        description: editedDesc,
+        attachedFiles: updatedAttachedFiles,
+      });
       if (res.success) {
         setTicket(res.data);
         onUpdate?.(res.data);
         useTicketStore.getState().updateTicketLocal(ticket._id, res.data);
         setIsEditing(false);
+        setEditAttachedFiles([]);
         const actRes = await getTicketActivity(ticket._id);
         if (actRes.success) setActivities(actRes.data);
       }
@@ -361,6 +267,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticketId, 
       console.error("Save edit fail", err);
     } finally {
       setSaving(false);
+      setUploadingAttachments(false);
     }
   };
 
@@ -732,83 +639,64 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticketId, 
 
             <div className="bg-input/10 border border-main rounded-3xl p-6">
               {isEditing ? (
-                <div className="space-y-3">
-                  {/* Formatting Toolbar */}
-                  <div className="flex items-center gap-1 p-1.5 bg-card border border-main rounded-xl w-fit">
-                    <button
-                      type="button"
-                      onClick={() => insertDescFormatting('bold')}
-                      className="p-2 hover:bg-input rounded-lg text-muted hover:text-main transition-colors"
-                      title="Bold (**text**)"
-                    >
-                      <Bold className="w-4 h-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => insertDescFormatting('highlight')}
-                      className="p-2 hover:bg-input rounded-lg text-muted hover:text-yellow-500 transition-colors"
-                      title="Highlight (==text==)"
-                    >
-                      <Highlighter className="w-4 h-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => insertDescFormatting('underline')}
-                      className="p-2 hover:bg-input rounded-lg text-muted hover:text-main transition-colors"
-                      title="Underline (__text__)"
-                    >
-                      <Underline className="w-4 h-4" />
-                    </button>
-                    <div className="w-px h-5 bg-main mx-1" />
-                    <button
-                      type="button"
-                      onClick={() => insertDescFormatting('h1')}
-                      className="p-2 hover:bg-input rounded-lg text-muted hover:text-main transition-colors"
-                      title="Heading 1 (# text)"
-                    >
-                      <Heading1 className="w-4 h-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => insertDescFormatting('h2')}
-                      className="p-2 hover:bg-input rounded-lg text-muted hover:text-main transition-colors"
-                      title="Heading 2 (## text)"
-                    >
-                      <Heading2 className="w-4 h-4" />
-                    </button>
-                    <div className="w-px h-5 bg-main mx-1" />
-                    <div className="relative">
-                      <button
-                        type="button"
-                        onClick={() => setShowColorPicker(!showColorPicker)}
-                        className="p-2 hover:bg-input rounded-lg text-muted hover:text-main transition-colors"
-                        title="Text Color"
-                      >
-                        <Palette className="w-4 h-4" />
-                      </button>
-                      {showColorPicker && (
-                        <div className="absolute left-0 top-full mt-2 p-2 bg-card border border-main rounded-xl shadow-xl z-50 flex gap-1.5">
-                          {TEXT_COLORS.map(color => (
-                            <button
-                              key={color}
-                              type="button"
-                              onClick={() => insertDescFormatting('color', color)}
-                              className="w-6 h-6 rounded-lg border-2 border-transparent hover:border-white/50 transition-all hover:scale-110"
-                              style={{ backgroundColor: color }}
-                            />
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                  <textarea
-                    ref={descTextareaRef}
-                    className="w-full bg-transparent border-none outline-none text-sm font-medium text-main min-h-[120px] resize-none leading-relaxed"
-                    value={editedDesc}
-                    onChange={e => setEditedDesc(e.target.value)}
-                    placeholder="Describe the mission parameters... Use toolbar for formatting."
+                <div className="space-y-4">
+                  <RichTextEditor
+                    content={convertLegacyToHtml(editedDesc)}
+                    onChange={(html) => setEditedDesc(html)}
+                    placeholder="Describe the mission parameters..."
                   />
-                  <p className="text-[10px] text-muted">**bold** | ==highlight== | __underline__ | # Heading 1 | ## Heading 2 | {'{#color:text}'}</p>
+
+                  {/* Attachment Upload in Edit Mode */}
+                  <div className="space-y-3">
+                    <div className="flex items-center gap-2">
+                      <Paperclip className="w-4 h-4 text-purple-500" />
+                      <span className="text-[10px] font-black uppercase tracking-widest text-muted/50">
+                        Add Attachments ({(ticket.attachedFiles?.length || 0) + editAttachedFiles.length}/10)
+                      </span>
+                    </div>
+                    <div
+                      className="border border-dashed border-main rounded-xl p-4 flex flex-col items-center justify-center gap-2 hover:bg-input/50 transition-colors relative cursor-pointer min-h-[80px]"
+                      onClick={() => editFileInputRef.current?.click()}
+                    >
+                      <input
+                        ref={editFileInputRef}
+                        type="file"
+                        multiple
+                        accept="image/png,image/jpeg,image/jpg,application/pdf"
+                        onChange={handleEditFileChange}
+                        disabled={(ticket.attachedFiles?.length || 0) + editAttachedFiles.length >= 10}
+                        className="hidden"
+                      />
+                      <Upload className="w-5 h-5 text-muted" />
+                      <p className="text-xs font-medium text-main text-center">Click to upload files</p>
+                      <p className="text-[10px] text-muted text-center">PNG, JPG, JPEG, PDF — up to 10 files</p>
+                    </div>
+
+                    {/* Preview new files to be uploaded */}
+                    {editAttachedFiles.length > 0 && (
+                      <div className="flex flex-wrap gap-2">
+                        {editAttachedFiles.map((file, idx) => (
+                          <div key={idx} className="relative w-16 h-16 rounded-xl overflow-hidden border border-main group bg-input shrink-0">
+                            {file.type === 'application/pdf' ? (
+                              <div className="w-full h-full flex items-center justify-center text-[9px] font-black tracking-widest uppercase text-red-500 bg-red-50 dark:bg-red-950/20">
+                                PDF
+                              </div>
+                            ) : (
+                              <img src={URL.createObjectURL(file)} alt="preview" className="w-full h-full object-cover" />
+                            )}
+                            <button
+                              type="button"
+                              onClick={(e) => { e.stopPropagation(); setEditAttachedFiles(prev => prev.filter((_, i) => i !== idx)); }}
+                              className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center"
+                            >
+                              <Trash2 className="w-4 h-4 text-white" />
+                            </button>
+                            <p className="absolute bottom-0 left-0 right-0 bg-black/60 text-[7px] text-white font-bold truncate px-1 py-0.5">{file.name}</p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 </div>
               ) : (
                 <div className="text-sm font-medium text-main/80 leading-relaxed">
