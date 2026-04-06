@@ -163,7 +163,7 @@ export const CommentSection: React.FC<CommentSectionProps> = ({
       <form onSubmit={onAddComment} className="relative group">
         {showMentions && filteredMembers.length > 0 && (
           <div 
-             className="absolute left-0 bottom-full mb-4 w-72 bg-[#0f172a] border border-white/10 rounded-3xl shadow-[0_40px_100px_-20px_rgba(0,0,0,0.8)] z-50 overflow-hidden backdrop-blur-3xl animate-in fade-in slide-in-from-bottom-2 duration-300"
+             className="absolute left-0 top-full mt-2 w-72 bg-[#0f172a] border border-white/10 rounded-3xl shadow-[0_40px_100px_-20px_rgba(0,0,0,0.8)] z-50 overflow-hidden backdrop-blur-3xl animate-in fade-in slide-in-from-top-2 duration-300"
           >
              <div className="p-4 bg-white/5 border-b border-white/5 flex items-center justify-between">
                <span className="text-[9px] font-black text-blue-400 uppercase tracking-[0.2em] flex items-center gap-2">
@@ -194,7 +194,7 @@ export const CommentSection: React.FC<CommentSectionProps> = ({
 
         {showChecklists && filteredChecklists.length > 0 && (
           <div 
-             className="absolute left-0 bottom-full mb-4 w-72 bg-[#0f172a] border border-white/10 rounded-3xl shadow-[0_40px_100px_-20px_rgba(0,0,0,0.8)] z-50 overflow-hidden backdrop-blur-3xl animate-in fade-in slide-in-from-bottom-2 duration-300"
+             className="absolute left-0 top-full mt-2 w-72 bg-[#0f172a] border border-white/10 rounded-3xl shadow-[0_40px_100px_-20px_rgba(0,0,0,0.8)] z-50 overflow-hidden backdrop-blur-3xl animate-in fade-in slide-in-from-top-2 duration-300"
           >
              <div className="p-4 bg-white/5 border-b border-white/5 flex items-center justify-between">
                <span className="text-[9px] font-black text-amber-500 uppercase tracking-[0.2em] flex items-center gap-2">

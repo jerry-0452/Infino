@@ -171,19 +171,23 @@ export default function TeamsPage() {
         return <Crown className="w-3.5 h-3.5 text-amber-500" />;
       case 'MEMBER':
         return <ShieldCheck className="w-3.5 h-3.5 text-blue-500" />;
+      case 'VIEWER':
+        return <Shield className="w-3.5 h-3.5 text-purple-500" />;
       default:
-        return <Shield className="w-3.5 h-3.5 text-slate-500" />;
+        return <Shield className="w-3.5 h-3.5 text-slate-400" />;
     }
   };
 
   const getRoleBadge = (role: string) => {
     switch (role.toUpperCase()) {
       case 'ADMIN':
-        return 'bg-amber-500/10 text-amber-700 border-amber-200/60';
+        return 'bg-amber-500/10 text-amber-500 border-amber-500/40';
       case 'MEMBER':
-        return 'bg-blue-500/10 text-blue-700 border-blue-200/60';
+        return 'bg-blue-500/10 text-blue-500 border-blue-500/40';
+      case 'VIEWER':
+        return 'bg-purple-500/10 text-purple-500 border-purple-500/40';
       default:
-        return 'bg-slate-200/70 text-slate-700 border-slate-300/70';
+        return 'bg-slate-500/10 text-slate-400 border-slate-500/40';
     }
   };
 

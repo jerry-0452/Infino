@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { 
-  Activity, Clock, CheckCircle2, X, Loader2, Calendar, AlertCircle
+  Activity, Clock, CheckCircle2, X, Loader2, Calendar, AlertCircle,
+  Bold, Highlighter, Heading1, Heading2, Underline, Palette,
+  FileText, Download, Paperclip, ExternalLink, Eye
 } from 'lucide-react';
 import { differenceInDays, isPast, isToday, format } from 'date-fns';
 import { ShareTicketModal } from './ShareTicketModal';
@@ -53,6 +55,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticketId, 
   const [editedDesc, setEditedDesc] = useState('');
   const [saving, setSaving] = useState(false);
   const [fullscreenImage, setFullscreenImage] = useState<string | null>(null);
+  const [pdfViewerUrl, setPdfViewerUrl] = useState<string | null>(null);
   const [showShare, setShowShare] = useState(false);
   const [showReopenModal, setShowReopenModal] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -101,7 +104,180 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticketId, 
   const { priorities, scopes, statuses } = useMetadataStore();
   const { sprints } = useSprintStore();
   const modalRef = useRef<HTMLDivElement>(null);
+  const descTextareaRef = useRef<HTMLTextAreaElement>(null);
   const [boardColumns, setBoardColumns] = useState<any[]>([]);
+  const [showColorPicker, setShowColorPicker] = useState(false);
+
+  // Text formatting colors
+  const TEXT_COLORS = ['#ef4444', '#f97316', '#eab308', '#22c55e', '#3b82f6', '#8b5cf6', '#ec4899'];
+
+  // Insert formatting at cursor position for description
+  const insertDescFormatting = (format: 'bold' | 'highlight' | 'h1' | 'h2' | 'underline' | 'color', color?: string) => {
+    const textarea = descTextareaRef.current;
+    if (!textarea) return;
+    
+    const start = textarea.selectionStart;
+    const end = textarea.selectionEnd;
+    const selectedText = editedDesc.substring(start, end);
+    
+    let newText = '';
+    let cursorOffset = 0;
+    
+    switch (format) {
+      case 'bold':
+        if (selectedText) {
+          newText = editedDesc.substring(0, start) + `**${selectedText}**` + editedDesc.substring(end);
+          cursorOffset = end + 4;
+        } else {
+          newText = editedDesc.substring(0, start) + '**text**' + editedDesc.substring(end);
+          cursorOffset = start + 2;
+        }
+        break;
+      case 'highlight':
+        if (selectedText) {
+          newText = editedDesc.substring(0, start) + `==${selectedText}==` + editedDesc.substring(end);
+          cursorOffset = end + 4;
+        } else {
+          newText = editedDesc.substring(0, start) + '==text==' + editedDesc.substring(end);
+          cursorOffset = start + 2;
+        }
+        break;
+      case 'underline':
+        if (selectedText) {
+          newText = editedDesc.substring(0, start) + `__${selectedText}__` + editedDesc.substring(end);
+          cursorOffset = end + 4;
+        } else {
+          newText = editedDesc.substring(0, start) + '__text__' + editedDesc.substring(end);
+          cursorOffset = start + 2;
+        }
+        break;
+      case 'color':
+        if (selectedText && color) {
+          newText = editedDesc.substring(0, start) + `{${color}:${selectedText}}` + editedDesc.substring(end);
+          cursorOffset = end + color.length + 3;
+        } else if (color) {
+          newText = editedDesc.substring(0, start) + `{${color}:text}` + editedDesc.substring(end);
+          cursorOffset = start + color.length + 2;
+        }
+        setShowColorPicker(false);
+        break;
+      case 'h1':
+        const lineStartH1 = editedDesc.lastIndexOf('\n', start - 1) + 1;
+        const currentLineH1 = editedDesc.substring(lineStartH1);
+        if (currentLineH1.startsWith('# ')) {
+          newText = editedDesc.substring(0, lineStartH1) + currentLineH1.replace(/^# /, '');
+        } else if (currentLineH1.startsWith('## ')) {
+          newText = editedDesc.substring(0, lineStartH1) + currentLineH1.replace(/^## /, '# ');
+        } else {
+          newText = editedDesc.substring(0, lineStartH1) + '# ' + editedDesc.substring(lineStartH1);
+        }
+        cursorOffset = start + 2;
+        break;
+      case 'h2':
+        const lineStartH2 = editedDesc.lastIndexOf('\n', start - 1) + 1;
+        const currentLineH2 = editedDesc.substring(lineStartH2);
+        if (currentLineH2.startsWith('## ')) {
+          newText = editedDesc.substring(0, lineStartH2) + currentLineH2.replace(/^## /, '');
+        } else if (currentLineH2.startsWith('# ')) {
+          newText = editedDesc.substring(0, lineStartH2) + currentLineH2.replace(/^# /, '## ');
+        } else {
+          newText = editedDesc.substring(0, lineStartH2) + '## ' + editedDesc.substring(lineStartH2);
+        }
+        cursorOffset = start + 3;
+        break;
+    }
+    
+    if (newText) {
+      setEditedDesc(newText);
+      setTimeout(() => {
+        textarea.focus();
+        textarea.setSelectionRange(cursorOffset, cursorOffset);
+      }, 0);
+    }
+  };
+
+  // Render formatted description text
+  const renderFormattedDescription = (text: string) => {
+    if (!text) return null;
+    
+    return text.split('\n').map((line, lineIdx) => {
+      // Check for headings
+      const isH1 = line.trim().startsWith('# ');
+      const isH2 = line.trim().startsWith('## ');
+      
+      let content = line;
+      let lineClass = '';
+      
+      if (isH2) {
+        content = line.replace(/^## /, '');
+        lineClass = 'text-base font-black text-main';
+      } else if (isH1) {
+        content = line.replace(/^# /, '');
+        lineClass = 'text-lg font-black text-main';
+      }
+      
+      // Parse inline formatting
+      const parts: React.ReactNode[] = [];
+      let remaining = content;
+      let key = 0;
+      
+      while (remaining.length > 0) {
+        // Find patterns
+        const boldMatch = remaining.match(/\*\*(.+?)\*\*/);
+        const highlightMatch = remaining.match(/==(.+?)==/);
+        const underlineMatch = remaining.match(/__(.+?)__/);
+        const colorMatch = remaining.match(/\{(#[a-fA-F0-9]{6}):(.+?)\}/);
+        
+        type MatchType = { type: 'bold' | 'highlight' | 'underline' | 'color'; index: number; match: RegExpMatchArray } | null;
+        let firstMatch: MatchType = null;
+        
+        if (boldMatch?.index !== undefined) {
+          firstMatch = { type: 'bold', index: boldMatch.index, match: boldMatch };
+        }
+        if (highlightMatch?.index !== undefined && (!firstMatch || highlightMatch.index < firstMatch.index)) {
+          firstMatch = { type: 'highlight', index: highlightMatch.index, match: highlightMatch };
+        }
+        if (underlineMatch?.index !== undefined && (!firstMatch || underlineMatch.index < firstMatch.index)) {
+          firstMatch = { type: 'underline', index: underlineMatch.index, match: underlineMatch };
+        }
+        if (colorMatch?.index !== undefined && (!firstMatch || colorMatch.index < firstMatch.index)) {
+          firstMatch = { type: 'color', index: colorMatch.index, match: colorMatch };
+        }
+        
+        if (firstMatch) {
+          if (firstMatch.index > 0) {
+            parts.push(<span key={key++}>{remaining.slice(0, firstMatch.index)}</span>);
+          }
+          
+          switch (firstMatch.type) {
+            case 'bold':
+              parts.push(<strong key={key++} className="font-black">{firstMatch.match[1]}</strong>);
+              break;
+            case 'highlight':
+              parts.push(<mark key={key++} className="bg-yellow-300/50 dark:bg-yellow-500/30 px-1 rounded">{firstMatch.match[1]}</mark>);
+              break;
+            case 'underline':
+              parts.push(<span key={key++} className="underline decoration-2">{firstMatch.match[1]}</span>);
+              break;
+            case 'color':
+              parts.push(<span key={key++} style={{ color: firstMatch.match[1] }}>{firstMatch.match[2]}</span>);
+              break;
+          }
+          
+          remaining = remaining.slice(firstMatch.index + firstMatch.match[0].length);
+        } else {
+          parts.push(<span key={key++}>{remaining}</span>);
+          break;
+        }
+      }
+      
+      return (
+        <div key={lineIdx} className={lineClass || undefined}>
+          {parts.length > 0 ? parts : '\u00A0'}
+        </div>
+      );
+    });
+  };
 
   const fetchTicketData = useCallback(async (id: string) => {
     try {
@@ -437,6 +613,48 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticketId, 
         </div>
       )}
 
+      {/* PDF Viewer Modal */}
+      {pdfViewerUrl && (
+        <div className="fixed inset-0 z-[300] bg-slate-950/95 flex flex-col">
+          <div className="flex items-center justify-between p-4 bg-slate-900 border-b border-white/10">
+            <div className="flex items-center gap-3">
+              <FileText className="w-6 h-6 text-red-500" />
+              <span className="text-white font-bold">PDF Viewer</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <a 
+                href={pdfViewerUrl} 
+                target="_blank" 
+                rel="noopener noreferrer"
+                className="flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-bold transition-colors"
+              >
+                <ExternalLink className="w-4 h-4" /> Open in New Tab
+              </a>
+              <a 
+                href={pdfViewerUrl} 
+                download
+                className="flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-bold transition-colors"
+              >
+                <Download className="w-4 h-4" /> Download
+              </a>
+              <button 
+                onClick={() => setPdfViewerUrl(null)} 
+                className="w-10 h-10 bg-white/10 hover:bg-white/20 rounded-xl flex items-center justify-center text-white transition-all"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+          </div>
+          <div className="flex-1 p-4">
+            <iframe 
+              src={pdfViewerUrl} 
+              className="w-full h-full rounded-xl border border-white/10 bg-white"
+              title="PDF Viewer"
+            />
+          </div>
+        </div>
+      )}
+
       <div ref={modalRef} className="relative w-full max-w-5xl h-screen bg-card border-l border-main shadow-2xl flex flex-col overflow-hidden animate-in slide-in-from-right duration-500">
         
         <TicketHeaderSection 
@@ -514,16 +732,88 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticketId, 
 
             <div className="bg-input/10 border border-main rounded-3xl p-6">
               {isEditing ? (
-                <textarea
-                  className="w-full bg-transparent border-none outline-none text-sm font-medium text-main min-h-[120px] resize-none"
-                  value={editedDesc}
-                  onChange={e => setEditedDesc(e.target.value)}
-                  placeholder="Describe the mission parameters..."
-                />
+                <div className="space-y-3">
+                  {/* Formatting Toolbar */}
+                  <div className="flex items-center gap-1 p-1.5 bg-card border border-main rounded-xl w-fit">
+                    <button
+                      type="button"
+                      onClick={() => insertDescFormatting('bold')}
+                      className="p-2 hover:bg-input rounded-lg text-muted hover:text-main transition-colors"
+                      title="Bold (**text**)"
+                    >
+                      <Bold className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => insertDescFormatting('highlight')}
+                      className="p-2 hover:bg-input rounded-lg text-muted hover:text-yellow-500 transition-colors"
+                      title="Highlight (==text==)"
+                    >
+                      <Highlighter className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => insertDescFormatting('underline')}
+                      className="p-2 hover:bg-input rounded-lg text-muted hover:text-main transition-colors"
+                      title="Underline (__text__)"
+                    >
+                      <Underline className="w-4 h-4" />
+                    </button>
+                    <div className="w-px h-5 bg-main mx-1" />
+                    <button
+                      type="button"
+                      onClick={() => insertDescFormatting('h1')}
+                      className="p-2 hover:bg-input rounded-lg text-muted hover:text-main transition-colors"
+                      title="Heading 1 (# text)"
+                    >
+                      <Heading1 className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => insertDescFormatting('h2')}
+                      className="p-2 hover:bg-input rounded-lg text-muted hover:text-main transition-colors"
+                      title="Heading 2 (## text)"
+                    >
+                      <Heading2 className="w-4 h-4" />
+                    </button>
+                    <div className="w-px h-5 bg-main mx-1" />
+                    <div className="relative">
+                      <button
+                        type="button"
+                        onClick={() => setShowColorPicker(!showColorPicker)}
+                        className="p-2 hover:bg-input rounded-lg text-muted hover:text-main transition-colors"
+                        title="Text Color"
+                      >
+                        <Palette className="w-4 h-4" />
+                      </button>
+                      {showColorPicker && (
+                        <div className="absolute left-0 top-full mt-2 p-2 bg-card border border-main rounded-xl shadow-xl z-50 flex gap-1.5">
+                          {TEXT_COLORS.map(color => (
+                            <button
+                              key={color}
+                              type="button"
+                              onClick={() => insertDescFormatting('color', color)}
+                              className="w-6 h-6 rounded-lg border-2 border-transparent hover:border-white/50 transition-all hover:scale-110"
+                              style={{ backgroundColor: color }}
+                            />
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  <textarea
+                    ref={descTextareaRef}
+                    className="w-full bg-transparent border-none outline-none text-sm font-medium text-main min-h-[120px] resize-none leading-relaxed"
+                    value={editedDesc}
+                    onChange={e => setEditedDesc(e.target.value)}
+                    placeholder="Describe the mission parameters... Use toolbar for formatting."
+                  />
+                  <p className="text-[10px] text-muted">**bold** | ==highlight== | __underline__ | # Heading 1 | ## Heading 2 | {'{#color:text}'}</p>
+                </div>
               ) : (
-                <p className="text-sm font-medium text-main/80 leading-relaxed whitespace-pre-wrap">
-                  {ticket.description || 'No description provided for this mission block.'}
-                </p>
+                <div className="text-sm font-medium text-main/80 leading-relaxed">
+                  {ticket.description ? renderFormattedDescription(ticket.description) : 'No description provided for this mission block.'}
+                </div>
               )}
             </div>
           </div>
@@ -563,6 +853,99 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticketId, 
             handleAddChecklistItem={handleAddChecklistItem}
             appendChecklistSubpoint={(val) => val + " : "}
           />
+
+          {/* Attachments Section */}
+          {ticket.attachedFiles && ticket.attachedFiles.length > 0 && (
+            <div className="space-y-4">
+              <div className="flex items-center gap-3">
+                <div className="w-8 h-8 rounded-xl bg-input border border-main flex items-center justify-center">
+                  <Paperclip className="w-4 h-4 text-purple-500" />
+                </div>
+                <h4 className="text-[10px] font-black uppercase tracking-widest text-muted/50">Attachments ({ticket.attachedFiles.length})</h4>
+              </div>
+              
+              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
+                {ticket.attachedFiles.map((fileUrl, idx) => {
+                  const isPdf = fileUrl.toLowerCase().endsWith('.pdf');
+                  const isImage = /\.(jpg|jpeg|png|gif|webp|bmp)$/i.test(fileUrl);
+                  const fileName = fileUrl.split('/').pop() || `File ${idx + 1}`;
+                  
+                  return (
+                    <div 
+                      key={idx} 
+                      className="group relative bg-input/30 border border-main rounded-2xl overflow-hidden hover:border-blue-500/50 transition-all"
+                    >
+                      {isPdf ? (
+                        <div className="aspect-square flex flex-col items-center justify-center gap-2 p-4">
+                          <div className="w-16 h-16 rounded-2xl bg-red-500/10 border border-red-500/20 flex items-center justify-center">
+                            <FileText className="w-8 h-8 text-red-500" />
+                          </div>
+                          <p className="text-[10px] font-bold text-muted text-center truncate w-full px-2">{fileName}</p>
+                          <div className="flex items-center gap-1 mt-1">
+                            <button
+                              onClick={() => setPdfViewerUrl(fileUrl)}
+                              className="flex items-center gap-1 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-[10px] font-bold transition-colors"
+                            >
+                              <Eye className="w-3 h-3" /> View
+                            </button>
+                            <a
+                              href={fileUrl}
+                              download
+                              className="flex items-center gap-1 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[10px] font-bold transition-colors"
+                            >
+                              <Download className="w-3 h-3" />
+                            </a>
+                          </div>
+                        </div>
+                      ) : isImage ? (
+                        <>
+                          <div 
+                            className="aspect-square cursor-pointer"
+                            onClick={() => setFullscreenImage(fileUrl)}
+                          >
+                            <img 
+                              src={fileUrl} 
+                              alt={fileName}
+                              className="w-full h-full object-cover"
+                            />
+                          </div>
+                          <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
+                            <button
+                              onClick={() => setFullscreenImage(fileUrl)}
+                              className="p-2 bg-white/20 hover:bg-white/30 rounded-xl text-white transition-colors"
+                            >
+                              <Eye className="w-4 h-4" />
+                            </button>
+                            <a
+                              href={fileUrl}
+                              download
+                              className="p-2 bg-white/20 hover:bg-white/30 rounded-xl text-white transition-colors"
+                            >
+                              <Download className="w-4 h-4" />
+                            </a>
+                          </div>
+                        </>
+                      ) : (
+                        <div className="aspect-square flex flex-col items-center justify-center gap-2 p-4">
+                          <div className="w-16 h-16 rounded-2xl bg-slate-500/10 border border-slate-500/20 flex items-center justify-center">
+                            <FileText className="w-8 h-8 text-slate-500" />
+                          </div>
+                          <p className="text-[10px] font-bold text-muted text-center truncate w-full px-2">{fileName}</p>
+                          <a
+                            href={fileUrl}
+                            download
+                            className="flex items-center gap-1 px-3 py-1.5 bg-slate-600 hover:bg-slate-700 text-white rounded-lg text-[10px] font-bold transition-colors mt-1"
+                          >
+                            <Download className="w-3 h-3" /> Download
+                          </a>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
         ) : activeTab === 'TELEMETRY' ? (
         <div className="flex-1 overflow-y-auto custom-scrollbar p-10 space-y-8 text-main">
