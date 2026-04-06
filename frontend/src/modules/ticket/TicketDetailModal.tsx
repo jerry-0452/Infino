@@ -109,7 +109,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticketId, 
 
   // Edit-mode attachment state
   const [editAttachedFiles, setEditAttachedFiles] = useState<File[]>([]);
-  const [uploadingAttachments, setUploadingAttachments] = useState(false);
+  const [_uploadingAttachments, setUploadingAttachments] = useState(false);
   const editFileInputRef = useRef<HTMLInputElement>(null);
 
   // Convert old markdown-like description to HTML for backward compatibility
