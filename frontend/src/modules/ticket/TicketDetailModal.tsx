@@ -164,6 +164,21 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticketId, 
     }
   };
 
+  const handleRemoveAttachment = async (fileUrl: string) => {
+    if (!ticket) return;
+    try {
+      const updatedFiles = (ticket.attachedFiles || []).filter(f => f !== fileUrl);
+      const res = await apiUpdateTicket(ticket._id, { attachedFiles: updatedFiles });
+      if (res.success) {
+        setTicket(res.data);
+        onUpdate?.(res.data);
+        useTicketStore.getState().updateTicketLocal(ticket._id, res.data);
+      }
+    } catch (err) {
+      console.error("Remove attachment failed", err);
+    }
+  };
+
   const fetchTicketData = useCallback(async (id: string) => {
     try {
       setLoading(true);
@@ -512,11 +527,36 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticketId, 
       <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm" onClick={onClose} />
       
       {fullscreenImage && (
-        <div className="fixed inset-0 z-[300] bg-slate-950/95 flex items-center justify-center p-10">
-          <button onClick={() => setFullscreenImage(null)} className="absolute top-10 right-10 w-12 h-12 bg-white/10 hover:bg-white/20 rounded-2xl flex items-center justify-center text-white transition-all">
-            <X className="w-6 h-6" />
-          </button>
-          <img src={fullscreenImage} alt="Fullscreen" className="max-w-full max-h-full object-contain shadow-2xl" />
+        <div className="fixed inset-0 z-[300] bg-slate-950/95 flex flex-col">
+          <div className="flex items-center justify-between p-4 bg-slate-900 border-b border-white/10">
+            <div className="flex items-center gap-3">
+              <Eye className="w-5 h-5 text-blue-400" />
+              <span className="text-white font-bold text-sm truncate max-w-[300px]">{fullscreenImage.split('/').pop() || 'Image Preview'}</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <a
+                href={fullscreenImage}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-bold transition-colors"
+              >
+                <ExternalLink className="w-4 h-4" /> Open in New Tab
+              </a>
+              <a
+                href={fullscreenImage}
+                download
+                className="flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-bold transition-colors"
+              >
+                <Download className="w-4 h-4" /> Download
+              </a>
+              <button onClick={() => setFullscreenImage(null)} className="w-10 h-10 bg-white/10 hover:bg-white/20 rounded-xl flex items-center justify-center text-white transition-all">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+          </div>
+          <div className="flex-1 flex items-center justify-center p-6 overflow-auto">
+            <img src={fullscreenImage} alt="Fullscreen" className="max-w-full max-h-full object-contain rounded-lg shadow-2xl" />
+          </div>
         </div>
       )}
 
@@ -672,28 +712,68 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticketId, 
                       <p className="text-[10px] text-muted text-center">PNG, JPG, JPEG, PDF — up to 10 files</p>
                     </div>
 
+                    {/* Existing saved attachments */}
+                    {ticket.attachedFiles && ticket.attachedFiles.length > 0 && (
+                      <div>
+                        <p className="text-[10px] font-bold text-muted mb-2">Current Attachments</p>
+                        <div className="flex flex-wrap gap-2">
+                          {ticket.attachedFiles.map((fileUrl, idx) => {
+                            const isPdf = fileUrl.toLowerCase().endsWith('.pdf');
+                            const isImage = /\.(jpg|jpeg|png|gif|webp|bmp)$/i.test(fileUrl);
+                            const fName = fileUrl.split('/').pop() || `File ${idx + 1}`;
+                            return (
+                              <div key={idx} className="relative w-16 h-16 rounded-xl overflow-hidden border border-main group bg-input shrink-0">
+                                {isPdf ? (
+                                  <div className="w-full h-full flex items-center justify-center text-[9px] font-black tracking-widest uppercase text-red-500 bg-red-50 dark:bg-red-950/20">
+                                    PDF
+                                  </div>
+                                ) : isImage ? (
+                                  <img src={fileUrl} alt={fName} className="w-full h-full object-cover" />
+                                ) : (
+                                  <div className="w-full h-full flex items-center justify-center bg-slate-100 dark:bg-slate-800">
+                                    <FileText className="w-5 h-5 text-slate-400" />
+                                  </div>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={(e) => { e.stopPropagation(); handleRemoveAttachment(fileUrl); }}
+                                  className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center"
+                                >
+                                  <Trash2 className="w-4 h-4 text-white" />
+                                </button>
+                                <p className="absolute bottom-0 left-0 right-0 bg-black/60 text-[7px] text-white font-bold truncate px-1 py-0.5">{fName}</p>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
                     {/* Preview new files to be uploaded */}
                     {editAttachedFiles.length > 0 && (
-                      <div className="flex flex-wrap gap-2">
-                        {editAttachedFiles.map((file, idx) => (
-                          <div key={idx} className="relative w-16 h-16 rounded-xl overflow-hidden border border-main group bg-input shrink-0">
-                            {file.type === 'application/pdf' ? (
-                              <div className="w-full h-full flex items-center justify-center text-[9px] font-black tracking-widest uppercase text-red-500 bg-red-50 dark:bg-red-950/20">
-                                PDF
-                              </div>
-                            ) : (
-                              <img src={URL.createObjectURL(file)} alt="preview" className="w-full h-full object-cover" />
-                            )}
-                            <button
-                              type="button"
-                              onClick={(e) => { e.stopPropagation(); setEditAttachedFiles(prev => prev.filter((_, i) => i !== idx)); }}
-                              className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center"
-                            >
-                              <Trash2 className="w-4 h-4 text-white" />
-                            </button>
-                            <p className="absolute bottom-0 left-0 right-0 bg-black/60 text-[7px] text-white font-bold truncate px-1 py-0.5">{file.name}</p>
-                          </div>
-                        ))}
+                      <div>
+                        <p className="text-[10px] font-bold text-muted mb-2">New Attachments</p>
+                        <div className="flex flex-wrap gap-2">
+                          {editAttachedFiles.map((file, idx) => (
+                            <div key={idx} className="relative w-16 h-16 rounded-xl overflow-hidden border border-main group bg-input shrink-0">
+                              {file.type === 'application/pdf' ? (
+                                <div className="w-full h-full flex items-center justify-center text-[9px] font-black tracking-widest uppercase text-red-500 bg-red-50 dark:bg-red-950/20">
+                                  PDF
+                                </div>
+                              ) : (
+                                <img src={URL.createObjectURL(file)} alt="preview" className="w-full h-full object-cover" />
+                              )}
+                              <button
+                                type="button"
+                                onClick={(e) => { e.stopPropagation(); setEditAttachedFiles(prev => prev.filter((_, i) => i !== idx)); }}
+                                className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center"
+                              >
+                                <Trash2 className="w-4 h-4 text-white" />
+                              </button>
+                              <p className="absolute bottom-0 left-0 right-0 bg-black/60 text-[7px] text-white font-bold truncate px-1 py-0.5">{file.name}</p>
+                            </div>
+                          ))}
+                        </div>
                       </div>
                     )}
                   </div>
@@ -763,6 +843,15 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticketId, 
                       key={idx} 
                       className="group relative bg-input/30 border border-main rounded-2xl overflow-hidden hover:border-blue-500/50 transition-all"
                     >
+                      {/* Remove button — always visible on hover */}
+                      <button
+                        onClick={() => handleRemoveAttachment(fileUrl)}
+                        className="absolute top-1.5 right-1.5 z-20 w-6 h-6 bg-red-600 hover:bg-red-700 rounded-lg flex items-center justify-center text-white opacity-0 group-hover:opacity-100 transition-all shadow-lg"
+                        title="Remove attachment"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+
                       {isPdf ? (
                         <div className="aspect-square flex flex-col items-center justify-center gap-2 p-4">
                           <div className="w-16 h-16 rounded-2xl bg-red-500/10 border border-red-500/20 flex items-center justify-center">
@@ -797,17 +886,17 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticketId, 
                               className="w-full h-full object-cover"
                             />
                           </div>
-                          <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
+                          <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2 pointer-events-none">
                             <button
                               onClick={() => setFullscreenImage(fileUrl)}
-                              className="p-2 bg-white/20 hover:bg-white/30 rounded-xl text-white transition-colors"
+                              className="p-2 bg-white/20 hover:bg-white/30 rounded-xl text-white transition-colors pointer-events-auto"
                             >
                               <Eye className="w-4 h-4" />
                             </button>
                             <a
                               href={fileUrl}
                               download
-                              className="p-2 bg-white/20 hover:bg-white/30 rounded-xl text-white transition-colors"
+                              className="p-2 bg-white/20 hover:bg-white/30 rounded-xl text-white transition-colors pointer-events-auto"
                             >
                               <Download className="w-4 h-4" />
                             </a>
