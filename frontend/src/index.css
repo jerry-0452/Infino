@@ -1,3 +1,4 @@
+@import url("https://fonts.googleapis.com/css2?family=Manrope:wght@200..800&family=Inter:wght@100..900&display=swap");
 @import "tailwindcss";
 
 @theme {
@@ -92,17 +93,17 @@
   }
 
   [data-theme='dark'] {
-    --bg-main: #0d1117;
-    --bg-card: #161b22;
-    --bg-sidebar: #0f1419;
+    --bg-main: #0e0e10;
+    --bg-card: #131315;
+    --bg-sidebar: #0e0e10;
     --text-main: #ffffff;
-    --text-muted: #e6edf3;
-    --border-main: #30363d;
-    --accent: #58a6ff;
-    --input-bg: #21262d;
-    --shadow-main: 0 20px 25px -5px rgba(0,0,0,0.5), 0 10px 10px -5px rgba(0,0,0,0.4);
+    --text-muted: #94a3b8;
+    --border-main: rgba(255,255,255,0.05);
+    --accent: #00E5FF;
+    --input-bg: #131315;
+    --shadow-main: 0 40px 100px -20px rgba(0,0,0,0.8);
 
-    --border: #30363d;
+    --border: rgba(255,255,255,0.05);
     --accent-bg: #111827;
     --accent-border: #1e293b;
     --social-bg: #161b22;

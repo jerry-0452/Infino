@@ -11,6 +11,37 @@ const PRIORITY_META: Record<string, { dot: string; bg: string; text: string; bor
   HIGH: { dot: 'bg-amber-500', bg: 'bg-amber-50 dark:bg-amber-950/20', text: 'text-amber-700 dark:text-amber-400', border: 'border-amber-200 dark:border-amber-900' },
   CRITICAL: { dot: 'bg-red-500', bg: 'bg-red-50 dark:bg-red-950/20', text: 'text-red-700 dark:text-red-400', border: 'border-red-200 dark:border-red-900' },
 };
+const CountdownTimer = ({ deadline }: { deadline: Date }) => {
+  const [timeLeft, setTimeLeft] = useState<{ h: number; m: number; s: number } | null>(null);
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      const remaining = deadline.getTime() - Date.now();
+      if (remaining <= 0) {
+        setTimeLeft({ h: 0, m: 0, s: 0 });
+        clearInterval(timer);
+        return;
+      }
+      setTimeLeft({
+        h: Math.floor(remaining / (1000 * 60 * 60)),
+        m: Math.floor((remaining / (1000 * 60)) % 60),
+        s: Math.floor((remaining / 1000) % 60),
+      });
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [deadline]);
+
+  if (!timeLeft) return null;
+
+  return (
+    <div className="flex items-center gap-1.5 px-2 py-1 bg-blue-600/10 border border-blue-600/20 rounded-md mb-2 ml-2 animate-pulse">
+      <Clock className="w-3 h-3 text-blue-600 shadow-[0_0_8px_rgba(37,99,235,0.4)]" />
+      <span className="text-[10px] font-black text-blue-700 tracking-tighter tabular-nums font-mono">
+        {timeLeft.h.toString().padStart(2, '0')}:{timeLeft.m.toString().padStart(2, '0')}:{timeLeft.s.toString().padStart(2, '0')} RE-STRIKE
+      </span>
+    </div>
+  );
+};
 
 export const TicketCard = ({ ticket, onClick }: { ticket: Ticket; onClick?: () => void }) => {
   const { updateTicketLocal } = useTicketStore();
@@ -142,11 +173,19 @@ export const TicketCard = ({ ticket, onClick }: { ticket: Ticket; onClick?: () =
         </div>
       )}
 
-      {/* Overdue Badge */}
-      {isOverdue && (
+      {/* Overdue Badge or Sprint Timer */}
+      {ticket.sprintId && dueDateObj && !isOverdue && ticket.status !== 'DONE' ? (
+        <CountdownTimer deadline={dueDateObj} />
+      ) : isOverdue && (
         <div className="flex items-center gap-1.5 px-2 py-1 bg-red-50 dark:bg-red-950/20 rounded-md mb-2 ml-2">
-          <AlertTriangle className="w-3 h-3 text-red-500" />
-          <span className="text-[10px] font-semibold text-red-600 dark:text-red-400">{overdueDays} day{overdueDays !== 1 ? 's' : ''} overdue</span>
+          {ticket.sprintId ? (
+             <AlertTriangle className="w-3 h-3 text-red-500" />
+          ) : (
+             <AlertTriangle className="w-3 h-3 text-red-500" />
+          )}
+          <span className="text-[10px] font-semibold text-red-600 dark:text-red-400">
+            {ticket.sprintId ? 'DEPLOYMENT EXPIRED' : `${overdueDays} day${overdueDays !== 1 ? 's' : ''} overdue`}
+          </span>
         </div>
       )}
 

@@ -68,6 +68,14 @@ export const deleteChecklistItem = (ticketId: string, itemId: string): Promise<a
   return api.delete(`/tickets/${ticketId}/checklist/${itemId}`);
 };
 
+export const reorderChecklist = (ticketId: string, orderedIds: string[]): Promise<any> => {
+  return api.patch(`/tickets/${ticketId}/checklist/reorder`, { orderedIds });
+};
+
+export const reorderTicketsInColumn = (columnId: string, orderedTicketIds: string[]): Promise<any> => {
+  return api.patch(`/tickets/columns/${columnId}/reorder`, { orderedTicketIds });
+};
+
 export const addComment = (ticketId: string, text: string, mentions?: string[]): Promise<any> => {
   return api.post(`/tickets/${ticketId}/comments`, { text, mentions });
 };

@@ -167,6 +167,7 @@ export interface Ticket {
   createdAt: string;
   projectName?: string;
   boardName?: string;
+  order?: number;
 }
 
 export interface Sprint {

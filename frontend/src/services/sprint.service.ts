@@ -34,3 +34,11 @@ export const completeSprintWithAction = (
 ): Promise<any> => {
   return api.patch(`/sprints/${id}/complete`, data);
 };
+
+export const updateSprint = (id: string, data: any): Promise<any> => {
+  return api.patch(`/sprints/${id}`, data);
+};
+
+export const deleteSprint = (id: string): Promise<any> => {
+  return api.delete(`/sprints/${id}`);
+};

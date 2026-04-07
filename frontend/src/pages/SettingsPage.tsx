@@ -4,6 +4,7 @@ import { Navbar } from '../modules/dashboard/Navbar';
 import { useAuthStore } from '../store/authStore';
 import { updateProfile, updatePassword, updateAvatarService } from '../services/user.service';
 import { useMetadataStore } from '../store/metadataStore';
+import { useUIStore } from '../store/uiStore';
 import { AvatarPicker } from '../modules/profile/AvatarPicker';
 import {
   Settings as SettingsIcon,
@@ -22,11 +23,14 @@ import {
   AlertCircle,
   CheckCircle2,
   Camera,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 
 export default function SettingsPage() {
   const { user, logout, updateUser } = useAuthStore();
   const { priorities, scopes, statuses, fetchMetadata, createMetadata, deleteMetadata } = useMetadataStore();
+  const { soundEnabled, setSoundEnabled } = useUIStore();
   const [activeTab, setActiveTab] = useState('profile');
   
   // Workspace management state
@@ -304,31 +308,60 @@ export default function SettingsPage() {
 
               {activeTab === 'notifications' && (
                 <div className="bg-card border border-main rounded-2xl p-8 space-y-6">
-                  <h2 className="text-lg font-bold text-main">Notification Preferences</h2>
+                  <div className="flex items-center gap-3">
+                    <Bell className="w-5 h-5 text-[var(--accent)]" />
+                    <h2 className="text-lg font-bold text-main tracking-tight">Notification Preferences</h2>
+                  </div>
 
-                  {[
-                    { key: 'ticketAssigned', label: 'Ticket Assigned', desc: 'Get notified when a ticket is assigned to you' },
-                    { key: 'checklistAssigned', label: 'Checklist Assigned', desc: 'Get notified when a checklist item is assigned' },
-                    { key: 'mentions', label: 'Mentions', desc: 'Get notified when someone mentions you' },
-                    { key: 'overdue', label: 'Overdue Reminders', desc: 'Get reminded about overdue tickets' },
-                  ].map((item) => (
-                    <div key={item.key} className="flex items-center justify-between p-4 bg-input rounded-xl border border-main">
-                      <div>
-                        <h4 className="text-sm font-bold text-main">{item.label}</h4>
-                        <p className="text-xs text-muted mt-0.5">{item.desc}</p>
+                  {/* Sound Notifications Toggle */}
+                  <div className="flex items-center justify-between p-4 bg-input rounded-xl border border-main">
+                    <div className="flex items-center gap-3">
+                      <div className={`p-2 rounded-lg ${soundEnabled ? 'bg-blue-500/10 text-blue-500' : 'bg-slate-200 dark:bg-slate-800 text-muted'}`}>
+                        {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
                       </div>
-                      <button
-                        onClick={() => setNotifications(prev => ({ ...prev, [item.key]: !prev[item.key as keyof typeof prev] }))}
-                        className={`w-12 h-7 rounded-full transition-all ${
-                          notifications[item.key as keyof typeof notifications] ? 'bg-[var(--accent)]' : 'bg-[var(--border-main)]'
-                        } relative`}
-                      >
-                        <div className={`w-5 h-5 bg-white rounded-full shadow-sm absolute top-1 transition-all ${
-                          notifications[item.key as keyof typeof notifications] ? 'right-1' : 'left-1'
-                        }`} />
-                      </button>
+                      <div>
+                        <h4 className="text-sm font-bold text-main">Notification Tones</h4>
+                        <p className="text-xs text-muted mt-0.5">Play a sound when a ticket reminder or notification arrives</p>
+                      </div>
                     </div>
-                  ))}
+                    <button
+                      onClick={() => setSoundEnabled(!soundEnabled)}
+                      className={`w-12 h-7 rounded-full transition-all ${
+                        soundEnabled ? 'bg-[var(--accent)]' : 'bg-[var(--border-main)]'
+                      } relative`}
+                    >
+                      <div className={`w-5 h-5 bg-white rounded-full shadow-sm absolute top-1 transition-all ${
+                        soundEnabled ? 'right-1' : 'left-1'
+                      }`} />
+                    </button>
+                  </div>
+
+                  <div className="pt-4 border-t border-main space-y-3">
+                    <p className="text-[10px] font-black text-muted uppercase tracking-widest pl-1">Email & In-App Alerts</p>
+                    {[
+                      { key: 'ticketAssigned', label: 'Ticket Assigned', desc: 'Get notified when a ticket is assigned to you' },
+                      { key: 'checklistAssigned', label: 'Checklist Assigned', desc: 'Get notified when a checklist item is assigned' },
+                      { key: 'mentions', label: 'Mentions', desc: 'Get notified when someone mentions you' },
+                      { key: 'overdue', label: 'Overdue Reminders', desc: 'Get reminded about overdue tickets (24h before)' },
+                    ].map((item) => (
+                      <div key={item.key} className="flex items-center justify-between p-4 bg-slate-900 border border-white/5 rounded-2xl hover:border-blue-500/50 hover:bg-blue-600/10 transition-all group shadow-sm hover:shadow-xl hover:shadow-blue-600/5">
+                        <div>
+                          <h4 className="text-sm font-black uppercase tracking-tight text-white group-hover:text-blue-400 transition-colors">{item.label}</h4>
+                          <p className="text-[11px] font-bold text-white/30 mt-1 uppercase tracking-widest">{item.desc}</p>
+                        </div>
+                        <button
+                          onClick={() => setNotifications(prev => ({ ...prev, [item.key]: !prev[item.key as keyof typeof prev] }))}
+                          className={`w-12 h-7 rounded-full transition-all ${
+                            notifications[item.key as keyof typeof notifications] ? 'bg-blue-600' : 'bg-slate-800'
+                          } relative p-1 shadow-inner`}
+                        >
+                          <div className={`w-5 h-5 bg-white rounded-full shadow-2xl transition-all ${
+                            notifications[item.key as keyof typeof notifications] ? 'translate-x-5' : 'translate-x-0'
+                          }`} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               )}
 

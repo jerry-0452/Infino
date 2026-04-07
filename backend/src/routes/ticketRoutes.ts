@@ -13,6 +13,8 @@ import {
   updateChecklistItem,
   toggleChecklistItem,
   deleteChecklistItem,
+  reorderChecklist,
+  reorderTicketsInColumn,
   getCalendarTickets,
   assignUsers,
   addComment,
@@ -44,7 +46,11 @@ router.post('/:id/restore', asyncHandler(restoreTicket));
 router.get('/:id/activity', asyncHandler(getTicketActivity));
 router.delete('/:id/permanent', asyncHandler(permanentlyDeleteTicket));
 
+// Ticket reorder within column (must be before /:id routes)
+router.patch('/columns/:columnId/reorder', asyncHandler(reorderTicketsInColumn));
+
 // Checklist
+router.patch('/:id/checklist/reorder', asyncHandler(reorderChecklist));
 router.post('/:id/checklist', asyncHandler(addChecklistItem));
 router.put('/:id/checklist/:itemId', asyncHandler(updateChecklistItem));
 router.patch('/:id/checklist/:itemId/toggle', asyncHandler(toggleChecklistItem));

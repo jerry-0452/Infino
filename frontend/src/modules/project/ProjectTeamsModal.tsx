@@ -1,7 +1,6 @@
 import { useState, useEffect } from 'react';
 import { 
   X, 
-  Users, 
   UserPlus,
   ShieldCheck, 
   Eye, 
@@ -10,12 +9,11 @@ import {
   Trash2, 
   UserCircle,
   Settings2,
-  Lock,
-  Unlock,
   ToggleLeft,
   ToggleRight,
   MailPlus,
-  ShieldAlert
+  ShieldAlert,
+  CheckCircle2
 } from 'lucide-react';
 import { useAuthStore } from '../../store/authStore';
 import api from '../../services/api';
@@ -167,41 +165,46 @@ export const ProjectTeamsModal = ({ isOpen, onClose, projectId, projectName }: P
       
       <div className="relative w-full max-w-4xl max-h-[90vh] rounded-[32px] bg-card border border-main shadow-2xl flex flex-col overflow-hidden animate-in zoom-in-95 duration-200">
         
-        {/* Header */}
-        <div className="px-8 pt-8 pb-6 border-b border-main bg-gradient-to-br from-card to-input/30">
-          <div className="flex items-start justify-between">
-            <div className="flex items-center gap-4">
-              <div className="w-14 h-14 bg-blue-600 rounded-2xl flex items-center justify-center text-white shadow-xl shadow-blue-500/20">
-                <ShieldCheck className="w-8 h-8" />
+        {/* Header & Navigation */}
+        <div className="bg-slate-900 border-b border-white/5 relative overflow-hidden">
+          <div className="absolute inset-0 bg-gradient-to-tr from-blue-600/10 via-transparent to-indigo-600/5 pointer-events-none" />
+          
+          <div className="px-10 pt-10 pb-6 relative z-10">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-6">
+                <div className="w-16 h-16 bg-blue-600 rounded-[22px] flex items-center justify-center text-white shadow-[0_0_40px_rgba(37,99,235,0.2)] ring-1 ring-blue-400/50">
+                  <ShieldCheck className="w-10 h-10" />
+                </div>
+                <div className="space-y-1">
+                  <h2 className="text-3xl font-black text-white tracking-widest uppercase mb-1">{projectName}</h2>
+                  <div className="flex items-center gap-3 px-4 py-1.5 bg-blue-600 rounded-full w-fit shadow-xl shadow-blue-600/30 border border-blue-500/40">
+                     <div className="w-2.5 h-2.5 rounded-full bg-white animate-pulse" />
+                     <p className="text-[12px] font-[1000] text-white uppercase tracking-[0.2em]">Sector Control Protocol</p>
+                  </div>
+                </div>
               </div>
-              <div>
-                <h2 className="text-2xl font-black text-main tracking-tight uppercase">{projectName}</h2>
-                <p className="text-xs text-muted font-bold mt-1 uppercase tracking-widest flex items-center gap-2">
-                   <Users className="w-3.5 h-3.5" /> Project Access Control & Permissions
-                </p>
-              </div>
+              <button 
+                onClick={onClose}
+                className="w-12 h-12 bg-white/5 hover:bg-red-500/10 border border-white/10 rounded-2xl flex items-center justify-center text-white/40 hover:text-red-500 transition-all duration-300"
+              >
+                <X className="w-6 h-6" />
+              </button>
             </div>
-            <button 
-              onClick={onClose}
-              className="w-10 h-10 rounded-xl bg-input border border-main flex items-center justify-center text-muted hover:text-main hover:border-accent transition-all"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
 
-          <div className="flex items-center gap-2 mt-8 p-1 bg-input border border-main rounded-2xl w-fit">
-            <button 
-              onClick={() => setActiveTab('MEMBERS')}
-              className={`px-5 py-2.5 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${activeTab === 'MEMBERS' ? 'bg-card text-accent shadow-lg shadow-blue-500/5' : 'text-muted hover:text-main'}`}
-            >
-              Project Team ({members.length})
-            </button>
-            <button 
-              onClick={() => setActiveTab('ADD')}
-              className={`px-5 py-2.5 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${activeTab === 'ADD' ? 'bg-card text-accent shadow-lg shadow-blue-500/5' : 'text-muted hover:text-main'}`}
-            >
-              Add Members
-            </button>
+            <div className="flex items-center gap-2 mt-10 p-1.5 bg-white/5 border border-white/10 rounded-2xl w-fit shadow-inner">
+              <button 
+                onClick={() => setActiveTab('MEMBERS')}
+                className={`px-8 py-3 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${activeTab === 'MEMBERS' ? 'bg-blue-600 text-white shadow-2xl shadow-blue-600/40 border border-blue-400/20' : 'text-white/50 hover:text-white hover:bg-white/5'}`}
+              >
+                Project Team ({members.length})
+              </button>
+              <button 
+                onClick={() => setActiveTab('ADD')}
+                className={`px-8 py-3 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${activeTab === 'ADD' ? 'bg-blue-600 text-white shadow-2xl shadow-blue-600/40 border border-blue-400/20' : 'text-white/50 hover:text-white hover:bg-white/5'}`}
+              >
+                Add Members
+              </button>
+            </div>
           </div>
         </div>
 
@@ -235,18 +238,18 @@ export const ProjectTeamsModal = ({ isOpen, onClose, projectId, projectName }: P
                   : member.permissions || {};
                 
                 return (
-                  <div key={mId} className="group rounded-[24px] bg-input/40 border border-main p-6 transition-all hover:bg-card hover:border-accent/40">
-                    <div className="flex flex-col lg:flex-row gap-6">
+                  <div key={mId} className="group rounded-[28px] bg-slate-900 border border-white/5 p-8 transition-all hover:border-blue-500/30 hover:shadow-2xl hover:shadow-blue-500/5">
+                    <div className="flex flex-col lg:flex-row gap-8">
                       
                       {/* Member Info */}
-                      <div className="lg:w-64 shrink-0">
-                        <div className="flex items-center gap-3">
-                          <div className="w-12 h-12 bg-accent rounded-xl flex items-center justify-center text-white font-black">
+                      <div className="lg:w-72 shrink-0">
+                        <div className="flex items-center gap-4">
+                          <div className="w-14 h-14 bg-gradient-to-br from-blue-600 to-indigo-700 rounded-2xl flex items-center justify-center text-white text-xl font-black shadow-lg shadow-blue-600/20 border-2 border-white/20">
                             {u.firstName?.[0] || 'U'}{u.lastName?.[0] || '?' }
                           </div>
                           <div className="min-w-0">
-                            <h4 className="text-sm font-black text-main truncate uppercase tracking-tight">{u.firstName} {u.lastName}</h4>
-                            <p className="text-xs text-muted truncate font-medium">{u.email}</p>
+                            <h4 className="text-lg font-black text-main truncate uppercase tracking-tight leading-none mb-1">{u.firstName} {u.lastName}</h4>
+                            <p className="text-xs text-blue-600 font-bold truncate opacity-80 uppercase tracking-widest">{u.email}</p>
                           </div>
                         </div>
                         
@@ -360,7 +363,7 @@ export const ProjectTeamsModal = ({ isOpen, onClose, projectId, projectName }: P
               
               {members.length === 0 && (
                 <div className="py-20 flex flex-col items-center justify-center gap-4 text-center">
-                   <Lock className="w-12 h-12 text-muted/30" />
+                   <ShieldAlert className="w-12 h-12 text-muted/30" />
                    <h3 className="text-lg font-black text-main uppercase italic tracking-widest">Isolated Environment</h3>
                    <p className="text-xs text-muted font-bold max-w-xs uppercase tracking-tight">No members have been assigned to this project yet. Add members to start collaborating.</p>
                 </div>
@@ -368,11 +371,11 @@ export const ProjectTeamsModal = ({ isOpen, onClose, projectId, projectName }: P
             </div>
           ) : (
             <div className="space-y-3">
-              <p className="text-[10px] font-black text-muted uppercase tracking-[0.2em] mb-4">Eligible Organization Members</p>
+              <p className="text-[10px] font-black text-white/30 uppercase tracking-[0.2em] mb-6 pl-2">Eligible Mission Personnel</p>
               {allOrgMembers.filter(m => !members.some(pm => (pm.userId._id || pm.userId) === m._id)).map((m) => (
-                <div key={m._id} className="bg-input/50 border border-main rounded-2xl p-4 flex items-center justify-between group hover:border-accent hover:bg-card transition-all">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 bg-accent rounded-lg flex items-center justify-center text-white font-bold uppercase">
+                <div key={m._id} className="bg-slate-900/50 border border-white/10 rounded-[2rem] p-6 flex items-center justify-between group hover:border-blue-500/50 hover:bg-slate-900 transition-all shadow-xl shadow-black/20">
+                  <div className="flex items-center gap-4">
+                    <div className="w-12 h-12 bg-blue-600 rounded-2xl flex items-center justify-center text-white font-black uppercase shadow-lg shadow-blue-600/20 border border-blue-400/30">
                       {m.firstName[0]}{m.lastName[0]}
                     </div>
                     <div>
@@ -382,10 +385,10 @@ export const ProjectTeamsModal = ({ isOpen, onClose, projectId, projectName }: P
                   </div>
                   <button 
                     onClick={() => handleAddMember(m._id)}
-                    className="h-9 px-4 bg-accent text-white rounded-xl text-[10px] font-black uppercase tracking-widest hover:opacity-90 transition-all flex items-center gap-2"
+                    className="h-10 px-6 bg-blue-600 text-white rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-blue-700 shadow-lg shadow-blue-600/20 active:scale-95 transition-all flex items-center gap-2"
                   >
-                    <PlusSquare className="w-3.5 h-3.5" />
-                    Onboard
+                    <PlusSquare className="w-4 h-4" />
+                    Onboard Member
                   </button>
                 </div>
               ))}
@@ -401,17 +404,21 @@ export const ProjectTeamsModal = ({ isOpen, onClose, projectId, projectName }: P
         </div>
 
         {/* Footer */}
-        <div className="px-8 py-6 border-t border-main bg-card/80 flex items-center justify-between">
-           <div className="flex items-center gap-2">
-              <Unlock className="w-3.5 h-3.5 text-emerald-500" />
-              <span className="text-[9px] font-black text-emerald-600 uppercase tracking-widest">Changes persist instantly</span>
-           </div>
-           <button 
-             onClick={onClose}
-             className="h-10 px-8 bg-blue-600 text-white rounded-xl text-xs font-black uppercase tracking-widest hover:bg-blue-700 transition-all shadow-lg shadow-blue-500/20"
-           >
-             Close Configuration
-           </button>
+        <div className="px-10 py-8 border-t border-main bg-card flex flex-col sm:flex-row items-center justify-between gap-6">
+          <div className="flex items-center gap-3 text-emerald-500 bg-emerald-500/5 px-4 py-2 rounded-2xl border border-emerald-500/10 shadow-inner">
+            <ShieldCheck className="w-5 h-5 animate-bounce" />
+            <span className="text-xs font-black uppercase tracking-widest">
+              Changes persist instantly
+            </span>
+          </div>
+          
+          <button 
+            onClick={onClose}
+            className="w-full sm:w-auto h-14 px-10 bg-blue-600 text-white rounded-[20px] text-sm font-black uppercase tracking-widest shadow-2xl shadow-blue-600/30 hover:bg-blue-700 hover:scale-[1.02] active:scale-95 transition-all flex items-center justify-center gap-3"
+          >
+            <CheckCircle2 className="w-5 h-5" />
+            Close Configuration
+          </button>
         </div>
       </div>
 
@@ -442,37 +449,30 @@ interface PermissionToggleProps {
 
 const PermissionToggle = ({ label, icon: Icon, active, onClick, loading, theme = 'blue', disabled }: PermissionToggleProps) => {
   const activeStyles = {
-    blue: 'bg-blue-600/5 border-blue-600/20 text-blue-500 ring-1 ring-blue-600/5',
-    emerald: 'bg-emerald-600/5 border-emerald-600/20 text-emerald-500 ring-1 ring-emerald-600/5',
-    amber: 'bg-amber-600/5 border-amber-600/20 text-amber-500 ring-1 ring-amber-600/5',
-  };
-
-  const toggleColors = {
-    blue: 'text-blue-500',
-    emerald: 'text-emerald-500',
-    amber: 'text-amber-500',
+    blue: 'bg-blue-600 border-blue-600 text-white shadow-xl shadow-blue-600/25 ring-4 ring-blue-600/10',
+    emerald: 'bg-emerald-600 border-emerald-600 text-white shadow-xl shadow-emerald-600/25 ring-4 ring-emerald-600/10',
+    amber: 'bg-amber-600 border-amber-600 text-white shadow-xl shadow-amber-600/25 ring-4 ring-amber-600/10',
   };
 
   return (
     <button 
       onClick={onClick}
       disabled={loading || disabled}
-      className={`relative group flex items-center justify-between p-3.5 rounded-[18px] border transition-all h-14 ${disabled ? 'opacity-80 grayscale-[0.5]' : ''} ${active ? activeStyles[theme] : 'bg-transparent border-white/5 text-muted/60 hover:bg-white/5 hover:border-white/10'}`}
+      className={`relative group flex items-center justify-between p-4 rounded-[22px] border transition-all h-16 ${disabled ? 'opacity-90' : 'hover:scale-[1.02] active:scale-95 shadow-xl shadow-black/20'} ${active ? activeStyles[theme] : 'bg-slate-900 border-white/5 text-white/50 hover:border-blue-500/50 hover:bg-slate-800 hover:text-blue-400 focus:ring-2 focus:ring-blue-600/20 outline-none'}`}
     >
-      <div className="flex items-center gap-2.5 min-w-0">
-        <Icon className={`w-4 h-4 shrink-0 transition-transform duration-300 ${active ? 'scale-110' : 'grayscale opacity-50'}`} />
-        <span className="text-[10px] font-black uppercase tracking-[0.1em] truncate">
+      <div className="flex items-center gap-3.5 min-w-0">
+        <Icon className={`w-5 h-5 shrink-0 transition-transform duration-300 ${active ? 'scale-110 text-white' : 'text-white/20 group-hover:text-blue-400 group-hover:scale-110'}`} />
+        <span className={`text-[12px] font-black uppercase tracking-[0.12em] truncate ${active ? 'text-white' : 'group-hover:text-white'}`}>
           {label}
-          {disabled && active && <span className="ml-1 opacity-50">(Locked)</span>}
         </span>
       </div>
       
       {loading ? (
-        <div className={`w-4 h-4 border-2 border-t-transparent rounded-full animate-spin ${toggleColors[theme]}`} />
+        <div className="w-5 h-5 border-3 border-t-transparent border-current rounded-full animate-spin" />
       ) : active ? (
-        <ToggleRight className={`w-6 h-6 transition-all ${disabled ? 'opacity-50' : toggleColors[theme]}`} />
+        <ToggleRight className="w-8 h-8 text-white transition-all drop-shadow-md" />
       ) : (
-        <ToggleLeft className="w-6 h-6 text-white/5" />
+        <ToggleLeft className="w-8 h-8 text-white/10 group-hover:text-blue-400/40 transition-colors" />
       )}
     </button>
   );

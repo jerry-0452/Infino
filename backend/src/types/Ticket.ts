@@ -78,6 +78,7 @@ export interface ITicket extends Document<string> {
   attachedFiles?: string[];
   tags: string[];
   activityCount: number;
+  order: number;
   estimatedTime?: number;
   actualTime?: number;
   sprintId?: string | null;

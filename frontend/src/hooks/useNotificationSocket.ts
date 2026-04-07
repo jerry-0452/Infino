@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { getSocket } from '../services/socket';
 import { useNotificationStore } from '../store/notificationStore';
 import { useAuthStore } from '../store/authStore';
+import { useUIStore } from '../store/uiStore';
 import { v4 as uuidv4 } from 'uuid';
 
 export interface ToastMessage {
@@ -65,11 +66,31 @@ export const useNotificationSocket = () => {
       console.log('--- Socket Notification Received ---', data);
       addToast(data);
       
-      // Play a subtle notification sound
+      // Play notification sound
       try {
-        const audio = new Audio('/notification.mp3'); 
-        audio.volume = 0.2;
-        audio.play().catch(() => {});
+        const soundEnabled = useUIStore.getState().soundEnabled;
+        if (soundEnabled) {
+          // Attempt to play user's preferred sound, or generate a synthetic 'ping'
+          const audio = new Audio('/notification.mp3'); 
+          audio.volume = 0.3;
+          audio.play().catch(() => {
+            // Synthetic fallback using Web Audio
+            const audioCtx = new (window.AudioContext || (window as any).webkitAudioContext)();
+            const oscillator = audioCtx.createOscillator();
+            const gainNode = audioCtx.createGain();
+            
+            oscillator.type = 'sine';
+            oscillator.frequency.setValueAtTime(880, audioCtx.currentTime); // A5
+            gainNode.gain.setValueAtTime(0.1, audioCtx.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.5);
+            
+            oscillator.connect(gainNode);
+            gainNode.connect(audioCtx.destination);
+            
+            oscillator.start();
+            oscillator.stop(audioCtx.currentTime + 0.5);
+          });
+        }
       } catch {}
     };
 

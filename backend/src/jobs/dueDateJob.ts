@@ -10,8 +10,12 @@ export const startDueDateJob = () => {
         const tomorrow = new Date(today);
         tomorrow.setDate(today.getDate() + 1);
 
+        const twoDaysAgo = new Date(today);
+        twoDaysAgo.setDate(today.getDate() - 2);
+
         const dueTickets = await Ticket.find({
             dueDate: { $lte: tomorrow },
+            createdAt: { $lte: twoDaysAgo },
             status: { $ne: 'DONE' },
             isDeleted: false
         }).populate('assignedUsers');

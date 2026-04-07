@@ -57,6 +57,7 @@ const TicketSchema = new Schema(
     parentTicketId: { type: String, ref: 'Ticket', index: true, default: null },
     isSubtask: { type: Boolean, default: false },
     activityCount: { type: Number, default: 0 },
+    order: { type: Number, default: 0 }, // position within column for drag-drop reorder
     estimatedTime: { type: Number, default: 0 }, // in minutes
     actualTime: { type: Number, default: 0 }, // in minutes
     assignmentHistory: [

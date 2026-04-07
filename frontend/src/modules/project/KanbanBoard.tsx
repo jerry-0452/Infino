@@ -10,10 +10,12 @@ import {
   type DragOverEvent,
   type DragStartEvent,
 } from '@dnd-kit/core';
+import { arrayMove } from '@dnd-kit/sortable';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Ticket, TicketColumn } from '../../types';
 import api from '../../services/api';
+import { reorderTicketsInColumn } from '../../services/ticket.service';
 import { useProjectStore } from '../../store/projectStore';
 import { useTicketStore } from '../../store/ticketStore';
 import { TicketCard } from '../ticket/TicketCard';
@@ -239,7 +241,7 @@ export const KanbanBoard = ({ columns, tickets, onTicketClick, onQuickAdd, isFul
   };
 
   const handleDragEnd = async (event: DragEndEvent) => {
-    const { active } = event;
+    const { active, over } = event;
     setActiveTicket(null);
 
     if (active.data.current?.type !== 'Ticket') {
@@ -259,6 +261,7 @@ export const KanbanBoard = ({ columns, tickets, onTicketClick, onQuickAdd, isFul
     const finalColumnId = ticket.columnId as string;
 
     if (originalColumnId && finalColumnId !== originalColumnId && finalColumnId !== 'virtual-due-column') {
+      // Cross-column move
       try {
         await api.patch(`/tickets/${ticketId}/move`, { columnId: finalColumnId });
       } catch {
@@ -266,6 +269,31 @@ export const KanbanBoard = ({ columns, tickets, onTicketClick, onQuickAdd, isFul
           columnId: originalColumnId,
           ...(originalColumn ? { status: originalColumn.name, boardId: originalColumn.boardId } : {}),
         });
+      }
+    } else if (originalColumnId && finalColumnId === originalColumnId && over && active.id !== over.id) {
+      // Same-column reorder
+      const columnTickets = tickets
+        .filter(t => t.columnId === finalColumnId)
+        .sort((a, b) => (a.order || 0) - (b.order || 0));
+      
+      const oldIndex = columnTickets.findIndex(t => t._id === active.id);
+      const newIndex = columnTickets.findIndex(t => t._id === over.id);
+      
+      if (oldIndex !== -1 && newIndex !== -1 && oldIndex !== newIndex) {
+        const reorderedTickets = arrayMove(columnTickets, oldIndex, newIndex);
+        const orderedIds = reorderedTickets.map(t => t._id);
+        
+        // Optimistic update: set order on each ticket
+        reorderedTickets.forEach((t, idx) => {
+          updateTicketLocal(t._id, { order: idx });
+        });
+        
+        // Persist to backend
+        try {
+          await reorderTicketsInColumn(finalColumnId, orderedIds);
+        } catch (err) {
+          console.error('Reorder tickets failed', err);
+        }
       }
     }
 
@@ -309,7 +337,7 @@ export const KanbanBoard = ({ columns, tickets, onTicketClick, onQuickAdd, isFul
             <ColumnContainer
               key={column._id}
               column={column}
-              tickets={column._id === 'virtual-due-column' ? dueTickets : tickets.filter((ticket) => ticket.columnId === column._id)}
+              tickets={column._id === 'virtual-due-column' ? dueTickets : tickets.filter((ticket) => ticket.columnId === column._id).sort((a, b) => (a.order || 0) - (b.order || 0))}
               onTicketClick={onTicketClick || (() => { })}
               onQuickAdd={onQuickAdd}
               isMoving={movingColumnId === column._id}

@@ -46,6 +46,22 @@ const emitTicketLifecycleEvent = (orgId: string, payload: Record<string, unknown
   io.to(orgId).emit('project:board-updated', payload);
 };
 
+const cleanupSprintColumn = async (boardId: string, orgId: string) => {
+  const sprintColumn = await TicketColumn.findOne({
+    boardId,
+    name: 'Sprint',
+    organizationId: orgId
+  });
+
+  if (sprintColumn) {
+    const ticketCount = await Ticket.countDocuments({ columnId: sprintColumn._id, isDeleted: false });
+    if (ticketCount === 0) {
+      await TicketColumn.findByIdAndDelete(sprintColumn._id);
+      if (io) io.to(orgId).emit('project:board-updated', { boardId, type: 'COLUMN_DELETED', columnId: sprintColumn._id });
+    }
+  }
+};
+
 const decorateTicket = (ticket: any, sprintMap: Map<string, any> = new Map()) => {
   const totalCount = ticket.checklist?.length || 0;
   const doneCount = ticket.checklist?.filter((c: any) => c.isDone).length || 0;
@@ -276,8 +292,48 @@ export const getTicketsService = async (filters: any) => {
 
   const tickets = await Ticket.find(query)
     .populate('assignedUsers', 'firstName lastName email')
-    .sort({ createdAt: -1 })
+    .sort({ order: 1, createdAt: -1 })
     .lean();
+
+  // --- SPRINT EXPIRY LOGIC (Auto-Backlog) ---
+  const now = new Date();
+  const expiredTickets = tickets.filter(t => t.sprintId && t.dueDate && new Date(t.dueDate) < now && !isDoneWorkflowStatus(t.status));
+  
+  if (expiredTickets.length > 0) {
+    for (const ticket of expiredTickets) {
+      // Find To Do column for this ticket's project
+      let toDoColumn = await TicketColumn.findOne({
+        projectId: ticket.projectId,
+        organizationId: filters.organizationId,
+        name: { $regex: /^to\s*do$/i }
+      });
+      if (!toDoColumn) {
+        toDoColumn = await TicketColumn.findOne({
+          projectId: ticket.projectId,
+          organizationId: filters.organizationId
+        }).sort({ order: 1 });
+      }
+
+      await Ticket.updateOne(
+        { _id: ticket._id },
+        { 
+          $set: { 
+            sprintId: null,
+            columnId: toDoColumn?._id || ticket.columnId,
+            backlogReason: 'REMOVED_FROM_SPRINT',
+            backlogSummary: 'Sessional deployment authorized for 24h has expired. Returning to backlog.'
+          }
+        }
+      );
+
+      // Recursive refresh of the tickets array since we modified some offline
+      // Or just update the local objects for immediate UI consistency
+      ticket.sprintId = null;
+      if (toDoColumn) ticket.columnId = String(toDoColumn._id);
+      ticket.backlogReason = 'REMOVED_FROM_SPRINT';
+    }
+  }
+  // ------------------------------------------
 
   const sprintIds = [...new Set(tickets.map((ticket) => ticket.sprintId).filter(Boolean).map((id) => String(id)))];
   const relatedSprints = sprintIds.length
@@ -496,6 +552,13 @@ export const updateTicketService = async (ticketId: string, updateData: any, use
     toColumnId: ticket?.columnId,
     status: ticket?.status,
   });
+  if (currentTicket.boardId) {
+    await cleanupSprintColumn(String(currentTicket.boardId), currentTicket.organizationId);
+  }
+  if (ticket?.boardId && String(ticket.boardId) !== String(currentTicket.boardId)) {
+    await cleanupSprintColumn(String(ticket.boardId), currentTicket.organizationId);
+  }
+
   const sprintMap = ticket?.sprintId
     ? new Map([[String(ticket.sprintId), await Sprint.findById(ticket.sprintId).select('_id status').lean()]])
     : new Map();
@@ -541,6 +604,13 @@ export const updateTicketStatusService = async (ticketId: string, columnId: stri
     toColumnId: columnId,
     status: currentTicket.status,
   });
+  if (currentTicket.boardId) {
+    await cleanupSprintColumn(String(currentTicket.boardId), currentTicket.organizationId);
+  }
+  if (oldCol?.boardId && String(oldCol.boardId) !== String(currentTicket.boardId)) {
+    await cleanupSprintColumn(String(oldCol.boardId), currentTicket.organizationId);
+  }
+
   const sprintMap = currentTicket.sprintId
     ? new Map([[String(currentTicket.sprintId), await Sprint.findById(currentTicket.sprintId).select('_id status').lean()]])
     : new Map();
@@ -610,10 +680,64 @@ export const deleteChecklistItemService = async (ticketId: string, itemId: strin
   if (!ticket) throw new CustomError('Ticket not found', HTTP_STATUS.NOT_FOUND);
 
   ticket.checklist = ticket.checklist.filter(c => String(c._id) !== String(itemId)) as any;
+  
+  // Re-assign order sequentially so serial numbers stay continuous
+  ticket.checklist.forEach((item: any, index: number) => {
+    item.order = index;
+  });
+
   await ticket.save();
 
   logActivity(ticket.organizationId, ticket.projectId, ticketId, userId, 'CHECKLIST_ITEM_DELETED', 'TICKET', { itemId });
   return ticket.checklist;
+};
+
+export const reorderChecklistService = async (ticketId: string, orderedIds: string[], userId: string) => {
+  const ticket = await Ticket.findById(ticketId);
+  if (!ticket) throw new CustomError('Ticket not found', HTTP_STATUS.NOT_FOUND);
+
+  // Build a map of existing items
+  const itemMap = new Map(ticket.checklist.map((c: any) => [String(c._id), c]));
+
+  // Reorder based on the provided ID array
+  const reordered: any[] = [];
+  orderedIds.forEach((id, index) => {
+    const item = itemMap.get(id);
+    if (item) {
+      (item as any).order = index;
+      reordered.push(item);
+    }
+  });
+
+  // Append any items not in orderedIds (safety fallback)
+  ticket.checklist.forEach((c: any) => {
+    if (!orderedIds.includes(String(c._id))) {
+      (c as any).order = reordered.length;
+      reordered.push(c);
+    }
+  });
+
+  ticket.checklist = reordered as any;
+  await ticket.save();
+
+  logActivity(ticket.organizationId, ticket.projectId, ticketId, userId, 'CHECKLIST_REORDERED', 'TICKET', { orderedIds });
+  return ticket.checklist;
+};
+
+export const reorderTicketsInColumnService = async (columnId: string, orderedTicketIds: string[], userId: string) => {
+  // Update each ticket's order field based on position in array
+  const bulkOps = orderedTicketIds.map((ticketId, index) => ({
+    updateOne: {
+      filter: { _id: ticketId, columnId },
+      update: { $set: { order: index } },
+    },
+  }));
+
+  if (bulkOps.length > 0) {
+    await Ticket.bulkWrite(bulkOps);
+  }
+
+  return { success: true };
 };
 
 export const addCommentService = async (ticketId: string, text: string, userId: string, orgId: string, mentions?: string[]) => {

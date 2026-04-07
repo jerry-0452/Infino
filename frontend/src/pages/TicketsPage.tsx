@@ -9,6 +9,7 @@ import { useMetadataStore } from '../store/metadataStore';
 import { useUIStore } from '../store/uiStore';
 import { CustomDatePicker } from '../components/ui/CustomCalendar';
 import { deleteTicket as apiDeleteTicket } from '../services/ticket.service';
+import { getProjectSprints } from '../services/sprint.service';
 import api from '../services/api';
 import {
   Search,
@@ -76,6 +77,8 @@ export default function TicketsPage() {
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
   const [isDeletingTicket, setIsDeletingTicket] = useState(false);
+  const [filterSprint, setFilterSprint] = useState('');
+  const [projectSprints, setProjectSprints] = useState<any[]>([]);
   const [deleteError, setDeleteError] = useState('');
 
   useEffect(() => {
@@ -115,10 +118,18 @@ export default function TicketsPage() {
     }
   }, [filterProject, fetchBoards]);
 
-  // Fetch columns when board changes
+  // Fetch columns and sprints when board/project changes
   useEffect(() => {
     if (filterProject && filterBoard) {
       fetchColumns(filterProject, filterBoard);
+    }
+    if (filterProject) {
+      getProjectSprints(filterProject).then(res => {
+        if (res.success) setProjectSprints(res.data);
+      });
+    } else {
+      setProjectSprints([]);
+      setFilterSprint('');
     }
   }, [filterProject, filterBoard, fetchColumns]);
 
@@ -156,11 +167,12 @@ export default function TicketsPage() {
         boardId: filterBoard || undefined,
         scope: filterScope || undefined,
         fromDate: dateFrom || undefined,
-        assignedUsers: filterUsers.length > 0 ? filterUsers : undefined
+        assignedUsers: filterUsers.length > 0 ? filterUsers : undefined,
+        sprintId: filterSprint || undefined
       });
     }, 300);
     return () => clearTimeout(timer);
-  }, [searchQuery, filterPriority, filterStatus, filterProject, filterBoard, filterScope, filterUsers, dateFrom, dateTo, fetchTickets]);
+  }, [searchQuery, filterPriority, filterStatus, filterProject, filterBoard, filterScope, filterUsers, dateFrom, dateTo, filterSprint, fetchTickets]);
 
   const enrichedTickets = useMemo(() => {
     return tickets.map(t => ({
@@ -329,6 +341,19 @@ export default function TicketsPage() {
                       <option value="">All Projects</option>
                       {projects.map(p => <option key={p._id} value={p._id}>{p.name}</option>)}
                     </select>
+
+                    {filterProject && (
+                      <select 
+                        className="h-9 px-3 bg-indigo-600/10 border border-indigo-500/20 rounded-md text-sm text-indigo-500 outline-none focus:border-blue-500 cursor-pointer max-w-[140px] font-black uppercase tracking-tighter"
+                        value={filterSprint}
+                        onChange={(e) => setFilterSprint(e.target.value)}
+                      >
+                        <option value="">Any Mission</option>
+                        {projectSprints.map(s => (
+                          <option key={s._id} value={s._id}>{s.name}</option>
+                        ))}
+                      </select>
+                    )}
 
                     {filterProject && (
                       <select 
@@ -506,13 +531,13 @@ export default function TicketsPage() {
                     ))}
                   </div>
                 ) : (
-                 <div className="bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl overflow-hidden animate-in slide-in-from-bottom-4 duration-500">
+                 <div className="bg-slate-900 border border-white/5 rounded-3xl overflow-hidden animate-in slide-in-from-bottom-4 duration-500 shadow-2xl">
                    <table className="w-full text-left">
-                     <thead className="bg-slate-200 dark:bg-slate-800 border-b border-slate-300 dark:border-slate-700 text-[11px] font-black uppercase tracking-widest text-slate-600 dark:text-slate-300">
+                     <thead className="bg-slate-800 border-b border-white/5 text-[11px] font-black uppercase tracking-widest text-white/40">
                        <tr>
-                         <th className="px-6 py-4">Status</th>
-                         <th className="px-6 py-4">Title</th>
-                         <th className="px-6 py-4">Priority</th>
+                         <th className="px-6 py-5">Status</th>
+                         <th className="px-6 py-5">Mission Directive</th>
+                         <th className="px-6 py-5">Priority</th>
                          <th className="px-6 py-4">Scope</th>
                          <th className="px-6 py-4 text-right">Action</th>
                        </tr>

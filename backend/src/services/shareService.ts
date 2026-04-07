@@ -111,7 +111,12 @@ export const joinThroughShareService = async (token: string, userData: any) => {
 
   let user = await User.findOne({ email: userData.email.toLowerCase() });
 
-  if (!user) {
+  if (user) {
+    // Verify password if user already exists
+    if (!user.password) throw new CustomError('Cannot authenticate due to missing password (possibly OAuth)', HTTP_STATUS.UNAUTHORIZED);
+    const isMatch = await bcrypt.compare(userData.password, user.password);
+    if (!isMatch) throw new CustomError('Invalid email or password', HTTP_STATUS.UNAUTHORIZED);
+  } else {
     // Create new user for onboarding
     const hashed = await bcrypt.hash(userData.password, 10);
     user = await User.create({

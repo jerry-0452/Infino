@@ -23,6 +23,8 @@ interface UIState {
   setProjectModal: (open: boolean) => void;
   setTicketModal: (open: boolean) => void;
   setSidebarCollapsed: (collapsed: boolean) => void;
+  soundEnabled: boolean;
+  setSoundEnabled: (enabled: boolean) => void;
 }
 
 export const useUIStore = create<UIState>()(
@@ -42,6 +44,8 @@ export const useUIStore = create<UIState>()(
       setProjectModal: (isProjectModalOpen) => set({ isProjectModalOpen }),
       setTicketModal: (isTicketModalOpen) => set({ isTicketModalOpen }),
       setSidebarCollapsed: (isSidebarCollapsed) => set({ isSidebarCollapsed }),
+      soundEnabled: true,
+      setSoundEnabled: (soundEnabled) => set({ soundEnabled }),
     }),
     {
       name: 'infino-ui-storage',

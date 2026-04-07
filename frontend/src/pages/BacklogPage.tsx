@@ -227,11 +227,12 @@ export default function BacklogPage() {
                   </div>
                )
              ) : (
-               <div className="flex flex-col items-center justify-center py-20 bg-input/20 border border-dashed border-main rounded-3xl">
-                  <div className="w-16 h-16 bg-slate-500/10 rounded-full flex items-center justify-center mb-4 text-slate-500">
-                    <Layers className="w-8 h-8 opacity-20" />
+               <div className="flex flex-col items-center justify-center py-32 bg-slate-900 shadow-3xl border-2 border-dashed border-white/5 rounded-[4rem] group transition-all">
+                  <div className="w-20 h-20 bg-indigo-600/10 border border-indigo-500/20 rounded-[2.5rem] flex items-center justify-center mb-8 text-indigo-500 group-hover:scale-110 transition-transform shadow-3xl">
+                    <Layers className="w-10 h-10 animate-pulse" />
                   </div>
-                  <p className="text-muted font-semibold uppercase tracking-widest text-[10px]">Backlog is empty</p>
+                  <h2 className="text-white text-3xl font-black uppercase tracking-[0.4em] mb-3">Backlog is Empty</h2>
+                  <p className="text-white/30 text-[11px] font-black uppercase tracking-[0.2em] max-w-[300px] text-center leading-relaxed">No critical missions or overdue tasks detected in this sector.</p>
                </div>
              )}
           </section>

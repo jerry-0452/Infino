@@ -912,18 +912,23 @@ export const CreateTicketModal = ({ isOpen, onClose, projectId: initialProjectId
               Attachments (Up to 10 Items)
               <span className="text-xs font-normal text-muted">{attachedFiles.length}/10 uploaded</span>
             </label>
-            <div className="border border-dashed border-main rounded-xl p-4 flex flex-col items-center justify-center gap-2 hover:bg-input transition-colors relative flex-1 min-h-[100px]">
+            <div className="group border-2 border-dashed border-main rounded-2xl p-6 flex flex-col items-center justify-center gap-2.5 hover:border-blue-500/50 hover:bg-blue-500/5 transition-all relative flex-1 min-h-[120px] cursor-pointer">
               <input 
                 type="file" 
                 multiple 
                 accept="image/png, image/jpeg, image/jpg, application/pdf" 
                 onChange={handleFileChange}
                 disabled={attachedFiles.length >= 10}
-                className="absolute inset-0 w-full h-full opacity-0 cursor-pointer disabled:cursor-not-allowed"
+                title="" 
+                className="absolute inset-0 w-full h-full opacity-0 cursor-pointer disabled:cursor-not-allowed z-10"
               />
-              <ImageIcon className="w-6 h-6 text-muted" />
-              <p className="text-sm font-medium text-main text-center">Drag and drop or click to upload</p>
-              <p className="text-[11px] text-muted text-center font-medium">PNG, JPG, PDF up to 5MB</p>
+              <div className="w-12 h-12 rounded-2xl bg-blue-500/10 flex items-center justify-center group-hover:scale-110 transition-transform duration-300">
+                <ImageIcon className="w-5 h-5 text-blue-500" />
+              </div>
+              <div className="text-center space-y-1">
+                <p className="text-sm font-bold text-main">Drag and drop or click to upload</p>
+                <p className="text-[11px] font-semibold text-muted">PNG, JPG, PDF up to 5MB</p>
+              </div>
             </div>
             
             {attachedFiles.length > 0 && (

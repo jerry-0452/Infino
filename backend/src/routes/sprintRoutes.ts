@@ -8,7 +8,9 @@ import {
   addTicketsToSprint,
   getProjectSprints,
   getActiveSprintStats,
-  getSprintCompletionSummary
+  getSprintCompletionSummary,
+  updateSprint,
+  deleteSprint
 } from '../controllers/sprintController';
 
 const router = Router();
@@ -22,5 +24,7 @@ router.get('/:id/summary', asyncHandler(getSprintCompletionSummary));
 router.patch('/:id/complete', asyncHandler(completeSprint));
 router.patch('/:id/tickets', asyncHandler(addTicketsToSprint));
 router.get('/project/:projectId/active', asyncHandler(getActiveSprintStats));
+router.patch('/:id', asyncHandler(updateSprint));
+router.delete('/:id', asyncHandler(deleteSprint));
 
 export default router;

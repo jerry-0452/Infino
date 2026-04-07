@@ -8,9 +8,25 @@ import {
   completeSprintService, 
   addTicketsToSprintService,
   getProjectSprintsService,
-  getSprintCompletionSummaryService
+  getSprintCompletionSummaryService,
+  updateSprintService,
+  deleteSprintService
 } from '../services/sprintService';
 import { getActiveSprintStatsService } from '../services/sprintAnalyticsService';
+
+export const updateSprint = async (req: AuthRequest, res: Response) => {
+  const id = req.params.id as string;
+  const orgId = req.activeOrgId as string;
+  const sprint = await updateSprintService(id, orgId, req.body, req.user?.userId);
+  sendResponse(res, HTTP_STATUS.OK, true, 'Sprint updated', sprint);
+};
+
+export const deleteSprint = async (req: AuthRequest, res: Response) => {
+  const id = req.params.id as string;
+  const orgId = req.activeOrgId as string;
+  await deleteSprintService(id, orgId, req.user?.userId);
+  sendResponse(res, HTTP_STATUS.OK, true, 'Sprint deleted');
+};
 
 export const createSprint = async (req: AuthRequest, res: Response) => {
   const orgId = req.activeOrgId as string;

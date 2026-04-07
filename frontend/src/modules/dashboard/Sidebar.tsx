@@ -42,20 +42,42 @@ export const Sidebar = () => {
     <aside className={`bg-sidebar flex flex-col h-screen z-40 font-inter transition-all duration-300 overflow-hidden ${isSidebarCollapsed ? 'w-[60px]' : 'w-64'}`}>
       
       {/* Organization Header */}
-      <div className={`pt-8 pb-6 ${isSidebarCollapsed ? 'px-2' : 'px-6'}`}>
-        <div className="flex items-center gap-4 cursor-pointer group">
-          <div className="w-10 h-10 bg-gradient-to-br from-[#005bc4] to-[#4388fd] rounded-xl flex items-center justify-center text-white font-bold text-sm shadow-lg shadow-blue-500/20 shrink-0">
-            {orgInitial}
-          </div>
-          {!isSidebarCollapsed && (
-            <div className="flex flex-col min-w-0">
-              <span className="text-[10px] font-semibold text-[var(--accent)] uppercase tracking-wider">Organization</span>
-              <h2 className="text-base font-bold text-main truncate group-hover:text-[var(--accent)] transition-colors">
-                {orgName}
-              </h2>
-            </div>
-          )}
-        </div>
+      <div className={`pt-6 pb-6 ${isSidebarCollapsed ? 'px-2 flex flex-col items-center gap-4' : 'px-6'}`}>
+        {!isSidebarCollapsed ? (
+           <div className="flex items-center justify-between w-full group">
+              <div className="flex items-center gap-3 min-w-0 flex-1">
+                 <div className="w-10 h-10 bg-gradient-to-br from-[#005bc4] to-[#4388fd] rounded-xl flex items-center justify-center text-white font-bold text-sm shadow-lg shadow-blue-500/20 shrink-0">
+                    {orgInitial}
+                 </div>
+                 <div className="flex flex-col min-w-0 flex-1">
+                    <span className="text-[10px] font-semibold text-[var(--accent)] uppercase tracking-wider">Organization</span>
+                    <h2 className="text-base font-bold text-main truncate group-hover:text-[var(--accent)] transition-colors">
+                       {orgName}
+                    </h2>
+                 </div>
+              </div>
+              <button
+                onClick={(e) => { e.stopPropagation(); setSidebarCollapsed(true); }}
+                className="p-1.5 rounded-lg text-muted/40 hover:text-blue-500 hover:bg-blue-500/10 transition-all shrink-0 ml-2"
+                title="Collapse Sidebar"
+              >
+                <PanelLeftClose className="w-5 h-5" />
+              </button>
+           </div>
+        ) : (
+           <div className="flex flex-col items-center gap-4 w-full">
+              <button
+                onClick={(e) => { e.stopPropagation(); setSidebarCollapsed(false); }}
+                className="p-2 w-full flex justify-center rounded-xl text-muted/60 hover:text-blue-500 hover:bg-blue-500/10 transition-all"
+                title="Expand Sidebar"
+              >
+                <PanelLeftOpen className="w-5 h-5" />
+              </button>
+              <div className="w-10 h-10 bg-gradient-to-br from-[#005bc4] to-[#4388fd] rounded-xl flex items-center justify-center text-white font-bold text-sm shadow-lg shadow-blue-500/20 shrink-0">
+                {orgInitial}
+              </div>
+           </div>
+        )}
       </div>
 
       {/* Navigation */}
@@ -153,7 +175,7 @@ export const Sidebar = () => {
                         : "text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800"
                     }`}
                   >
-                    <FolderKanban className={`w-4 h-4 shrink-0 ${isActive ? 'text-blue-600' : 'text-slate-500 dark:text-slate-400'}`} />
+                    <FolderKanban className={`w-[18px] h-[18px] shrink-0 ${isActive ? 'text-blue-600' : 'text-slate-500 dark:text-slate-400'}`} />
                   </button>
                 );
               }
@@ -171,8 +193,8 @@ export const Sidebar = () => {
                       onClick={() => navigate(`/project/${project._id}`)}
                       className="flex flex-1 min-w-0 items-center gap-3 text-left"
                     >
-                      <FolderKanban className={`w-4 h-4 shrink-0 ${isActive ? 'text-blue-600' : 'text-slate-500 dark:text-slate-400'}`} />
-                      <span className="text-[12px] font-semibold truncate">{project.name}</span>
+                      <FolderKanban className={`w-[18px] h-[18px] shrink-0 ${isActive ? 'text-blue-600' : 'text-slate-500 dark:text-slate-400'}`} />
+                      <span className="text-[13px] font-semibold truncate">{project.name}</span>
                       {isActive && <ChevronRight className="w-3.5 h-3.5 text-[var(--accent)] shrink-0 ml-auto" />}
                     </button>
 
@@ -205,7 +227,7 @@ export const Sidebar = () => {
                 </div>
               );
             })}
-            {projects.length === 0 && (
+            {!isSidebarCollapsed && projects.length === 0 && (
               <p className="px-3 py-2.5 text-xs text-muted">No projects yet</p>
             )}
           </div>
@@ -232,23 +254,6 @@ export const Sidebar = () => {
 
       {/* Footer Controls */}
       <div className={`border-t border-main space-y-2 ${isSidebarCollapsed ? 'p-1.5' : 'p-4'}`}>
-        {/* Sidebar Toggle */}
-        <button
-          onClick={() => setSidebarCollapsed(!isSidebarCollapsed)}
-          className={`flex items-center ${isSidebarCollapsed ? 'justify-center' : 'justify-between'} w-full px-3 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-blue-500 hover:border-blue-500/50 transition-all`}
-          title={isSidebarCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
-        >
-          {isSidebarCollapsed ? (
-            <PanelLeftOpen className="w-4 h-4" />
-          ) : (
-            <>
-              <div className="flex items-center gap-2">
-                <PanelLeftClose className="w-4 h-4" />
-                <span className="text-xs font-bold">Collapse</span>
-              </div>
-            </>
-          )}
-        </button>
         {/* Theme Picker */}
         <div className="relative">
           <button

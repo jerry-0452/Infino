@@ -25,6 +25,7 @@ import {
   updateChecklistItem,
   toggleChecklistItem,
   deleteChecklistItem,
+  reorderChecklist,
   addComment,
   deleteComment,
   reopenTicket,
@@ -122,6 +123,24 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticketId, 
     const cleanBase = baseUrl.replace(/\/$/, '');
     const cleanPath = fileUrl.startsWith('/') ? fileUrl : `/${fileUrl}`;
     return `${cleanBase}${cleanPath}`;
+  };
+
+  const handleDownloadAttachment = async (url: string, filename: string) => {
+    try {
+      const response = await fetch(url);
+      const blob = await response.blob();
+      const blobUrl = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = blobUrl;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(blobUrl);
+    } catch (error) {
+      console.error("Download failed", error);
+      window.open(url, '_blank');
+    }
   };
 
   // Convert old markdown-like description to HTML for backward compatibility
@@ -235,7 +254,14 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticketId, 
   }, []);
 
   useEffect(() => {
-    if (ticketId) fetchTicketData(ticketId);
+    if (ticketId) {
+      fetchTicketData(ticketId);
+    } else {
+      setFullscreenImage(null);
+      setPdfViewerUrl(null);
+      setIsEditing(false);
+      setEditAttachedFiles([]);
+    }
   }, [ticketId, fetchTicketData]);
 
   const handleQuickUpdate = async (update: any) => {
@@ -389,6 +415,26 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticketId, 
       }
     } catch (err) {
       console.error("Delete checklist item failed", err);
+    }
+  };
+
+  const handleReorderChecklist = async (orderedIds: string[]) => {
+    if (!ticket) return;
+    // Optimistic reorder
+    const reordered = orderedIds.map((id, idx) => {
+      const item = ticket.checklist.find((c: any) => c._id === id);
+      return item ? { ...item, order: idx } : null;
+    }).filter((x): x is NonNullable<typeof x> => x !== null);
+    setTicket(curr => curr ? { ...curr, checklist: reordered as any } : null);
+    try {
+      const res = await reorderChecklist(ticket._id, orderedIds);
+      if (res.success) {
+        setTicket(curr => curr ? { ...curr, checklist: res.data } : null);
+      }
+    } catch (err) {
+      console.error("Reorder checklist failed", err);
+      // Revert on failure
+      setTicket(curr => curr ? { ...curr, checklist: ticket.checklist } : null);
     }
   };
 
@@ -554,13 +600,13 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticketId, 
               >
                 <ExternalLink className="w-4 h-4" /> Open in New Tab
               </a>
-              <a
-                href={getAttachmentUrl(fullscreenImage)}
-                download
+              <button
+                type="button"
+                onClick={() => fullscreenImage && handleDownloadAttachment(getAttachmentUrl(fullscreenImage), fullscreenImage.split('/').pop() || 'image')}
                 className="flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-bold transition-colors"
               >
                 <Download className="w-4 h-4" /> Download
-              </a>
+              </button>
               <button onClick={() => setFullscreenImage(null)} className="w-10 h-10 bg-white/10 hover:bg-white/20 rounded-xl flex items-center justify-center text-white transition-all">
                 <X className="w-5 h-5" />
               </button>
@@ -589,13 +635,13 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticketId, 
               >
                 <ExternalLink className="w-4 h-4" /> Open in New Tab
               </a>
-              <a 
-                href={getAttachmentUrl(pdfViewerUrl)} 
-                download
+              <button 
+                type="button"
+                onClick={() => pdfViewerUrl && handleDownloadAttachment(getAttachmentUrl(pdfViewerUrl), pdfViewerUrl.split('/').pop() || 'document.pdf')}
                 className="flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-bold transition-colors"
               >
                 <Download className="w-4 h-4" /> Download
-              </a>
+              </button>
               <button 
                 onClick={() => setPdfViewerUrl(null)} 
                 className="w-10 h-10 bg-white/10 hover:bg-white/20 rounded-xl flex items-center justify-center text-white transition-all"
@@ -832,6 +878,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticketId, 
             handleAssignChecklistItem={handleAssignChecklistItem}
             handleAddChecklistItem={handleAddChecklistItem}
             appendChecklistSubpoint={(val) => val + " : "}
+            onReorderChecklist={handleReorderChecklist}
           />
 
           {/* Attachments Section */}
@@ -847,7 +894,9 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticketId, 
               <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
                 {ticket.attachedFiles.map((fileUrl, idx) => {
                   const isPdf = fileUrl.toLowerCase().endsWith('.pdf');
-                  const isImage = /\.(jpg|jpeg|png|gif|webp|bmp)$/i.test(fileUrl);
+                  const isImage = /\.(jpg|jpeg|png|gif|webp|bmp|svg)$/i.test(fileUrl);
+                  const isVideo = /\.(mp4|webm|ogg|mov|avi)$/i.test(fileUrl);
+                  const isAudio = /\.(mp3|wav|ogg|flac|aac)$/i.test(fileUrl);
                   const fileName = fileUrl.split('/').pop() || `File ${idx + 1}`;
                   
                   return (
@@ -914,19 +963,73 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticketId, 
                             </a>
                           </div>
                         </>
+                      ) : isVideo ? (
+                        <div className="aspect-square flex flex-col items-center justify-center gap-2 p-3">
+                          <div className="w-full flex-1 rounded-xl overflow-hidden bg-black/80 border border-main flex items-center justify-center">
+                            <video
+                              src={getAttachmentUrl(fileUrl)}
+                              className="w-full h-full object-contain"
+                              controls
+                              preload="metadata"
+                            />
+                          </div>
+                          <p className="text-[10px] font-bold text-muted text-center truncate w-full px-2">{fileName}</p>
+                          <div className="flex items-center gap-1">
+                            <a
+                              href={getAttachmentUrl(fileUrl)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="flex items-center gap-1 px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-[9px] font-bold transition-colors"
+                            >
+                              <ExternalLink className="w-3 h-3" /> Open
+                            </a>
+                            <a
+                              href={getAttachmentUrl(fileUrl)}
+                              download
+                              className="flex items-center gap-1 px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[9px] font-bold transition-colors"
+                            >
+                              <Download className="w-3 h-3" />
+                            </a>
+                          </div>
+                        </div>
+                      ) : isAudio ? (
+                        <div className="aspect-square flex flex-col items-center justify-center gap-3 p-4">
+                          <div className="w-14 h-14 rounded-2xl bg-violet-500/10 border border-violet-500/20 flex items-center justify-center">
+                            <Activity className="w-7 h-7 text-violet-500" />
+                          </div>
+                          <p className="text-[10px] font-bold text-muted text-center truncate w-full px-2">{fileName}</p>
+                          <audio src={getAttachmentUrl(fileUrl)} controls className="w-full h-8" preload="metadata" />
+                          <a
+                            href={getAttachmentUrl(fileUrl)}
+                            download
+                            className="flex items-center gap-1 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[10px] font-bold transition-colors"
+                          >
+                            <Download className="w-3 h-3" /> Download
+                          </a>
+                        </div>
                       ) : (
                         <div className="aspect-square flex flex-col items-center justify-center gap-2 p-4">
                           <div className="w-16 h-16 rounded-2xl bg-slate-500/10 border border-slate-500/20 flex items-center justify-center">
                             <FileText className="w-8 h-8 text-slate-500" />
                           </div>
                           <p className="text-[10px] font-bold text-muted text-center truncate w-full px-2">{fileName}</p>
-                          <a
-                            href={getAttachmentUrl(fileUrl)}
-                            download
-                            className="flex items-center gap-1 px-3 py-1.5 bg-slate-600 hover:bg-slate-700 text-white rounded-lg text-[10px] font-bold transition-colors mt-1"
-                          >
-                            <Download className="w-3 h-3" /> Download
-                          </a>
+                          <div className="flex items-center gap-1 mt-1">
+                            <a
+                              href={getAttachmentUrl(fileUrl)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="flex items-center gap-1 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-[10px] font-bold transition-colors"
+                            >
+                              <Eye className="w-3 h-3" /> Preview
+                            </a>
+                            <a
+                              href={getAttachmentUrl(fileUrl)}
+                              download
+                              className="flex items-center gap-1 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[10px] font-bold transition-colors"
+                            >
+                              <Download className="w-3 h-3" />
+                            </a>
+                          </div>
                         </div>
                       )}
                     </div>
@@ -942,17 +1045,41 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticketId, 
              <h3 className="text-sm font-black text-main uppercase tracking-widest flex items-center gap-2">
                <Calendar className="w-4 h-4 text-blue-500" /> Timeline Data
              </h3>
-             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+             
+             {/* Core dates grid */}
+             <div className="grid grid-cols-2 lg:grid-cols-3 gap-4">
                 <div className="bg-input/20 border border-main rounded-2xl p-4">
                    <p className="text-[10px] font-black text-muted uppercase tracking-widest">Created On</p>
                    <p className="text-sm font-bold text-main mt-1">{format(new Date(ticket.createdAt), 'MMM d, yyyy')}</p>
+                   <p className="text-[10px] text-muted mt-0.5">{format(new Date(ticket.createdAt), 'HH:mm:ss')}</p>
                 </div>
+
+                <div className={`border rounded-2xl p-4 ${
+                  ticket.status === 'DONE' || ticket.closedAt
+                    ? 'bg-emerald-50 dark:bg-emerald-950/20 border-emerald-500/30'
+                    : 'bg-blue-50 dark:bg-blue-950/20 border-blue-500/30'
+                }`}>
+                   <p className={`text-[10px] font-black uppercase tracking-widest ${
+                     ticket.status === 'DONE' || ticket.closedAt ? 'text-emerald-600' : 'text-blue-600'
+                   }`}>Current Status</p>
+                   <p className={`text-sm font-bold mt-1 ${
+                     ticket.status === 'DONE' || ticket.closedAt ? 'text-emerald-700' : 'text-blue-700'
+                   }`}>{ticket.status || 'TO DO'}</p>
+                </div>
+
                 {ticket.dueDate && (
-                   <div className="bg-input/20 border border-main rounded-2xl p-4">
-                      <p className="text-[10px] font-black text-muted uppercase tracking-widest">Due Date</p>
+                   <div className={`border rounded-2xl p-4 ${
+                     isPast(new Date(ticket.dueDate)) && !isToday(new Date(ticket.dueDate)) && ticket.status !== 'DONE'
+                       ? 'bg-red-50 dark:bg-red-950/20 border-red-500/30'
+                       : 'bg-input/20 border-main'
+                   }`}>
+                      <p className={`text-[10px] font-black uppercase tracking-widest ${
+                        isPast(new Date(ticket.dueDate)) && !isToday(new Date(ticket.dueDate)) && ticket.status !== 'DONE' ? 'text-red-500' : 'text-muted'
+                      }`}>Due Date</p>
                       <p className="text-sm font-bold text-main mt-1">{format(new Date(ticket.dueDate), 'MMM d, yyyy')}</p>
                    </div>
                 )}
+
                 {expectedDate && (
                    <div className={`border rounded-2xl p-4 ${isPast(expectedDate) && !isToday(expectedDate) && ticket.status !== 'DONE' ? 'bg-red-50 dark:bg-red-950/20 border-red-500/30' : 'bg-input/20 border-main'}`}>
                       <p className={`text-[10px] font-black uppercase tracking-widest ${isPast(expectedDate) && !isToday(expectedDate) && ticket.status !== 'DONE' ? 'text-red-500' : 'text-muted'}`}>Expected Date</p>
@@ -973,15 +1100,84 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticketId, 
                       </div>
                    </div>
                 )}
+
                 {ticket.closedAt && (
                    <div className="bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-500/30 rounded-2xl p-4">
-                      <p className="text-[10px] font-black text-emerald-600 uppercase tracking-widest">Completed On</p>
+                      <p className="text-[10px] font-black text-emerald-600 uppercase tracking-widest">Closed On</p>
                       <p className="text-sm font-bold text-emerald-700 mt-1">{format(new Date(ticket.closedAt), 'MMM d, yyyy')}</p>
+                      <p className="text-[10px] text-emerald-600/60 mt-0.5">{format(new Date(ticket.closedAt), 'HH:mm:ss')}</p>
+                   </div>
+                )}
+
+                {(ticket.reopenedCount || 0) > 0 && (
+                   <div className="bg-amber-50 dark:bg-amber-950/20 border border-amber-500/30 rounded-2xl p-4">
+                      <p className="text-[10px] font-black text-amber-600 uppercase tracking-widest">Reopened</p>
+                      <p className="text-sm font-bold text-amber-700 mt-1">{ticket.reopenedCount} time{(ticket.reopenedCount || 0) > 1 ? 's' : ''}</p>
+                      {ticket.lastReopenedAt && (
+                        <p className="text-[10px] text-amber-600/60 mt-0.5">Last: {format(new Date(ticket.lastReopenedAt), 'MMM d, HH:mm')}</p>
+                      )}
                    </div>
                 )}
              </div>
-          </div>
-          <ActivityLogSection activities={activities} loadingActivity={loadingActivity} />
+
+             {/* Visual Lifecycle Timeline from activities */}
+             {activities.length > 0 && (() => {
+               const lifecycleEvents = activities
+                 .filter((a: any) => ['TICKET_CREATED', 'STATUS_UPDATED', 'TICKET_CLOSED', 'TICKET_REOPENED', 'TICKET_RESTORED', 'TICKET_DELETED'].includes(a.action))
+                 .reverse();
+               
+               if (lifecycleEvents.length === 0) return null;
+
+               return (
+                 <div className="space-y-3 pt-4 border-t border-main">
+                   <h4 className="text-[10px] font-black text-muted/60 uppercase tracking-widest flex items-center gap-2">
+                     <Clock className="w-3.5 h-3.5 text-indigo-500" /> Lifecycle Journey
+                   </h4>
+                   <div className="relative pt-2">
+                     <div className="absolute top-[13px] left-[45px] right-[45px] h-[2px] bg-main/30 z-0" />
+                     <div className="flex items-start gap-0 overflow-x-auto custom-scrollbar pb-3">
+                       {lifecycleEvents.map((event: any, idx: number) => {
+                         const isLast = idx === lifecycleEvents.length - 1;
+                         const colorMap: Record<string, string> = {
+                           TICKET_CREATED: 'bg-emerald-500',
+                           STATUS_UPDATED: 'bg-blue-500',
+                           TICKET_CLOSED: 'bg-slate-500',
+                           TICKET_REOPENED: 'bg-amber-500',
+                           TICKET_RESTORED: 'bg-indigo-500',
+                           TICKET_DELETED: 'bg-red-500',
+                         };
+                         const labelMap: Record<string, string> = {
+                           TICKET_CREATED: 'Created',
+                           STATUS_UPDATED: event.metadata?.to || 'Moved',
+                           TICKET_CLOSED: 'Closed',
+                           TICKET_REOPENED: 'Reopened',
+                           TICKET_RESTORED: 'Restored',
+                           TICKET_DELETED: 'Deleted',
+                         };
+                         const bgColor = colorMap[event.action] || 'bg-slate-400';
+                         const label = labelMap[event.action] || event.action;
+
+                         return (
+                           <div key={event._id} className="flex flex-col items-center min-w-[90px] flex-shrink-0 relative z-10">
+                             <div className={`w-3.5 h-3.5 rounded-full ${bgColor} border-[2px] border-card shadow-sm ${isLast ? 'ring-2 ring-offset-1 ring-offset-card ring-blue-400 animate-pulse' : ''}`} />
+                             <div className="mt-2.5 text-center">
+                               <p className="text-[10px] font-black text-main leading-tight">{label}</p>
+                               {event.metadata?.from && event.action === 'STATUS_UPDATED' && (
+                                 <p className="text-[8px] text-muted">from {event.metadata.from}</p>
+                               )}
+                               <p className="text-[9px] text-muted/50 mt-0.5">{format(new Date(event.createdAt), 'MMM d')}</p>
+                               <p className="text-[8px] text-muted/30">{format(new Date(event.createdAt), 'HH:mm')}</p>
+                             </div>
+                           </div>
+                         );
+                       })}
+                     </div>
+                   </div>
+                 </div>
+               );
+             })()}
+           </div>
+           <ActivityLogSection activities={activities} loadingActivity={loadingActivity} />
         </div>
         ) : (
           <div className="flex-1 overflow-y-auto custom-scrollbar p-10 bg-card">

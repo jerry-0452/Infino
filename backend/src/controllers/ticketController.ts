@@ -24,6 +24,8 @@ import {
   updateChecklistItemService,
   toggleChecklistItemService,
   deleteChecklistItemService,
+  reorderChecklistService,
+  reorderTicketsInColumnService,
   getCalendarTicketsService,
   assignUsersService,
   addCommentService,
@@ -156,8 +158,30 @@ export const toggleChecklistItem = async (req: AuthRequest, res: Response) => {
 };
 
 export const deleteChecklistItem = async (req: AuthRequest, res: Response) => {
-  await deleteChecklistItemService(req.params.id as string, req.params.itemId as string, req.user!.userId);
-  sendResponse(res, HTTP_STATUS.OK, true, 'Checklist item deleted');
+  const data = await deleteChecklistItemService(req.params.id as string, req.params.itemId as string, req.user!.userId);
+  sendResponse(res, HTTP_STATUS.OK, true, 'Checklist item deleted', data);
+};
+
+export const reorderChecklist = async (req: AuthRequest, res: Response) => {
+  const schema = Joi.object({
+    orderedIds: Joi.array().items(Joi.string()).required(),
+  });
+  const { error, value } = schema.validate(req.body);
+  if (error) throw new CustomError(error.details[0].message, HTTP_STATUS.BAD_REQUEST);
+
+  const data = await reorderChecklistService(req.params.id as string, value.orderedIds, req.user!.userId);
+  sendResponse(res, HTTP_STATUS.OK, true, 'Checklist reordered', data);
+};
+
+export const reorderTicketsInColumn = async (req: AuthRequest, res: Response) => {
+  const schema = Joi.object({
+    orderedTicketIds: Joi.array().items(Joi.string()).required(),
+  });
+  const { error, value } = schema.validate(req.body);
+  if (error) throw new CustomError(error.details[0].message, HTTP_STATUS.BAD_REQUEST);
+
+  const data = await reorderTicketsInColumnService(req.params.columnId as string, value.orderedTicketIds, req.user!.userId);
+  sendResponse(res, HTTP_STATUS.OK, true, 'Tickets reordered', data);
 };
 
 export const addComment = async (req: AuthRequest, res: Response) => {

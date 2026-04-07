@@ -15,7 +15,10 @@ import {
   Sparkles,
   ExternalLink,
   ClipboardCheck,
-  AlertTriangle
+  AlertTriangle,
+  Eye,
+  Edit3,
+  Clock
 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import type { Ticket } from '../../types';
@@ -150,6 +153,35 @@ export const ShareTicketModal = ({ ticket, isOpen, onClose }: ShareModalProps) =
     }
   };
 
+  // Download QR code as image
+  const handleDownloadQR = () => {
+    if (!shareUrl) return;
+    const svgEl = document.getElementById('share-qr-code');
+    if (!svgEl) return;
+    
+    const svgData = new XMLSerializer().serializeToString(svgEl);
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    const img = new window.Image();
+    
+    canvas.width = 512;
+    canvas.height = 512;
+    
+    img.onload = () => {
+      if (ctx) {
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, 512, 512);
+        ctx.drawImage(img, 0, 0, 512, 512);
+        const pngUrl = canvas.toDataURL('image/png');
+        const a = document.createElement('a');
+        a.download = `Infino-QR-${ticket._id.substring(0, 8)}.png`;
+        a.href = pngUrl;
+        a.click();
+      }
+    };
+    img.src = `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(svgData)))}`;
+  };
+
   const PRIORITY_THEMES: Record<string, string> = {
     LOW: 'bg-slate-100 text-slate-600 border-slate-200',
     MEDIUM: 'bg-blue-50 text-blue-600 border-blue-100',
@@ -211,14 +243,30 @@ export const ShareTicketModal = ({ ticket, isOpen, onClose }: ShareModalProps) =
                <div className="grid grid-cols-2 gap-6">
                  <div className="space-y-2">
                     <label className="text-[10px] font-black uppercase tracking-widest text-muted ml-1">Permission</label>
-                    <select 
-                      value={permission} 
-                      onChange={e => setPermission(e.target.value as any)}
-                      className="w-full h-14 bg-input border border-main rounded-2xl px-4 text-xs font-bold text-main appearance-none outline-none focus:border-blue-500 transition-all cursor-pointer"
-                    >
-                      <option value="VIEW">View Only</option>
-                      <option value="EDIT">Can Edit</option>
-                    </select>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        onClick={() => setPermission('VIEW')}
+                        className={cn(
+                          "h-14 rounded-2xl border flex items-center justify-center gap-2 text-[10px] font-black uppercase tracking-widest transition-all",
+                          permission === 'VIEW'
+                            ? 'bg-blue-600 text-white border-blue-600 shadow-lg shadow-blue-600/20'
+                            : 'bg-input border-main text-muted hover:text-main hover:border-blue-500/30'
+                        )}
+                      >
+                        <Eye className="w-3.5 h-3.5" /> View Only
+                      </button>
+                      <button
+                        onClick={() => setPermission('EDIT')}
+                        className={cn(
+                          "h-14 rounded-2xl border flex items-center justify-center gap-2 text-[10px] font-black uppercase tracking-widest transition-all",
+                          permission === 'EDIT'
+                            ? 'bg-blue-600 text-white border-blue-600 shadow-lg shadow-blue-600/20'
+                            : 'bg-input border-main text-muted hover:text-main hover:border-blue-500/30'
+                        )}
+                      >
+                        <Edit3 className="w-3.5 h-3.5" /> Can Edit
+                      </button>
+                    </div>
                  </div>
                  <div className="space-y-2">
                     <label className="text-[10px] font-black uppercase tracking-widest text-muted ml-1">Link Expiry</label>
@@ -235,6 +283,32 @@ export const ShareTicketModal = ({ ticket, isOpen, onClose }: ShareModalProps) =
                  </div>
                </div>
 
+               {/* Permission info badge */}
+               <div className={cn(
+                 "p-4 rounded-2xl border flex items-start gap-3",
+                 permission === 'VIEW'
+                   ? 'bg-blue-500/5 border-blue-500/15'
+                   : 'bg-amber-500/5 border-amber-500/15'
+               )}>
+                 {permission === 'VIEW' ? (
+                   <Eye className="w-5 h-5 text-blue-500 shrink-0 mt-0.5" />
+                 ) : (
+                   <Edit3 className="w-5 h-5 text-amber-500 shrink-0 mt-0.5" />
+                 )}
+                 <div>
+                   <p className={cn("text-[11px] font-black uppercase tracking-widest", permission === 'VIEW' ? 'text-blue-500' : 'text-amber-500')}>
+                     {permission === 'VIEW' ? 'View Only Access' : 'Full Edit Access'}
+                   </p>
+                   <p className="text-[10px] text-muted mt-0.5 leading-relaxed">
+                     {permission === 'VIEW'
+                       ? 'Recipients can view the ticket details but cannot make any changes. Perfect for stakeholders and external reviewers.'
+                       : 'Recipients can view and edit the ticket — including title, description, checklist, and comments. Use for active collaborators only.'}
+                   </p>
+                 </div>
+               </div>
+
+
+
                 {error && (
                   <div className="p-4 bg-red-500/10 border border-red-500/20 rounded-2xl flex items-center gap-3 animate-in fade-in slide-in-from-top-2">
                     <AlertTriangle className="w-5 h-5 text-red-500 shrink-0" />
@@ -249,7 +323,7 @@ export const ShareTicketModal = ({ ticket, isOpen, onClose }: ShareModalProps) =
                   className="w-full h-16 bg-blue-600 text-white rounded-[2rem] text-xs font-black uppercase tracking-[0.25em] flex items-center justify-center gap-3 hover:bg-blue-700 transition-all shadow-xl shadow-blue-600/20 active:scale-[0.98] disabled:opacity-50"
                  >
                    {isSharing ? <Zap className="w-5 h-5 animate-spin" /> : <LinkIcon className="w-5 h-5" />}
-                   {isSharing ? 'Synthesizing Link...' : 'Generate Share Link'}
+                   {isSharing ? 'Generating Link...' : 'Generate Share Link'}
                  </button>
                ) : (
                  <div className="space-y-8 animate-in zoom-in-95 duration-500">
@@ -263,7 +337,7 @@ export const ShareTicketModal = ({ ticket, isOpen, onClose }: ShareModalProps) =
                                "text-[10px] font-black uppercase tracking-[0.3em] transition-colors",
                                justGenerated ? "text-emerald-500" : "text-blue-500"
                              )}>
-                               {justGenerated ? "Link Synchronized" : "Tactical Share URL"}
+                               {justGenerated ? "Link Generated Successfully" : "Share URL"}
                              </label>
                              {justGenerated && <Sparkles className="w-4 h-4 text-emerald-500 animate-pulse" />}
                           </div>
@@ -307,14 +381,47 @@ export const ShareTicketModal = ({ ticket, isOpen, onClose }: ShareModalProps) =
                             }} 
                             className="h-14 bg-emerald-500/10 text-emerald-500 rounded-2xl border border-emerald-500/20 flex items-center justify-center gap-2 text-[10px] font-black uppercase tracking-widest hover:bg-emerald-500/20 transition-all"
                           >
-                             <Sparkles className="w-4 h-4" /> G Chat (Auto-Copy)
+                             <Sparkles className="w-4 h-4" /> G Chat
                           </button>
                        </div>
                     </div>
 
+                    {/* QR Code Section */}
                     <div className="flex flex-col items-center gap-4 py-8 bg-card border border-main rounded-[2.5rem] shadow-sm">
-                       <QRCodeSVG value={shareUrl} size={160} />
-                       <p className="text-[10px] font-black text-muted uppercase tracking-[0.2em] mt-2">Scan QR Code to Open</p>
+                       <div className="p-4 bg-white rounded-2xl shadow-lg border border-slate-100">
+                         <QRCodeSVG 
+                           id="share-qr-code"
+                           value={shareUrl} 
+                           size={180} 
+                           level="H"
+                           includeMargin={true}
+                           bgColor="#ffffff"
+                           fgColor="#000000"
+                         />
+                       </div>
+                       <p className="text-[10px] font-black text-muted uppercase tracking-[0.2em] mt-2">Scan QR Code to Open Ticket</p>
+                       <div className="flex items-center gap-3">
+                         <button
+                           onClick={handleDownloadQR}
+                           className="flex items-center gap-2 px-4 py-2 bg-input border border-main rounded-xl text-[10px] font-black uppercase tracking-widest text-muted hover:text-main transition-all"
+                         >
+                           <Download className="w-3.5 h-3.5" /> Download QR
+                         </button>
+                         <button
+                           onClick={() => {
+                             const svgEl = document.getElementById('share-qr-code');
+                             if (svgEl) {
+                               const svgData = new XMLSerializer().serializeToString(svgEl);
+                               navigator.clipboard.writeText(svgData);
+                               setCopied(true);
+                               setTimeout(() => setCopied(false), 2000);
+                             }
+                           }}
+                           className="flex items-center gap-2 px-4 py-2 bg-input border border-main rounded-xl text-[10px] font-black uppercase tracking-widest text-muted hover:text-main transition-all"
+                         >
+                           <Copy className="w-3.5 h-3.5" /> Copy QR
+                         </button>
+                       </div>
                     </div>
                  </div>
                )}
@@ -335,7 +442,7 @@ export const ShareTicketModal = ({ ticket, isOpen, onClose }: ShareModalProps) =
                         onChange={() => setSelectedItems(selectedItems.length > 0 ? [] : ticket.checklist?.map(i => i._id) || [])} 
                         className="w-5 h-5 rounded-lg border-main text-blue-600 focus:ring-blue-500 bg-input transition-all" 
                        />
-                       <span className="text-xs font-bold text-main tracking-tight group-hover:text-blue-500 transition-colors">Include Objectives Checklist</span>
+                       <span className="text-xs font-bold text-main tracking-tight group-hover:text-blue-500 transition-colors">Include Checklist</span>
                     </label>
                     <label className="flex items-center gap-3 cursor-pointer group">
                        <input 
@@ -344,7 +451,7 @@ export const ShareTicketModal = ({ ticket, isOpen, onClose }: ShareModalProps) =
                         id="include-desc"
                         className="w-5 h-5 rounded-lg border-main text-blue-600 focus:ring-blue-500 bg-input transition-all" 
                        />
-                       <span className="text-xs font-bold text-main tracking-tight group-hover:text-blue-500 transition-colors">Include Mission Brief</span>
+                       <span className="text-xs font-bold text-main tracking-tight group-hover:text-blue-500 transition-colors">Include Description</span>
                     </label>
                  </div>
                </div>
@@ -371,14 +478,19 @@ export const ShareTicketModal = ({ ticket, isOpen, onClose }: ShareModalProps) =
                                 </div>
  
                                 <div className="space-y-4">
-                                   <p className="text-[11px] font-black text-blue-600 uppercase tracking-[0.3em] opacity-60">Strategic Mission Report</p>
+                                   <p className="text-[11px] font-black text-blue-600 uppercase tracking-[0.3em] opacity-60">Ticket Report</p>
                                    <h2 className="text-4xl font-black text-slate-950 leading-[1.15] tracking-tight">{ticket.title}</h2>
-                                   <p className="text-xs font-black text-slate-300 uppercase tracking-[0.25em] mt-2 italic shadow-sm">UID: INF-{ticket._id.toUpperCase()}</p>
+                                   <div className="flex items-center gap-4 mt-2">
+                                     <span className="text-[10px] font-black text-slate-400 uppercase tracking-[0.15em]">ID: INF-{ticket._id.substring(0, 8).toUpperCase()}</span>
+                                     <span className="text-[10px] font-black text-slate-400 uppercase tracking-[0.15em] flex items-center gap-1">
+                                       <Clock className="w-3 h-3" /> {format(new Date(ticket.createdAt), 'MMM d, yyyy')}
+                                     </span>
+                                   </div>
                                 </div>
 
                                 {ticket.description && document.getElementById('include-desc') && (document.getElementById('include-desc') as HTMLInputElement).checked && (
                                   <div className="space-y-3 pt-4 border-t border-slate-100">
-                                     <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em]">Mission Briefing</h4>
+                                     <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em]">Description</h4>
                                      <p className="text-base font-bold text-slate-600 leading-relaxed tracking-tight">{ticket.description}</p>
                                   </div>
                                 )}
@@ -386,7 +498,7 @@ export const ShareTicketModal = ({ ticket, isOpen, onClose }: ShareModalProps) =
                                 {selectedItems.length > 0 && (
                                   <div className="space-y-8 pt-6 border-t border-slate-100">
                                      <h4 className="text-[11px] font-black text-slate-400 uppercase tracking-[0.25em] flex items-center gap-3">
-                                        <CheckCircle2 className="w-5 h-5 text-blue-600" /> Core Objectives Checklist
+                                        <CheckCircle2 className="w-5 h-5 text-blue-600" /> Checklist Items
                                      </h4>
                                      <div className="space-y-6">
                                         {ticket.checklist?.filter(i => selectedItems.includes(i._id)).map(item => (
@@ -405,15 +517,15 @@ export const ShareTicketModal = ({ ticket, isOpen, onClose }: ShareModalProps) =
  
                                 <div className="pt-16 flex justify-between items-end border-t border-slate-100">
                                    <div className="space-y-2">
-                                      <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.3em]">Authorized Agent</p>
+                                      <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.3em]">Generated By</p>
                                       <div className="flex items-center gap-3">
                                          <div className="w-10 h-10 bg-slate-950 rounded-full flex items-center justify-center text-xs font-black text-white italic">INF</div>
-                                         <p className="text-sm font-black text-slate-950 uppercase">Verified System</p>
+                                         <p className="text-sm font-black text-slate-950 uppercase">Infino</p>
                                       </div>
                                    </div>
                                    <div className="flex flex-col items-end gap-2">
                                       <p className="text-xs font-black text-slate-900 uppercase">{format(new Date(), 'MMMM dd, yyyy')}</p>
-                                      <p className="text-[10px] font-black text-slate-300 uppercase tracking-widest italic">Nexus Protocol Validated</p>
+                                      <p className="text-[10px] font-black text-slate-300 uppercase tracking-widest italic">View Only</p>
                                    </div>
                                 </div>
                              </div>
@@ -426,9 +538,9 @@ export const ShareTicketModal = ({ ticket, isOpen, onClose }: ShareModalProps) =
                                className="bg-white text-slate-950 h-20 px-12 rounded-[2rem] text-xs font-black uppercase tracking-[0.3em] shadow-2xl flex items-center gap-4 hover:bg-blue-600 hover:text-white transition-all transform hover:scale-105 active:scale-95 disabled:scale-100 disabled:opacity-50"
                              >
                                {isCapturing ? <Zap className="w-6 h-6 animate-spin text-blue-600" /> : <ImageIcon className="w-6 h-6" />}
-                               {isCapturing ? 'Drafting Snapshot...' : 'Create Visual Snapshot'}
+                               {isCapturing ? 'Creating Snapshot...' : 'Create View-Only Snapshot'}
                              </button>
-                             <p className="text-[10px] font-black text-white/40 uppercase tracking-[0.2em] mt-4">High Resolution Export</p>
+                             <p className="text-[10px] font-black text-white/40 uppercase tracking-[0.2em] mt-4">High Resolution Export • View Only</p>
                           </div>
                        </div>
                     </div>
