@@ -137,10 +137,10 @@ export const joinThroughShareService = async (token: string, userData: any) => {
         userId: user._id as string,
         permissions: {
           canViewTickets: true,
-          canCreateTickets: true,
-          canEditTickets: share.permission === 'EDIT',
+          canCreateTickets: false,
+          canEditTickets: false,
           canDeleteTickets: false,
-          canAssignTickets: share.permission === 'EDIT',
+          canAssignTickets: false,
           canManageMetadata: false,
           canInviteMembers: false,
         }
