@@ -42,6 +42,13 @@ import type { Ticket } from '../../types';
 
 const ICON_MAP: Record<string, any> = { Activity, Shield, Brain, Terminal, Server, Layout, Database };
 
+const appendChecklistSubpoint = (value: string) => {
+  const lines = value.split('\n');
+  const existingSubpoints = lines.slice(1).filter((line) => line.trim().length > 0).length;
+  const nextLabel = String.fromCharCode(97 + existingSubpoints);
+  return `${value}\n   ${nextLabel}. `;
+};
+
 interface TicketDetailModalProps {
   ticketId: string | null;
   initialTab?: 'DETAILS' | 'TELEMETRY' | 'COMMENTS';
@@ -877,7 +884,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticketId, 
             handleDeleteChecklistItem={handleDeleteChecklistItem}
             handleAssignChecklistItem={handleAssignChecklistItem}
             handleAddChecklistItem={handleAddChecklistItem}
-            appendChecklistSubpoint={(val) => val + " : "}
+            appendChecklistSubpoint={appendChecklistSubpoint}
             onReorderChecklist={handleReorderChecklist}
           />
 

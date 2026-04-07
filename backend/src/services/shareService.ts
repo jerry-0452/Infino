@@ -1,6 +1,7 @@
 import { TicketShare, ITicketShare } from '../models/TicketShare';
 import { Ticket } from '../models/Ticket';
 import { Project } from '../models/Project';
+import { Organization } from '../models/Organization';
 import crypto from 'crypto';
 import { addDays } from 'date-fns';
 import { CustomError } from '../utils/CustomError';
@@ -46,7 +47,10 @@ export const getSharedTicketService = async (token: string) => {
   const ticket = await Ticket.findById(share.ticketId)
     .populate({
       path: 'projectId',
-      populate: { path: 'members.userId', select: 'firstName lastName email' }
+      populate: [
+        { path: 'members.userId', select: 'firstName lastName email' },
+        { path: 'organizationId', select: 'name domain createdBy' }
+      ]
     })
     .populate('assignedUsers', 'firstName lastName email');
     
@@ -69,7 +73,7 @@ export const shareTicketByEmailService = async (
   if (!ticket) throw new CustomError('Ticket not found', HTTP_STATUS.NOT_FOUND);
 
   const share = await createShareLinkService(ticketId, userId, { permission: data.permission });
-  const shareLink = `${process.env.FRONTEND_URL}/tickets/share/${share.token}`;
+  const shareLink = `${process.env.FRONTEND_URL}/#/tickets/share/${share.token}`;
 
   const subject = `Collaborate on Ticket: ${ticket.title} - Infino`;
   const html = `
@@ -109,6 +113,30 @@ export const joinThroughShareService = async (token: string, userData: any) => {
   const ticket = await Ticket.findById(share.ticketId);
   if (!ticket) throw new CustomError('Ticket not found', HTTP_STATUS.NOT_FOUND);
 
+  // Domain Validation for fresh users/invites
+  const project = await Project.findById(ticket.projectId);
+  if (project) {
+    const org = await Organization.findById(project.organizationId);
+    if (org && org.domain) {
+      const userDomain = userData.email.split('@')[1]?.toLowerCase();
+      if (userDomain !== org.domain.toLowerCase()) {
+        throw new CustomError(`Access Denied: You must use a business email from the ${org.domain} domain to access this workspace.`, HTTP_STATUS.FORBIDDEN);
+      }
+    } else if (org) {
+      // If organization domain is not explicitly set, we derive it from the organization creator's email
+      const creator = await User.findById(org.createdBy);
+      if (creator) {
+        const creatorDomain = creator.email.split('@')[1]?.toLowerCase();
+        const userDomain = userData.email.split('@')[1]?.toLowerCase();
+        
+        // Skip validation for common public domains if you want, but user said "business mail id mtlb (domain) same hona chyea"
+        if (userDomain !== creatorDomain) {
+           throw new CustomError(`Access Denied: Only users from the ${creatorDomain} domain are authorized to join this organization.`, HTTP_STATUS.FORBIDDEN);
+        }
+      }
+    }
+  }
+
   let user = await User.findOne({ email: userData.email.toLowerCase() });
 
   if (user) {
@@ -129,7 +157,6 @@ export const joinThroughShareService = async (token: string, userData: any) => {
   }
 
   // Add user to project if not already a member
-  const project = await Project.findById(ticket.projectId);
   if (project) {
     const isProjectMember = project.members.some(m => m.userId.toString() === user!._id.toString());
     if (!isProjectMember) {

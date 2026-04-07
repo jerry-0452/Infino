@@ -6,8 +6,12 @@ import { HTTP_STATUS } from '../constants';
 import { seedDefaults } from './metadataService';
 
 export const createOrganizationService = async (name: string, userId: string) => {
+  const creator = await User.findById(userId);
+  const domain = creator?.email.split('@')[1]?.toLowerCase();
+
   const organization = await Organization.create({
     name,
+    domain,
     createdBy: userId,
   });
 

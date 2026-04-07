@@ -96,7 +96,7 @@ interface ChecklistSectionProps {
   handleToggleChecklist: (id: string, done: boolean) => void;
   handleRenameChecklistItem: (id: string) => void;
   handleDeleteChecklistItem: (id: string) => void;
-  handleAddChecklistItem: (e: React.FormEvent) => void;
+  handleAddChecklistItem: (e?: any) => void;
   handleAssignChecklistItem: (itemId: string, assignedUsers: string[]) => void;
   appendChecklistSubpoint: (val: string) => string;
   members: any[];
@@ -492,14 +492,23 @@ export const ChecklistSection: React.FC<ChecklistSectionProps> = ({
         {isAddingItem ? (
           <div className="p-4 bg-input/40 border border-blue-500/30 rounded-2xl animate-in slide-in-from-bottom-2 duration-300">
             <form onSubmit={handleAddChecklistItem} className="flex gap-3">
-              <input
-                className="flex-1 bg-transparent border-none outline-none text-sm font-bold text-main placeholder:text-muted/40"
+              <textarea
+                className="flex-1 bg-transparent border-none outline-none text-sm font-bold text-main placeholder:text-muted/40 resize-none leading-relaxed py-1 custom-scrollbar"
                 autoFocus
-                placeholder="Add objective..."
+                rows={1}
+                placeholder="Add objective... (Shift+Enter for sub-points)"
                 value={newChecklistItem}
-                onChange={e => setNewChecklistItem(e.target.value)}
+                onChange={e => {
+                  setNewChecklistItem(e.target.value);
+                  // Auto-resize
+                  e.target.style.height = 'auto';
+                  e.target.style.height = e.target.scrollHeight + 'px';
+                }}
                 onKeyDown={e => {
-                  if (e.key === 'Tab') {
+                  if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    handleAddChecklistItem(e);
+                  } else if (e.key === 'Enter' && e.shiftKey) {
                     e.preventDefault();
                     setNewChecklistItem(appendChecklistSubpoint(newChecklistItem));
                   }

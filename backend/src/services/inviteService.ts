@@ -9,6 +9,7 @@ import { CustomError } from '../utils/CustomError';
 import { HTTP_STATUS } from '../constants';
 import { isBusinessEmail, validatePasswordStrength } from '../utils/validation';
 import { sendInviteEmail } from './emailService';
+import { Organization } from '../models/Organization';
 import { io } from '../socket';
 
 const DEFAULT_MEMBER_PERMISSIONS = {
@@ -44,10 +45,26 @@ export const sendInviteService = async (
 ) => {
   const normalizedEmail = email.toLowerCase().trim();
 
+  // Domain validation
+  const org = await Organization.findById(organizationId);
+  if (org) {
+    const userDomain = normalizedEmail.split('@')[1]?.toLowerCase();
+    
+    // If organization domain is not set, use the creator's domain as reference
+    let requiredDomain = org.domain;
+    if (!requiredDomain) {
+      const creator = await User.findById(org.createdBy);
+      requiredDomain = creator?.email.split('@')[1]?.toLowerCase();
+    }
+
+    if (requiredDomain && userDomain !== requiredDomain.toLowerCase()) {
+      throw new CustomError(`Only emails from the ${requiredDomain} domain can be invited to this workspace.`, HTTP_STATUS.BAD_REQUEST);
+    }
+  }
+
   if (!isBusinessEmail(normalizedEmail)) {
     throw new CustomError('Only business email addresses can be invited', HTTP_STATUS.BAD_REQUEST);
   }
-
   const existing = await User.findOne({ email: normalizedEmail });
   if (existing) {
     const isMember = existing.memberships?.some(m => m.organizationId.toString() === organizationId);
