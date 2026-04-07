@@ -41,7 +41,7 @@ const createNotification = async (payload: {
   });
 
   if (io) {
-    io.to(payload.organizationId).emit('notification', notification);
+    io.to(payload.recipientId.toString()).emit('notification', notification);
   }
 };
 

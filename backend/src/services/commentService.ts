@@ -29,7 +29,7 @@ export const addCommentService = async (data: { ticketId: string, userId: string
 
     // Emit live notifications via Socket.io
     notifications.forEach(notif => {
-       io.to(orgId).emit('notification', notif);
+       if (io) io.to(notif.recipientId.toString()).emit('notification', notif);
     });
   }
 

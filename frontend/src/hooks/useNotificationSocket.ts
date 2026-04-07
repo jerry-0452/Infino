@@ -14,9 +14,16 @@ export interface ToastMessage {
 }
 
 export const useNotificationSocket = () => {
-  const { addNotification } = useNotificationStore();
+  const { addNotification, fetchNotifications } = useNotificationStore();
   const { token, user } = useAuthStore();
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
+
+  // Fetch existing notifications on mount
+  useEffect(() => {
+    if (token && user) {
+      fetchNotifications();
+    }
+  }, [token, user]);
 
   const addToast = useCallback((notif: any) => {
     const newToast: ToastMessage = {
@@ -50,17 +57,17 @@ export const useNotificationSocket = () => {
 
     const socket = getSocket();
     
-    // Join user-specific room for notifications
+    // Join user-specific room for private notifications
     socket.emit('join', user._id);
     
-    // Also join organization room for org-wide notifications
+    // Also join organization room for org-wide sync if needed
     const orgId = user.memberships?.[0]?.organizationId;
     if (orgId) {
       socket.emit('join-org', orgId);
     }
 
     const handleNotification = (data: any) => {
-      // Only show notification if it's for the current user
+      // Double check recipient to avoid leaks if somehow received via org room
       if (data.recipientId && data.recipientId !== user._id) return;
       
       console.log('--- Socket Notification Received ---', data);

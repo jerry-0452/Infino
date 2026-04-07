@@ -30,9 +30,9 @@ interface NotificationStore {
   addNotification: (notification: Notification) => void;
 }
 
-// Filter out notifications older than 7 days (frontend safety net)
+// Filter out notifications older than 5 days (frontend safety net)
 const filterExpired = (notifs: Notification[]) =>
-  notifs.filter(n => differenceInDays(new Date(), new Date(n.createdAt)) < 7);
+  notifs.filter(n => differenceInDays(new Date(), new Date(n.createdAt)) < 5);
 
 export const useNotificationStore = create<NotificationStore>((set, get) => ({
   notifications: [],
@@ -40,16 +40,15 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
   loading: false,
 
   fetchNotifications: async () => {
+    if (get().loading) return;
     set({ loading: true });
     try {
       const res: any = await api.get('/notifications');
-      if (res.success) {
-        const notifs = filterExpired(res.data || []);
-        set({ 
-          notifications: notifs, 
-          unreadCount: notifs.filter((n: Notification) => !n.isRead).length 
-        });
-      }
+      const notifs = filterExpired(res || []); // Assuming response is the array
+      set({ 
+        notifications: notifs, 
+        unreadCount: notifs.filter((n: Notification) => !n.isRead).length 
+      });
     } catch {
       // Silently fail — notifications are non-critical
     } finally {

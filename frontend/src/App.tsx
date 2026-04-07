@@ -3,6 +3,7 @@ import { useAuthStore } from './store/authStore';
 import { useUIStore } from './store/uiStore';
 import { useEffect, Suspense, lazy, type ReactElement } from 'react';
 import { getMyOrganizations } from './services/organization.service';
+import { getSocket } from './services/socket';
 import { CreateProjectModal } from './modules/project/CreateProjectModal';
 import { CreateTicketModal } from './modules/ticket/CreateTicketModal';
 
@@ -21,6 +22,7 @@ const BacklogPage = lazy(() => import('./pages/BacklogPage'));
 const AssignedToMePage = lazy(() => import('./pages/AssignedToMePage'));
 const SprintsPage = lazy(() => import('./pages/SprintsPage'));
 const SprintPlanningPage = lazy(() => import('./pages/SprintPlanningPage'));
+const ChatPage = lazy(() => import('./pages/ChatPage'));
 
 /**
  * Simple auth guard — non-logged-in users always go to /login.
@@ -59,6 +61,7 @@ const AppRoutes = () => (
       <Route path="/sprints" element={<AuthGuard><SprintsPage /></AuthGuard>} />
       <Route path="/sprints/plan" element={<AuthGuard><SprintPlanningPage /></AuthGuard>} />
       <Route path="/sprints/edit/:id" element={<AuthGuard><SprintPlanningPage /></AuthGuard>} />
+      <Route path="/chats" element={<AuthGuard><ChatPage /></AuthGuard>} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   </Suspense>
@@ -69,7 +72,7 @@ import { useNotificationSocket } from './hooks/useNotificationSocket';
 import { useToastStore } from './store/toastStore';
 
 export default function App() {
-  const { loading, token, currentOrg, setOrg } = useAuthStore();
+  const { loading, token, user, currentOrg, setOrg } = useAuthStore();
   const { theme, isProjectModalOpen, setProjectModal, isTicketModalOpen, setTicketModal } = useUIStore();
   const { toasts: notificationToasts, removeToast: removeNotificationToast } = useNotificationSocket();
   const { toasts: appToasts, removeToast: removeAppToast } = useToastStore();
@@ -106,6 +109,32 @@ export default function App() {
     }
   }, [token, currentOrg, setOrg]);
 
+  // Global Chat Notifications
+  useEffect(() => {
+    if (!token) return;
+    const socket = getSocket();
+    
+    const handleGlobalMessage = (msg: any) => {
+      // Don't notify if message is from self
+      if (msg.senderId === user?._id) return;
+      
+      // Don't notify if user is already on the chat page
+      if (window.location.hash.includes('/chats')) return;
+      
+      const { addToast } = useToastStore.getState();
+      addToast({
+        title: `New Message from ${msg.senderName}`,
+        message: msg.message || 'Sent an attachment',
+        type: 'info'
+      });
+    };
+
+    socket.on('chat:message', handleGlobalMessage);
+    return () => {
+      socket.off('chat:message', handleGlobalMessage);
+    };
+  }, [token, user]);
+
   if (loading) return <FallbackLoader />;
 
   return (
@@ -127,4 +156,3 @@ export default function App() {
     </HashRouter>
   );
 }
-

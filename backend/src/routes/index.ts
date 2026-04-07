@@ -14,6 +14,7 @@ import boardRoutes from './boardRoutes';
 import uploadRoutes from './uploadRoutes';
 import metadataRoutes from './metadataRoutes';
 import userRoutes from './userRoutes';
+import chatRoutes from './chatRoutes';
 
 const router = Router();
 
@@ -32,6 +33,7 @@ router.use('/boards', boardRoutes);
 router.use('/upload', uploadRoutes);
 router.use('/metadata', metadataRoutes);
 router.use('/users', userRoutes);
+router.use('/chats', chatRoutes);
 
 // Catch-all for 404s on API routes
 router.use((req, res) => {

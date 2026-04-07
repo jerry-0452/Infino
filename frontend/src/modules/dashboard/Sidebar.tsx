@@ -4,7 +4,7 @@ import { useProjectStore } from '../../store/projectStore';
 import { 
   LayoutDashboard, Users, Calendar, Settings, LogOut, ChevronRight, Plus,
   Ticket, FolderKanban, Palette, MoreHorizontal, Edit2, Trash2, Check, X,
-  AlertTriangle, Zap, PanelLeftClose, PanelLeftOpen
+  AlertTriangle, Zap, PanelLeftClose, PanelLeftOpen, MessageSquare
 } from 'lucide-react';
 import { useUIStore, THEMES } from '../../store/uiStore';
 import type { ThemeType } from '../../store/uiStore';
@@ -32,6 +32,7 @@ export const Sidebar = () => {
   const NAV_ITEMS = [
     { label: 'Dashboard', icon: LayoutDashboard, href: '/dashboard' },
     { label: 'Tickets', icon: Ticket, href: '/tickets' },
+    { label: 'Chat', icon: MessageSquare, href: '/chats' },
     { label: 'Sprints', icon: Zap, href: '/sprints' },
     { label: 'Backlog', icon: AlertTriangle, href: '/backlog' },
     { label: 'Calendar', icon: Calendar, href: '/calendar' },

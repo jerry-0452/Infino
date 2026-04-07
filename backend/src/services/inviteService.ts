@@ -11,6 +11,7 @@ import { isBusinessEmail, validatePasswordStrength } from '../utils/validation';
 import { sendInviteEmail } from './emailService';
 import { Organization } from '../models/Organization';
 import { io } from '../socket';
+import { NotificationEngine } from '../utils/notification';
 
 const DEFAULT_MEMBER_PERMISSIONS = {
   canViewTickets: true,
@@ -196,17 +197,19 @@ export const acceptInviteService = async (token: string, firstName: string, last
   invite.acceptedAt = new Date();
   await invite.save();
 
+  // Notify everyone in the organization about the new operative
+  NotificationEngine.notifyOrganization(String(invite.organizationId), {
+    type: 'MEMBER_JOINED',
+    title: 'New Personnel Detected',
+    message: `PROTOCOL_JOIN: Operative ${firstName} ${lastName} has joined the workspace. Sector initialization complete.`,
+  });
+
   if (invite.invitedBy) {
-    await Notification.create({
-      recipientId: invite.invitedBy,
-      organizationId: invite.organizationId,
-      type: 'MENTION',
-      title: 'Invitation Accepted',
-      message: `${firstName.trim()} ${lastName.trim()} joined the workspace.`,
-      isRead: false,
-    }).then(notif => {
-      if (io) io.to(invite.organizationId.toString()).emit('notification', notif);
-    }).catch(console.error);
+    NotificationEngine.notifyUser(invite.invitedBy, invite.organizationId, {
+      type: 'INVITE_ACCEPTED',
+      title: 'Invitation Confirmed',
+      message: `${firstName.trim()} ${lastName.trim()} accepted your request and is now active.`,
+    });
   }
 
   emitInviteLifecycleEvent(invite.organizationId, {

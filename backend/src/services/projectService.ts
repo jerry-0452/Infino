@@ -6,6 +6,7 @@ import { Group } from '../models/Group';
 import { User } from '../models/User';
 import { CustomError } from '../utils/CustomError';
 import { HTTP_STATUS } from '../constants';
+import { NotificationEngine } from '../utils/notification';
 
 export const createProjectService = async (data: { name: string; organizationId: string; description?: string }, userId: string) => {
   const project = await Project.create({
@@ -89,10 +90,14 @@ export const updateProjectMembersService = async (projectId: string, payload: { 
   const project = await Project.findOne({ _id: projectId, organizationId: orgId });
   if (!project) throw new CustomError('Project not found', HTTP_STATUS.NOT_FOUND);
 
+  const oldMemberIds = new Set(project.members.map(m => String(m.userId)));
+
   if (payload.userIds) {
+    const newMemberIds = payload.userIds.filter(id => !oldMemberIds.has(id));
+
     // Merge existing members or create new with defaults
     const newMembers = payload.userIds.map(uid => {
-      const existing = project.members.find(m => m.userId === uid);
+      const existing = project.members.find(m => String(m.userId) === uid);
       if (existing) return existing;
       return { 
         userId: uid, 
@@ -108,6 +113,16 @@ export const updateProjectMembersService = async (projectId: string, payload: { 
       };
     });
     project.members = newMembers as any;
+
+    // Notify NEW members
+    newMemberIds.forEach(uid => {
+      NotificationEngine.notifyUser(uid, orgId, {
+        type: 'PROJECT_ASSIGNMENT',
+        title: 'Access Granted',
+        message: `DEPLOYMENT: You have been assigned to Project: ${project.name}. Code access initialized.`,
+        projectId: String(project._id)
+      });
+    });
   }
 
   if (payload.groupIds) {

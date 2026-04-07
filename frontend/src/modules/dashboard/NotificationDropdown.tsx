@@ -48,7 +48,7 @@ export const NotificationDropdown = () => {
 
   const getDaysRemaining = (createdAt: string) => {
     const daysOld = differenceInDays(new Date(), new Date(createdAt));
-    const remaining = 7 - daysOld;
+    const remaining = 5 - daysOld;
     return remaining > 0 ? remaining : 0;
   };
 
@@ -167,7 +167,7 @@ export const NotificationDropdown = () => {
                   <div>
                     <h2 className="text-2xl font-black text-white tracking-tight">Notification Center</h2>
                     <p className="text-sm text-white/40 mt-1 font-medium">
-                      {notifications.length} total · {unreadCount} unread · Auto-expires in 7 days
+                      {notifications.length} total · {unreadCount} unread · Auto-expires in 5 days
                     </p>
                   </div>
                 </div>
@@ -273,7 +273,7 @@ export const NotificationDropdown = () => {
             {/* Footer */}
             <div className="px-10 py-4 border-t border-white/10 flex items-center justify-between shrink-0 bg-[#131317]">
               <p className="text-[10px] font-bold text-white/20 uppercase tracking-widest">
-                Notifications expire automatically after 7 days
+                Notifications expire automatically after 5 days
               </p>
               <div className="flex items-center gap-2">
                 <span className="text-[10px] font-bold text-white/30">

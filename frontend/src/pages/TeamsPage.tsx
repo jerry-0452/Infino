@@ -24,6 +24,8 @@ import {
   Briefcase,
 } from 'lucide-react';
 import { ConfirmationModal } from '../components/common/ConfirmationModal';
+import { ProjectTeamsModal } from '../modules/project/ProjectTeamsModal';
+import api from '../services/api';
 
 export default function TeamsPage() {
   const { user, currentOrg } = useAuthStore();
@@ -37,7 +39,7 @@ export default function TeamsPage() {
   const [inviteSuccess, setInviteSuccess] = useState('');
   const [inviteError, setInviteError] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
-  const [activeTab, setActiveTab] = useState<'TEAM' | 'INVITES'>('TEAM');
+  const [activeTab, setActiveTab] = useState<'TEAM' | 'INVITES' | 'SQUADS'>('TEAM');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editRole, setEditRole] = useState('');
   const [editDesignation, setEditDesignation] = useState('');
@@ -223,24 +225,31 @@ export default function TeamsPage() {
           <div className="px-6 py-5 border-b border-main bg-card flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
             <div className="space-y-4 w-full lg:w-auto">
               <div>
-                <h1 className="text-xl font-bold text-main">Teams</h1>
-                <p className="text-muted text-sm mt-0.5">{orgName} workspace members and invitations</p>
+                <h1 className="text-xl font-bold text-main tracking-tight uppercase italic">{orgName} Mission Control</h1>
+                <p className="text-muted text-xs mt-0.5 uppercase tracking-widest font-black opacity-40 italic">Personnel & Deployment Protocols</p>
               </div>
               
               <div className="flex items-center gap-1 p-1 bg-input border border-main rounded-xl w-fit">
                 <button
                   onClick={() => setActiveTab('TEAM')}
-                  className={`px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 ${activeTab === 'TEAM' ? 'bg-card text-[var(--accent)] shadow-sm' : 'text-muted hover:text-main'}`}
+                  className={`px-4 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all flex items-center gap-2 ${activeTab === 'TEAM' ? 'bg-card text-blue-500 shadow-sm border border-main' : 'text-muted hover:text-main'}`}
                 >
-                  <Users className="w-4 h-4" />
-                  My Team ({activeCount})
+                  <Users className="w-3.5 h-3.5" />
+                  Base Personnel ({activeCount})
+                </button>
+                <button
+                  onClick={() => setActiveTab('SQUADS')}
+                  className={`px-4 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all flex items-center gap-2 ${activeTab === 'SQUADS' ? 'bg-card text-blue-500 shadow-sm border border-main' : 'text-muted hover:text-main'}`}
+                >
+                  <Briefcase className="w-3.5 h-3.5" />
+                  Project Squads
                 </button>
                 <button
                   onClick={() => setActiveTab('INVITES')}
-                  className={`px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 ${activeTab === 'INVITES' ? 'bg-card text-[var(--accent)] shadow-sm' : 'text-muted hover:text-main'}`}
+                  className={`px-4 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all flex items-center gap-2 ${activeTab === 'INVITES' ? 'bg-card text-blue-500 shadow-sm border border-main' : 'text-muted hover:text-main'}`}
                 >
-                  <Clock3 className="w-4 h-4" />
-                  Invitations ({pendingCount})
+                  <Clock3 className="w-3.5 h-3.5" />
+                  Sector Invites ({pendingCount})
                 </button>
               </div>
             </div>
@@ -348,9 +357,11 @@ export default function TeamsPage() {
           <div className="p-6">
             {loading ? (
               <div className="flex flex-col items-center justify-center py-20 gap-3">
-                <Loader2 className="w-6 h-6 animate-spin text-[var(--accent)]" />
-                <p className="text-sm text-muted">Loading team...</p>
+                <Loader2 className="w-8 h-8 animate-spin text-blue-500" />
+                <p className="text-xs font-black uppercase tracking-widest text-muted">Scanning Sector Personnel...</p>
               </div>
+            ) : activeTab === 'SQUADS' ? (
+              <ProjectSquadsManager />
             ) : (
               <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-3">
                 {filteredEntries.map((entry) => {
@@ -505,3 +516,89 @@ export default function TeamsPage() {
     </div>
   );
 }
+
+const ProjectSquadsManager = () => {
+  const { currentOrg } = useAuthStore();
+  const [projects, setProjects] = useState<any[]>([]);
+  const [selectedProject, setSelectedProject] = useState<any>(null);
+  const [showModal, setShowModal] = useState(false);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const fetchProjectsList = async () => {
+      const orgId = typeof currentOrg === 'string' ? currentOrg : (currentOrg as any)?._id;
+      if (!orgId) return;
+      try {
+        const res: any = await api.get(`/projects?organizationId=${orgId}`);
+        if (res.success) {
+          setProjects(res.data || []);
+        }
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchProjectsList();
+  }, [currentOrg]);
+
+  if (loading) return (
+    <div className="flex justify-center py-20">
+      <Loader2 className="w-8 h-8 animate-spin text-blue-500" />
+    </div>
+  );
+
+  return (
+    <div className="space-y-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        {projects.map((p) => (
+          <div 
+            key={p._id} 
+            className="bg-card border border-main rounded-[24px] p-6 hover:border-blue-500/50 transition-all group flex flex-col justify-between h-[230px] relative overflow-hidden"
+          >
+            <div className="absolute top-0 right-0 p-4 opacity-5 group-hover:opacity-10 transition-opacity">
+                <Briefcase className="w-24 h-24 rotate-12" />
+            </div>
+            <div className="relative z-10">
+              <div className="flex items-center justify-between mb-4">
+                <div className="w-12 h-12 bg-blue-600 rounded-xl flex items-center justify-center text-white font-black text-xl italic uppercase shadow-lg shadow-blue-600/20">
+                  {p.name[0]}
+                </div>
+                <div className="text-[10px] font-black uppercase text-blue-500 bg-blue-500/10 px-3 py-1 rounded-full border border-blue-500/20 italic tracking-widest">
+                  {p.members?.length || 0} OPERATIVES
+                </div>
+              </div>
+              <h3 className="text-lg font-black text-main uppercase tracking-tight mb-2 group-hover:text-blue-500 transition-colors uppercase italic truncate">{p.name}</h3>
+              <p className="text-[10px] text-muted font-bold line-clamp-2 uppercase tracking-tight opacity-60 mb-4">{p.description || 'No sectoral objectives defined.'}</p>
+            </div>
+            
+            <button
+              onClick={() => { setSelectedProject(p); setShowModal(true); }}
+              className="w-full h-11 bg-blue-600 text-white rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-blue-700 shadow-xl shadow-blue-600/30 transition-all flex items-center justify-center gap-2 group-hover:scale-[1.02] active:scale-95"
+            >
+              <ShieldCheck className="w-4 h-4" />
+              CONFIGURE SQUAD
+            </button>
+          </div>
+        ))}
+      </div>
+
+      {projects.length === 0 && (
+        <div className="py-20 flex flex-col items-center justify-center text-center gap-4 opacity-50 bg-card/30 border border-dashed border-main rounded-3xl">
+          <Briefcase className="w-12 h-12 text-muted" />
+          <div>
+             <h3 className="text-sm font-black uppercase tracking-widest">Project Matrix Empty</h3>
+             <p className="text-[10px] font-bold uppercase">Initialize a sector project to begin squad formation.</p>
+          </div>
+        </div>
+      )}
+      
+      {selectedProject && (
+        <ProjectTeamsModal 
+          isOpen={showModal} 
+          onClose={() => setShowModal(false)} 
+          projectId={selectedProject._id} 
+          projectName={selectedProject.name} 
+        />
+      )}
+    </div>
+  );
+};

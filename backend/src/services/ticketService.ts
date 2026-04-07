@@ -10,6 +10,7 @@ import { CustomError } from '../utils/CustomError';
 import { HTTP_STATUS, TICKET_TRANSITIONS } from '../constants';
 import { checkTicketEditAccess } from '../utils/permissions';
 import { io } from '../socket';
+import { NotificationEngine } from '../utils/notification';
 import { getBacklogInsight, getSuggestedPriority, isDoneWorkflowStatus } from '../utils/ticketInsights';
 
 // --- Internal Helpers ---
@@ -27,17 +28,21 @@ const logActivity = (orgId: string, projectId: string, ticketId: string, userId:
 };
 
 const notifyUser = (recipientId: string, orgId: string, type: any, message: string, ticketId: string, title: string) => {
-  Notification.create({ 
-    recipientId, 
-    organizationId: orgId, 
-    type, 
-    message, 
-    ticketId, 
+  return NotificationEngine.notifyUser(recipientId, orgId, {
+    type,
     title,
-    isRead: false 
-  }).then(notif => {
-     io.to(orgId).emit('notification', notif);
-  }).catch(console.error);
+    message,
+    ticketId
+  });
+};
+
+const notifyProject = (projectId: string, orgId: string, type: string, title: string, message: string, ticketId?: string) => {
+  return NotificationEngine.notifyProject(projectId, orgId, {
+    type,
+    title,
+    message,
+    ticketId
+  });
 };
 
 const emitTicketLifecycleEvent = (orgId: string, payload: Record<string, unknown>) => {
@@ -583,7 +588,7 @@ export const updateTicketStatusService = async (ticketId: string, columnId: stri
      currentTicket.closedAt = new Date();
      currentTicket.backlogReason = null;
      currentTicket.backlogSummary = null;
-     notifyUser(currentTicket.createdBy, currentTicket.organizationId, 'STATUS_CHANGE', `PROVISION_UPDATE: Ticket "${currentTicket.title}" reached ${newCol.name}. QA Protocol suggested.`, ticketId, 'Workflow Transition');
+     notifyProject(String(currentTicket.projectId), currentTicket.organizationId, 'STATUS_CHANGE', 'Goal Completed', `TICKET_LIVE: "${currentTicket.title}" has reached operational status ${newCol.name}. Deployment confirmed.`);
   } else {
      currentTicket.closedAt = null;
   }
@@ -758,18 +763,13 @@ export const addCommentService = async (ticketId: string, text: string, userId: 
 
   logActivity(orgId, ticket.projectId, ticketId, userId, 'COMMENT_ADDED', 'TICKET', { text: text.substring(0, 50) });
   
-  // Notify other assignees
-  ticket.assignedUsers.forEach(uid => {
-    if (uid !== userId) {
-      notifyUser(uid, orgId, 'COMMENT', `New comment on ${ticket.title}: ${text.substring(0, 30)}...`, ticketId, 'New Comment');
-    }
-  });
-
-  // Notify SPECIFIC mentions if provided
+  // Broadcast to all project members (per your request)
+  notifyProject(String(ticket.projectId), orgId, 'COMMENT', 'New Comms Packet', `${user?.firstName} commented on "${ticket.title}": ${text.substring(0, 50)}...`, ticketId);
+  
+  // Specifically notify mentions (Mentions get priority/direct socket)
   if (mentions && mentions.length > 0) {
     mentions.forEach(mid => {
-       // Avoid duplicate notify if they are already assignees
-       if (!ticket.assignedUsers.includes(mid) && mid !== userId) {
+       if (mid !== userId) {
           notifyUser(mid, orgId, 'MENTION', `MISSION ALERT: You were mentioned on ${ticket.title}`, ticketId, 'Direct Mention');
        }
     });
@@ -836,6 +836,9 @@ export const deleteTicketService = async (ticketId: string, userId: string) => {
     }
   );
   logActivity(currentTicket.organizationId, currentTicket.projectId, ticketId, userId, 'TICKET_DELETED', 'TICKET', { title: currentTicket.title });
+  
+  notifyProject(String(currentTicket.projectId), currentTicket.organizationId, 'TICKET_DELETED', 'Data Node Purged', `ARCHIVE_COMMAND: "${currentTicket.title}" has been deleted by an authorized operative.`);
+
   emitTicketLifecycleEvent(currentTicket.organizationId, {
     type: 'TICKET_DELETED',
     ticketId,
@@ -877,20 +880,14 @@ export const restoreTicketService = async (ticketId: string, userId: string, org
     throw new CustomError('No column available to restore this ticket', HTTP_STATUS.BAD_REQUEST);
   }
 
-  (ticket as any).isDeleted = false;
-  (ticket as any).deletedAt = null;
-  (ticket as any).deletedBy = null;
-  ticket.columnId = restoreColumn._id;
+  ticket.isDeleted = false;
+  ticket.deletedAt = undefined as any;
   await ticket.save();
+  
+  notifyProject(String(ticket.projectId), ticket.organizationId, 'TICKET_RESTORED', 'Ticket Restored from Archive', `RECOVERY: Ticket "${ticket.title}" has been successfully restored from the debris archive.`, String(ticket._id));
 
-  logActivity(ticket.organizationId, ticket.projectId, ticketId, userId, 'TICKET_RESTORED', 'TICKET', { title: ticket.title });
-  emitTicketLifecycleEvent(ticket.organizationId, {
-    type: 'TICKET_RESTORED',
-    ticketId,
-    projectId: ticket.projectId,
-    columnId: restoreColumn._id,
-  });
-
+  logActivity(ticket.organizationId, String(ticket.projectId), ticketId, userId, 'RESTORED', 'TICKET', {});
+  emitTicketLifecycleEvent(ticket.organizationId, { ticketId, projectId: ticket.projectId, boardId: ticket.boardId ?? '', action: 'RESTORE' });
   return ticket;
 };
 
@@ -978,6 +975,8 @@ export const closeTicketService = async (ticketId: string, userId: string, orgId
     columnId: ticket.columnId,
     status: 'DONE'
   });
+
+  notifyProject(String(ticket.projectId), orgId, 'STATUS_CHANGE', 'Goal Completed', `TICKET_LIVE: "${ticket.title}" has reached operational status DONE. Deployment confirmed.`, String(ticket._id));
 
   return decorateTicket(ticket.toObject());
 };
