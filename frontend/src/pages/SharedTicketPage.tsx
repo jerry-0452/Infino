@@ -4,7 +4,6 @@ import { getSharedTicket } from '../services/share.service';
 import { useAuthStore } from '../store/authStore';
 import api from '../services/api';
 import { 
-  UserPlus, 
   Lock, 
   AlertCircle,
   ArrowRight,
@@ -106,168 +105,193 @@ export default function SharedTicketPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-slate-950 flex flex-col items-center justify-center p-4">
-        <div className="w-16 h-16 border-4 border-blue-600/20 border-t-blue-600 rounded-full animate-spin mb-6" />
-        <p className="text-[10px] font-black uppercase tracking-[0.3em] text-blue-500 animate-pulse">Decrypting Access Token</p>
+      <div className="min-h-screen bg-[#0e0e10] flex flex-col items-center justify-center p-4">
+        <div className="w-16 h-16 border-4 border-[#00E5FF]/20 border-t-[#00E5FF] rounded-full animate-spin mb-6 shadow-[0_0_20px_rgba(0,229,255,0.2)]" />
+        <p className="text-[10px] font-black uppercase tracking-[0.4em] text-[#00E5FF] animate-pulse">Decrypting Access Token</p>
       </div>
     );
   }
 
-  if (error) {
+  if (error || !ticket) {
     return (
-      <div className="min-h-screen bg-slate-950 flex items-center justify-center p-6">
-        <div className="max-w-md w-full bg-card border border-red-500/20 rounded-[2.5rem] p-10 text-center space-y-6">
-          <div className="w-20 h-20 bg-red-500/10 rounded-3xl flex items-center justify-center mx-auto">
+      <div className="min-h-screen bg-[#0e0e10] flex items-center justify-center p-6">
+        <div className="max-w-md w-full bg-card border border-red-500/10 rounded-[2.5rem] p-10 text-center space-y-6">
+          <div className="w-20 h-20 bg-red-500/10 rounded-3xl flex items-center justify-center mx-auto shadow-[0_0_30px_rgba(239,68,68,0.1)]">
             <Lock className="w-10 h-10 text-red-500" />
           </div>
-          <h2 className="text-2xl font-black text-main tracking-tight">Access Restricted</h2>
-          <p className="text-sm text-muted leading-relaxed">{error}</p>
+          <h2 className="text-2xl font-black text-main tracking-tight uppercase">Access Restricted</h2>
+          <p className="text-sm text-white/40 leading-relaxed font-medium">{error || 'This mission packet is no longer available in the active directory.'}</p>
+          <button onClick={() => navigate('/login')} className="h-14 px-8 bg-white/5 border border-white/10 rounded-2xl text-[10px] font-black uppercase tracking-widest text-white hover:bg-white/10 transition-all">
+            Return to Nexus
+          </button>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-slate-950 flex items-center justify-center p-4 lg:p-8 font-inter">
-      <div className="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-2 bg-card rounded-[3rem] shadow-2xl border border-main overflow-hidden min-h-[700px]">
+    <div className="min-h-screen bg-[#0e0e10] flex items-center justify-center p-4 lg:p-12 font-manrope selection:bg-[#00E5FF]/30">
+      
+      {/* Cinematic Background Elements */}
+      <div className="fixed inset-0 overflow-hidden pointer-events-none opacity-20">
+         <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-blue-600/20 blur-[120px] rounded-full" />
+         <div className="absolute bottom-[-10%] right-[-10%] w-[40%] h-[40%] bg-[#00E5FF]/10 blur-[120px] rounded-full" />
+      </div>
+
+      <div className="w-full max-w-6xl grid grid-cols-1 lg:grid-cols-2 rounded-[3.5rem] shadow-[0_40px_120px_-20px_rgba(0,0,0,0.8)] border border-white/[0.03] overflow-hidden min-h-[720px] relative z-10 backdrop-blur-3xl bg-white/[0.01]">
         
-        {/* Left Aspect: Ticket Preview */}
-        <div className="p-10 lg:p-14 bg-input/10 border-r border-main flex flex-col justify-between">
-           <div className="space-y-12">
-              <div className="flex items-center gap-3">
-                 <div className="w-10 h-10 bg-blue-600 rounded-xl flex items-center justify-center shadow-lg shadow-blue-600/20">
-                    <ShieldCheck className="w-6 h-6 text-white" />
+        {/* Left Aspect: Ticket Intelligence Preview */}
+        <div className="p-10 lg:p-16 bg-white/[0.01] border-r border-white/[0.03] flex flex-col justify-between">
+           <div className="space-y-16">
+              <div className="flex items-center gap-4">
+                 <div className="w-12 h-12 bg-blue-600 rounded-2xl flex items-center justify-center shadow-[0_8px_20px_rgba(37,99,235,0.4)]">
+                    <ShieldCheck className="w-7 h-7 text-white" />
                  </div>
-                 <span className="text-[11px] font-black uppercase tracking-[0.3em] text-main">Infino Nexus</span>
+                 <div className="flex flex-col">
+                    <span className="text-[12px] font-black uppercase tracking-[0.4em] text-white">Infino Nexus</span>
+                    <span className="text-[9px] font-bold uppercase tracking-[0.2em] text-[#00E5FF]">Secure Entry Gateway</span>
+                 </div>
               </div>
 
-              <div className="space-y-6">
-                 <div className="inline-flex items-center gap-2 px-3 py-1 bg-blue-600/10 border border-blue-500/20 rounded-full">
-                    <div className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-pulse" />
-                    <span className="text-[9px] font-black text-blue-500 uppercase tracking-widest">Incoming Secure Ticket Share</span>
+              <div className="space-y-8">
+                 <div className="inline-flex items-center gap-2 px-4 py-1.5 bg-blue-600/10 border border-blue-500/20 rounded-full">
+                    <div className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-pulse shadow-[0_0_8px_rgba(59,130,246,0.8)]" />
+                    <span className="text-[10px] font-black text-blue-500 uppercase tracking-widest">Incoming Secure Shared Packet</span>
                  </div>
-                 <h1 className="text-4xl font-black text-main leading-tight tracking-tight">{ticket.title}</h1>
-                 <p className="text-base text-muted leading-relaxed line-clamp-4">{ticket.description || 'Secure packet requires authentication to view full details.'}</p>
+                 <h1 className="text-4xl lg:text-5xl font-black text-white leading-[1.1] tracking-tight drop-shadow-sm">{ticket.title}</h1>
+                 <p className="text-lg text-white/40 leading-relaxed font-medium line-clamp-4 max-w-sm">{ticket.description || 'Secure packet requires identity clearance to view tactical description.'}</p>
               </div>
 
-              <div className="grid grid-cols-2 gap-8">
-                 <div className="space-y-1">
-                    <p className="text-[9px] font-black text-muted uppercase tracking-widest">Priority Tier</p>
-                    <p className="text-sm font-bold text-main uppercase">{ticket.priority}</p>
+              <div className="grid grid-cols-2 gap-10">
+                 <div className="space-y-2">
+                    <p className="text-[10px] font-black text-white/30 uppercase tracking-[0.3em]">Priority Tier</p>
+                    <div className="inline-flex items-center gap-2 px-3 py-1 bg-white/5 border border-white/5 rounded-lg">
+                       <p className="text-xs font-black text-white uppercase tracking-wider">{ticket.priority}</p>
+                    </div>
                  </div>
-                 <div className="space-y-1">
-                    <p className="text-[9px] font-black text-muted uppercase tracking-widest">Share Protocol</p>
-                    <p className="text-sm font-bold text-main uppercase">Encrypted Link</p>
+                 <div className="space-y-2">
+                    <p className="text-[10px] font-black text-white/30 uppercase tracking-[0.3em]">Protocol</p>
+                    <p className="text-xs font-black text-white uppercase tracking-wider">Encrypted Link</p>
                  </div>
               </div>
            </div>
 
-           <div className="pt-10 border-t border-main">
-              <div className="flex -space-x-3 mb-4">
-                 {(ticket.assignedUsers || []).slice(0, 5).map((u: any, i: number) => (
-                   <div key={i} className="w-10 h-10 rounded-full bg-input border-2 border-card flex items-center justify-center text-xs font-black text-muted shadow-sm uppercase">
+           <div className="pt-12 border-t border-white/[0.03] flex items-center justify-between">
+              <div className="flex -space-x-3">
+                 {(ticket.assignedUsers || []).slice(0, 4).map((u: any, i: number) => (
+                   <div key={i} className="w-11 h-11 rounded-2xl bg-[#131315] border-2 border-[#1a1a1c] flex items-center justify-center text-xs font-black text-white/60 shadow-lg uppercase group hover:-translate-y-1 transition-all">
                       {u.firstName?.[0]}
                    </div>
                  ))}
-                 <div className="w-10 h-10 rounded-full bg-blue-600 border-2 border-card flex items-center justify-center text-[10px] font-black text-white shadow-sm">
-                    {ticket.assignedUsers?.length || 0}
+                 <div className="w-11 h-11 rounded-2xl bg-blue-600 border-2 border-[#1a1a1c] flex items-center justify-center text-[10px] font-black text-white shadow-lg">
+                    +{ticket.assignedUsers?.length || 0}
                  </div>
               </div>
-              <p className="text-[10px] font-black text-muted uppercase tracking-widest">Authentication required to view or edit this ticket</p>
+              <p className="text-[10px] font-black text-white/20 uppercase tracking-[0.2em] italic">Authentication Required</p>
            </div>
         </div>
 
-        {/* Right Aspect: Action / Onboarding */}
-        <div className="p-10 lg:p-14 flex flex-col items-center justify-center bg-card relative">
+        {/* Right Aspect: Identity Verification / Portal */}
+        <div className="p-10 lg:p-16 flex flex-col items-center justify-center bg-[#0e0e10] relative">
            
-           {/* If logged in but not a member of project (edge case, need them to hit join) */}
+           {/* If logged in but not a member (Needs to Join) */}
            {user && !isAlreadyMember && authMode === 'CHOICE' ? (
-              <div className="w-full space-y-8 animate-in fade-in duration-500 text-center">
-                <div className="w-20 h-20 bg-emerald-500/10 rounded-[2rem] flex items-center justify-center mx-auto mb-2">
-                   <Zap className="w-10 h-10 text-emerald-500" />
+              <div className="w-full space-y-10 animate-in zoom-in-95 duration-700 text-center">
+                <div className="w-24 h-24 bg-emerald-500/10 rounded-[2.5rem] flex items-center justify-center mx-auto mb-2 shadow-[0_20px_40px_-10px_rgba(16,185,129,0.2)] border border-emerald-500/20">
+                   <Zap className="w-12 h-12 text-emerald-500" />
                 </div>
-                <div className="space-y-2">
-                   <h2 className="text-2xl font-black text-main uppercase tracking-tight">Active Operative</h2>
-                   <p className="text-sm text-muted">You are logged in, but must authenticate this share link to join the project context.</p>
+                <div className="space-y-3">
+                   <h2 className="text-3xl font-black text-white uppercase tracking-tight">Active Operative</h2>
+                   <p className="text-sm text-white/40 font-medium leading-relaxed max-w-[280px] mx-auto">Authorize this share link to sync the mission packet to your active dashboard.</p>
                 </div>
                 <button 
                  onClick={() => {
                    setFormData(prev => ({ ...prev, email: (user as any).email }));
                    setAuthMode('LOGIN');
                  }}
-                 className="w-full h-16 bg-blue-600 text-white rounded-3xl text-sm font-black uppercase tracking-widest flex items-center justify-center gap-3 hover:bg-blue-700 transition-all shadow-xl shadow-blue-600/20"
+                 className="w-full h-16 bg-blue-600 text-white rounded-[2rem] text-[11px] font-black uppercase tracking-[0.3em] flex items-center justify-center gap-3 hover:bg-blue-700 transition-all shadow-[0_15px_30px_rgba(37,99,235,0.3)] hover:shadow-[0_20px_40px_rgba(37,99,235,0.4)] active:scale-[0.98]"
                 >
-                  Authenticate to Enter
+                  Join Mission Protocol
                   <ArrowRight className="w-5 h-5" />
                 </button>
              </div>
            ) : authMode === 'CHOICE' ? (
-             <div className="w-full space-y-8 animate-in fade-in duration-500 text-center">
-                <div className="w-20 h-20 bg-blue-600/10 rounded-[2rem] flex items-center justify-center mx-auto mb-2">
-                   <UserPlus className="w-10 h-10 text-blue-600" />
-                </div>
-                <div className="space-y-2">
-                   <h2 className="text-2xl font-black text-main uppercase tracking-tight">Identity Required</h2>
-                   <p className="text-sm text-muted">This ticket is shared securely. Identify yourself to proceed.</p>
+              <div className="w-full space-y-10 animate-in fade-in zoom-in-95 duration-700">
+                <div className="text-center space-y-3 mb-4">
+                   <div className="w-16 h-16 bg-blue-600/10 rounded-2xl flex items-center justify-center mx-auto border border-blue-500/20 mb-6">
+                      <ShieldCheck className="w-10 h-10 text-blue-600" />
+                   </div>
+                   <h2 className="text-3xl font-black text-white uppercase tracking-tight">Access Protocol</h2>
+                   <p className="text-sm text-white/40 font-medium">Verify your identity to decrypt packet.</p>
                 </div>
 
-                <div className="space-y-4 pt-4">
+                <div className="space-y-4">
                    <button 
                     onClick={() => setAuthMode('LOGIN')}
-                    className="w-full h-14 bg-input border border-main text-main hover:bg-main hover:text-white rounded-2xl text-xs font-black uppercase tracking-widest flex items-center justify-center gap-3 transition-all"
+                    className="group w-full h-24 bg-white/[0.02] border border-white/[0.05] hover:border-[#00E5FF]/30 rounded-[2.5rem] px-8 flex items-center justify-between transition-all duration-300 hover:bg-white/[0.04] shadow-xl"
                    >
-                     <LogIn className="w-4 h-4" />
-                     I have an account
+                     <div className="flex flex-col items-start gap-1">
+                        <span className="text-[12px] font-black uppercase tracking-widest text-[#00E5FF]">Existing Operative</span>
+                        <span className="text-[10px] font-bold text-white/30 uppercase tracking-wider">Access with credentials</span>
+                     </div>
+                     <LogIn className="w-6 h-6 text-white/20 group-hover:text-[#00E5FF] transition-colors" />
                    </button>
+
                    <button 
                     onClick={() => setAuthMode('REGISTER')}
-                    className="w-full h-16 bg-blue-600 text-white rounded-3xl text-sm font-black uppercase tracking-widest flex items-center justify-center gap-3 hover:bg-blue-700 transition-all shadow-xl shadow-blue-600/20"
+                    className="group w-full h-24 bg-blue-600 hover:bg-blue-700 rounded-[2.5rem] px-8 flex items-center justify-between transition-all duration-300 shadow-[0_20px_40px_rgba(37,99,235,0.2)] hover:shadow-[0_25px_50px_rgba(37,99,235,0.3)]"
                    >
-                     I am a new user
-                     <ArrowRight className="w-5 h-5" />
+                     <div className="flex flex-col items-start gap-1">
+                        <span className="text-[12px] font-black uppercase tracking-widest text-white">New Recruit</span>
+                        <span className="text-[10px] font-bold text-white/60 uppercase tracking-wider">Onboard into Infino</span>
+                     </div>
+                     <ArrowRight className="w-6 h-6 text-white group-hover:translate-x-1 transition-transform" />
                    </button>
                 </div>
-             </div>
+              </div>
            ) : (
-             <div className="w-full space-y-8 animate-in slide-in-from-right-8 duration-500">
-                <div>
-                   <button onClick={() => setAuthMode('CHOICE')} className="text-[10px] font-black text-muted uppercase tracking-widest flex items-center gap-2 hover:text-main mb-6">
-                      <ChevronRight className="w-4 h-4 rotate-180" /> Back
+             <div className="w-full space-y-10 animate-in slide-in-from-right-12 duration-500">
+                <div className="relative">
+                   <button onClick={() => setAuthMode('CHOICE')} className="group text-[10px] font-black text-white/30 uppercase tracking-widest flex items-center gap-2 hover:text-[#00E5FF] mb-10 transition-colors">
+                      <div className="w-7 h-7 bg-white/5 rounded-lg flex items-center justify-center group-hover:bg-[#00E5FF]/10">
+                         <ChevronRight className="w-4 h-4 rotate-180" />
+                      </div>
+                      Back to Protocol Selection
                    </button>
-                   <h2 className="text-2xl font-black text-main uppercase tracking-tight">
-                     {authMode === 'LOGIN' ? 'Operative Login' : 'Operative Onboarding'}
+                   <h2 className="text-3xl font-black text-white uppercase tracking-tight">
+                     {authMode === 'LOGIN' ? 'Access Link' : 'Initialize Identity'}
                    </h2>
-                   <p className="text-sm text-muted mt-1">
-                     {authMode === 'LOGIN' ? 'Enter your credentials to view the ticket.' : 'Establish your credentials to gain mission access.'}
+                   <p className="text-sm text-white/40 font-medium mt-2">
+                     {authMode === 'LOGIN' ? 'Verify your security credentials.' : 'Establish your operative profile for mission access.'}
                    </p>
                 </div>
 
-                <form onSubmit={handleAuthSubmit} className="space-y-5">
+                <form onSubmit={handleAuthSubmit} className="space-y-6">
                    {authError && (
-                     <div className="p-4 bg-red-500/10 border border-red-500/20 rounded-2xl flex items-center gap-3 text-red-500 text-xs font-bold">
-                        <AlertCircle className="w-4 h-4 shrink-0" />
-                        <span className="leading-tight">{authError}</span>
+                     <div className="p-5 bg-red-500/10 border border-red-500/20 rounded-2xl flex items-center gap-4 text-red-400 text-xs font-bold animate-in bounce-in duration-300">
+                        <AlertCircle className="w-5 h-5 shrink-0" />
+                        <span className="leading-tight uppercase tracking-wider">{authError}</span>
                      </div>
                    )}
                    
                    {authMode === 'REGISTER' && (
                      <div className="grid grid-cols-2 gap-4">
-                        <div className="space-y-1.5">
-                           <label className="text-[10px] font-black uppercase text-muted ml-1">First Name</label>
+                        <div className="space-y-2">
+                           <label className="text-[10px] font-black uppercase text-white/30 ml-2 tracking-[0.2em]">First Name</label>
                            <input 
                             required
-                            className="w-full h-12 bg-input border border-main rounded-xl px-4 text-sm font-bold text-main outline-none focus:border-blue-500 transition-all"
-                            placeholder="John"
+                            className="w-full h-14 bg-white/[0.03] border border-white/[0.05] rounded-2xl px-6 text-sm font-bold text-white outline-none focus:border-[#00E5FF] transition-all placeholder:text-white/10"
+                            placeholder="OPERATIVE"
                             value={formData.firstName}
                             onChange={e => setFormData({ ...formData, firstName: e.target.value })}
                            />
                         </div>
-                        <div className="space-y-1.5">
-                           <label className="text-[10px] font-black uppercase text-muted ml-1">Last Name</label>
+                        <div className="space-y-2">
+                           <label className="text-[10px] font-black uppercase text-white/30 ml-2 tracking-[0.2em]">Last Name</label>
                            <input 
                             required
-                            className="w-full h-12 bg-input border border-main rounded-xl px-4 text-sm font-bold text-main outline-none focus:border-blue-500 transition-all"
-                            placeholder="Doe"
+                            className="w-full h-14 bg-white/[0.03] border border-white/[0.05] rounded-2xl px-6 text-sm font-bold text-white outline-none focus:border-[#00E5FF] transition-all placeholder:text-white/10"
+                            placeholder="ALPHA"
                             value={formData.lastName}
                             onChange={e => setFormData({ ...formData, lastName: e.target.value })}
                            />
@@ -275,25 +299,25 @@ export default function SharedTicketPage() {
                      </div>
                    )}
 
-                   <div className="space-y-1.5">
-                      <label className="text-[10px] font-black uppercase text-muted ml-1">Business Email</label>
+                   <div className="space-y-2">
+                      <label className="text-[10px] font-black uppercase text-white/30 ml-2 tracking-[0.2em]">Access Email</label>
                       <input 
                         type="email"
                         required
-                        className="w-full h-12 bg-input border border-main rounded-xl px-4 text-sm font-bold text-main outline-none focus:border-blue-500 transition-all"
-                        placeholder="john@company.com"
+                        className="w-full h-14 bg-white/[0.03] border border-white/[0.05] rounded-2xl px-6 text-sm font-bold text-white outline-none focus:border-[#00E5FF] transition-all placeholder:text-white/10"
+                        placeholder="HQ@INFINO.IO"
                         value={formData.email}
                         onChange={e => setFormData({ ...formData, email: e.target.value })}
                       />
                    </div>
 
-                   <div className="space-y-1.5">
-                      <label className="text-[10px] font-black uppercase text-muted ml-1">Security Password</label>
+                   <div className="space-y-2">
+                      <label className="text-[10px] font-black uppercase text-white/30 ml-2 tracking-[0.2em]">Security Key</label>
                       <input 
                         type="password"
                         required
-                        className="w-full h-12 bg-input border border-main rounded-xl px-4 text-sm font-bold text-main outline-none focus:border-blue-500 transition-all"
-                        placeholder="Min 8 characters"
+                        className="w-full h-14 bg-white/[0.03] border border-white/[0.05] rounded-2xl px-6 text-sm font-bold text-white outline-none focus:border-[#00E5FF] transition-all placeholder:text-white/10"
+                        placeholder="••••••••"
                         value={formData.password}
                         onChange={e => setFormData({ ...formData, password: e.target.value })}
                       />
@@ -302,10 +326,10 @@ export default function SharedTicketPage() {
                    <button 
                     type="submit"
                     disabled={submitting}
-                    className="w-full h-16 bg-blue-600 text-white rounded-3xl text-sm font-black uppercase tracking-widest flex items-center justify-center gap-3 hover:bg-blue-700 transition-all shadow-xl shadow-blue-600/20 active:scale-[0.98] disabled:opacity-50 mt-4"
+                    className="w-full h-16 bg-blue-600 text-white rounded-[2rem] text-[11px] font-black uppercase tracking-[0.35em] flex items-center justify-center gap-4 hover:bg-blue-700 transition-all shadow-[0_20px_40px_rgba(37,99,235,0.3)] active:scale-[0.98] disabled:opacity-50 mt-6"
                    >
-                     {submitting ? <Loader2 className="w-5 h-5 animate-spin" /> : <Zap className="w-5 h-5" />}
-                     {authMode === 'LOGIN' ? 'Access Ticket' : 'Establish Link & Access'}
+                     {submitting ? <Loader2 className="w-6 h-6 animate-spin" /> : <ShieldCheck className="w-6 h-6" />}
+                     {authMode === 'LOGIN' ? 'Verify Credentials' : 'Initialize Profile'}
                    </button>
                 </form>
              </div>
