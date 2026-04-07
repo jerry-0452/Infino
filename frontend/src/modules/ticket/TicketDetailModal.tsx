@@ -112,6 +112,18 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticketId, 
   const [_uploadingAttachments, setUploadingAttachments] = useState(false);
   const editFileInputRef = useRef<HTMLInputElement>(null);
 
+  // Helper to get full attachment URL
+  const getAttachmentUrl = (fileUrl: string): string => {
+    if (!fileUrl) return '';
+    if (fileUrl.startsWith('http://') || fileUrl.startsWith('https://')) {
+      return fileUrl;
+    }
+    const baseUrl = import.meta.env.VITE_API_URL || '';
+    const cleanBase = baseUrl.replace(/\/$/, '');
+    const cleanPath = fileUrl.startsWith('/') ? fileUrl : `/${fileUrl}`;
+    return `${cleanBase}${cleanPath}`;
+  };
+
   // Convert old markdown-like description to HTML for backward compatibility
   const convertLegacyToHtml = (text: string): string => {
     if (!text) return '';
@@ -535,7 +547,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticketId, 
             </div>
             <div className="flex items-center gap-2">
               <a
-                href={fullscreenImage}
+                href={getAttachmentUrl(fullscreenImage)}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-bold transition-colors"
@@ -543,7 +555,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticketId, 
                 <ExternalLink className="w-4 h-4" /> Open in New Tab
               </a>
               <a
-                href={fullscreenImage}
+                href={getAttachmentUrl(fullscreenImage)}
                 download
                 className="flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-bold transition-colors"
               >
@@ -555,7 +567,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticketId, 
             </div>
           </div>
           <div className="flex-1 flex items-center justify-center p-6 overflow-auto">
-            <img src={fullscreenImage} alt="Fullscreen" className="max-w-full max-h-full object-contain rounded-lg shadow-2xl" />
+            <img src={getAttachmentUrl(fullscreenImage)} alt="Fullscreen" className="max-w-full max-h-full object-contain rounded-lg shadow-2xl" />
           </div>
         </div>
       )}
@@ -570,7 +582,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticketId, 
             </div>
             <div className="flex items-center gap-2">
               <a 
-                href={pdfViewerUrl} 
+                href={getAttachmentUrl(pdfViewerUrl)} 
                 target="_blank" 
                 rel="noopener noreferrer"
                 className="flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-bold transition-colors"
@@ -578,7 +590,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticketId, 
                 <ExternalLink className="w-4 h-4" /> Open in New Tab
               </a>
               <a 
-                href={pdfViewerUrl} 
+                href={getAttachmentUrl(pdfViewerUrl)} 
                 download
                 className="flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-bold transition-colors"
               >
@@ -594,7 +606,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticketId, 
           </div>
           <div className="flex-1 p-4">
             <iframe 
-              src={pdfViewerUrl} 
+              src={getAttachmentUrl(pdfViewerUrl)} 
               className="w-full h-full rounded-xl border border-white/10 bg-white"
               title="PDF Viewer"
             />
@@ -728,7 +740,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticketId, 
                                     PDF
                                   </div>
                                 ) : isImage ? (
-                                  <img src={fileUrl} alt={fName} className="w-full h-full object-cover" />
+                                  <img src={getAttachmentUrl(fileUrl)} alt={fName} className="w-full h-full object-cover" />
                                 ) : (
                                   <div className="w-full h-full flex items-center justify-center bg-slate-100 dark:bg-slate-800">
                                     <FileText className="w-5 h-5 text-slate-400" />
@@ -860,13 +872,13 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticketId, 
                           <p className="text-[10px] font-bold text-muted text-center truncate w-full px-2">{fileName}</p>
                           <div className="flex items-center gap-1 mt-1">
                             <button
-                              onClick={() => setPdfViewerUrl(fileUrl)}
+                              onClick={() => setPdfViewerUrl(getAttachmentUrl(fileUrl))}
                               className="flex items-center gap-1 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-[10px] font-bold transition-colors"
                             >
                               <Eye className="w-3 h-3" /> View
                             </button>
                             <a
-                              href={fileUrl}
+                              href={getAttachmentUrl(fileUrl)}
                               download
                               className="flex items-center gap-1 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[10px] font-bold transition-colors"
                             >
@@ -878,23 +890,23 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticketId, 
                         <>
                           <div 
                             className="aspect-square cursor-pointer"
-                            onClick={() => setFullscreenImage(fileUrl)}
+                            onClick={() => setFullscreenImage(getAttachmentUrl(fileUrl))}
                           >
                             <img 
-                              src={fileUrl} 
+                              src={getAttachmentUrl(fileUrl)} 
                               alt={fileName}
                               className="w-full h-full object-cover"
                             />
                           </div>
                           <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2 pointer-events-none">
                             <button
-                              onClick={() => setFullscreenImage(fileUrl)}
+                              onClick={() => setFullscreenImage(getAttachmentUrl(fileUrl))}
                               className="p-2 bg-white/20 hover:bg-white/30 rounded-xl text-white transition-colors pointer-events-auto"
                             >
                               <Eye className="w-4 h-4" />
                             </button>
                             <a
-                              href={fileUrl}
+                              href={getAttachmentUrl(fileUrl)}
                               download
                               className="p-2 bg-white/20 hover:bg-white/30 rounded-xl text-white transition-colors pointer-events-auto"
                             >
@@ -909,7 +921,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticketId, 
                           </div>
                           <p className="text-[10px] font-bold text-muted text-center truncate w-full px-2">{fileName}</p>
                           <a
-                            href={fileUrl}
+                            href={getAttachmentUrl(fileUrl)}
                             download
                             className="flex items-center gap-1 px-3 py-1.5 bg-slate-600 hover:bg-slate-700 text-white rounded-lg text-[10px] font-bold transition-colors mt-1"
                           >

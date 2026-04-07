@@ -569,7 +569,7 @@ export const updateChecklistItemService = async (ticketId: string, itemId: strin
   const ticket = await Ticket.findById(ticketId);
   if (!ticket) throw new CustomError('Ticket not found', HTTP_STATUS.NOT_FOUND);
 
-  const item = ticket.checklist.find(c => (c as any)._id === itemId || c._id === itemId);
+  const item = ticket.checklist.find(c => String(c._id) === String(itemId));
   if (!item) throw new CustomError('Checklist item not found', HTTP_STATUS.NOT_FOUND);
 
   if (update.title !== undefined) item.title = update.title;
@@ -595,7 +595,7 @@ export const toggleChecklistItemService = async (ticketId: string, itemId: strin
   const ticket = await Ticket.findById(ticketId);
   if (!ticket) throw new CustomError('Ticket not found', HTTP_STATUS.NOT_FOUND);
 
-  const item = ticket.checklist.find(c => (c as any)._id === itemId || c._id === itemId);
+  const item = ticket.checklist.find(c => String(c._id) === String(itemId));
   if (!item) throw new CustomError('Checklist item not found', HTTP_STATUS.NOT_FOUND);
 
   item.isDone = !item.isDone;
@@ -609,7 +609,7 @@ export const deleteChecklistItemService = async (ticketId: string, itemId: strin
   const ticket = await Ticket.findById(ticketId);
   if (!ticket) throw new CustomError('Ticket not found', HTTP_STATUS.NOT_FOUND);
 
-  ticket.checklist = ticket.checklist.filter(c => (c as any)._id !== itemId && c._id !== itemId) as any;
+  ticket.checklist = ticket.checklist.filter(c => String(c._id) !== String(itemId)) as any;
   await ticket.save();
 
   logActivity(ticket.organizationId, ticket.projectId, ticketId, userId, 'CHECKLIST_ITEM_DELETED', 'TICKET', { itemId });
