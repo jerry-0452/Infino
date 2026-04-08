@@ -22,8 +22,10 @@ import {
   UserPlus,
   FileText,
   AlertCircle,
-  Send
+  Send,
+  CheckCheck
 } from 'lucide-react';
+import { formatDistanceToNow } from 'date-fns';
 import { useChat } from '../services/useChat';
 import { useAuthStore } from '../store/authStore';
 import { useProjectStore } from '../store/projectStore';
@@ -48,6 +50,7 @@ export default function ChatPage() {
     loading,
     typingUsers,
     error,
+    onlineStatuses,
     sendMessage,
     editMessage,
     deleteMessage,
@@ -335,6 +338,8 @@ export default function ChatPage() {
                     getChatName={getChatName}
                     getChatAvatar={getChatAvatar}
                     onDeleteChat={() => setConfirmDeleteChat(chat._id)}
+                    user={user}
+                    onlineStatuses={onlineStatuses}
                   />
                 ))}
                 {filteredChats.filter(c => c.type === 'DIRECT').length === 0 && !userSearch.trim() && (
@@ -355,6 +360,8 @@ export default function ChatPage() {
                     getChatName={getChatName}
                     getChatAvatar={getChatAvatar}
                     onDeleteChat={() => setConfirmDeleteChat(chat._id)}
+                    user={user}
+                    onlineStatuses={onlineStatuses}
                   />
                 ))}
               </div>
@@ -384,9 +391,24 @@ export default function ChatPage() {
                       )}
                     </h2>
                     <p className="text-[10px] text-gray-500 font-bold flex items-center gap-2 mt-0.5">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                      {selectedChat.type === 'GROUP' ? 'Group Chat' : 'Direct Message'}
-                      {isAdmin && <span className="text-blue-500 ml-1">· Admin</span>}
+                      {selectedChat.type === 'GROUP' ? (
+                        <>
+                          <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />
+                          Group Chat
+                          {isAdmin && <span className="text-blue-500 ml-1">· Admin</span>}
+                        </>
+                      ) : (
+                        (() => {
+                          const other = selectedChat.members?.find((m: any) => (m._id || m) !== user?._id);
+                          const presence = onlineStatuses[other?._id || other];
+                          if (presence?.isOnline) {
+                            return <><span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" /> Active Now</>;
+                          } else if (presence?.lastActive) {
+                            return <><span className="w-1.5 h-1.5 rounded-full bg-gray-500" /> Last seen {formatDistanceToNow(new Date(presence.lastActive))} ago</>;
+                          }
+                          return <><span className="w-1.5 h-1.5 rounded-full bg-gray-500" /> Inactive</>;
+                        })()
+                      )}
                     </p>
                   </div>
                 </div>
@@ -420,10 +442,13 @@ export default function ChatPage() {
                     <div ref={messagesEndRef} />
                     {messages.map((m) => {
                       const isMe = String(m.senderId) === String(user?._id);
+                      const sender = isMe ? user : orgUsers.find(u => u._id === String(m.senderId));
+                      const avatarSrc = sender?.avatarUrl || `https://api.dicebear.com/7.x/initials/svg?seed=${m.senderName}`;
+                      
                       return (
                         <div key={m._id || m.tempId} className={cn('flex gap-4 max-w-[80%]', isMe ? 'ml-auto flex-row-reverse' : 'mr-auto')}>
                           <div className="w-10 h-10 rounded-xl overflow-hidden shrink-0 border border-white/10 bg-[#171821]">
-                            <img src={`https://api.dicebear.com/7.x/initials/svg?seed=${m.senderName}`} alt="" className="w-full h-full object-cover" />
+                            <img src={avatarSrc} alt="" className="w-full h-full object-cover" />
                           </div>
                           <div className={cn('flex flex-col gap-1.5', isMe ? 'items-end' : 'items-start')}>
                             <div className={cn('flex items-center gap-3 px-1', isMe ? 'flex-row-reverse' : '')}>
@@ -484,6 +509,22 @@ export default function ChatPage() {
                                 </>
                               )}
                             </div>
+
+                            {/* Seen Indicator */}
+                            {isMe && m.readBy?.length > 0 && (
+                              <div className="flex items-center gap-1 mt-0.5 justify-end w-full pr-1">
+                                {m.readBy.slice(0, 3).map((readerId: string) => {
+                                  const reader = orgUsers.find(u => u._id === readerId);
+                                  return reader ? (
+                                    <img key={readerId} src={reader.avatarUrl || `https://api.dicebear.com/7.x/initials/svg?seed=${reader.firstName}`} className="w-3.5 h-3.5 rounded-full border border-[#0d0e12]" title={`Seen by ${reader.firstName}`} alt="" />
+                                  ) : null;
+                                })}
+                                {selectedChat.type === 'DIRECT' && m.readBy.length > 0 && (
+                                  <span className="text-[9px] text-gray-600 font-bold ml-1 flex items-center gap-0.5"><CheckCheck className="w-3 h-3 text-blue-500" /> Read</span>
+                                )}
+                              </div>
+                            )}
+
                           </div>
                         </div>
                       );
@@ -662,11 +703,15 @@ function ChatSection({ title, children, canAdd, onClickAdd }: any) {
   );
 }
 
-function ChatListItem({ chat, isSelected, onClick, getChatName, getChatAvatar, onDeleteChat }: any) {
+function ChatListItem({ chat, isSelected, onClick, getChatName, getChatAvatar, onDeleteChat, user, onlineStatuses }: any) {
   const [showCtx, setShowCtx] = useState(false);
   const name = getChatName(chat);
   const avatar = getChatAvatar(chat);
   const time = chat.lastMessageAt || chat.updatedAt;
+
+  const isDirect = chat.type === 'DIRECT';
+  const otherMemberId = isDirect ? chat.members?.find((m: any) => (m._id || m) !== user?._id)?._id : null;
+  const isOnline = isDirect && otherMemberId ? onlineStatuses[otherMemberId]?.isOnline : false;
 
   return (
     <div
@@ -679,9 +724,11 @@ function ChatListItem({ chat, isSelected, onClick, getChatName, getChatAvatar, o
     >
       <div className="w-11 h-11 rounded-xl overflow-hidden shrink-0 border border-white/5 shadow-lg relative">
         <img src={avatar} alt="" className="w-full h-full object-cover" />
-        <div className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-[#171821] flex items-center justify-center border-2 border-[#171821]">
-          <div className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-        </div>
+        {isDirect && (
+          <div className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-[#171821] flex items-center justify-center border-2 border-[#171821]">
+            <div className={cn('w-1.5 h-1.5 rounded-full', isOnline ? 'bg-emerald-500' : 'bg-gray-500')} />
+          </div>
+        )}
       </div>
       <div className="flex-1 min-w-0">
         <div className="flex justify-between items-center mb-1">

@@ -20,6 +20,8 @@ const UserSchema = new Schema(
     ],
     avatarUrl: { type: String },
     publicKey: { type: String },
+    lastActive: { type: Date, default: Date.now },
+    isOnline: { type: Boolean, default: false },
     preferences: {
       theme: { 
         type: String, 

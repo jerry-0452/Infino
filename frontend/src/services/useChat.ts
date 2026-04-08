@@ -25,6 +25,7 @@ export const useChat = (chatId?: string) => {
   const [typingUsers, setTypingUsers] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [e2eReady, setE2eReady] = useState(false);
+  const [onlineStatuses, setOnlineStatuses] = useState<Record<string, {isOnline: boolean, lastActive?: Date}>>({});
 
   const { user, currentOrg } = useAuthStore();
   const socket = getSocket();
@@ -158,15 +159,20 @@ export const useChat = (chatId?: string) => {
     setLoading(true);
     try {
       const localMsgs = await chatDb.getMessages(cid, ownerId);
+      if (prevChatIdRef.current !== cid) return;
       setMessages(localMsgs);
 
       const res: any = await api.get(`/chats/${cid}/messages?limit=100`);
       if (res.success) {
         const serverMsgs = res.data;
 
+        // Check if we switched away from this chat before the response arrived
+        if (prevChatIdRef.current !== cid) return;
+
         setMessages(prev => {
+          // If state was cleared, don't merge with empty
           const mergedMap = new Map();
-          prev.forEach(m => mergedMap.set(m._id || m.tempId, m));
+          prev.forEach(m => m.chatId === cid && mergedMap.set(m._id || m.tempId, m));
           serverMsgs.forEach((m: any) => mergedMap.set(m._id || m.tempId, m));
           return Array.from(mergedMap.values())
             .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
@@ -604,6 +610,7 @@ export const useChat = (chatId?: string) => {
       // Re-join current chat room
       if (chatId) {
         socket.emit('chat:join', chatId);
+        socket.emit('chat:read', { chatId, userId: user?._id });
         // FIX #6/#13: Sync latest messages from server on reconnect
         fetchMessages(chatId);
       }
@@ -629,12 +636,14 @@ export const useChat = (chatId?: string) => {
     // Leave previous chat room
     if (prevChatIdRef.current && prevChatIdRef.current !== chatId) {
       socket.emit('chat:leave', prevChatIdRef.current);
+      setMessages([]);
     }
     prevChatIdRef.current = chatId;
 
     if (chatId) {
       fetchMessages(chatId);
       socket.emit('chat:join', chatId);
+      socket.emit('chat:read', { chatId, userId: user?._id });
     }
 
     const handleNewMessage = async (msg: any) => {
@@ -643,7 +652,11 @@ export const useChat = (chatId?: string) => {
       if (msg.encrypted && msg.senderId !== ownerId) {
         decrypted = await decryptMsg(msg);
       } else if (msg.senderId === ownerId) {
-        // Own messages already shown as plaintext via optimistic update
+        // Update local object with database _id and encryption keys
+        setMessages(prev => prev.map(m => 
+          (m.tempId === msg.tempId) ? { ...m, _id: msg._id, encrypted: msg.encrypted, iv: msg.iv, encryptedKeys: msg.encryptedKeys } : m
+        ));
+        chatDb.saveMessage({ ...msg, _decrypted: true }, ownerId);
         return;
       }
 
@@ -655,6 +668,9 @@ export const useChat = (chatId?: string) => {
           return newList.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
         });
         chatDb.saveMessage(decrypted, ownerId);
+      }
+      if (decrypted.chatId === chatId && decrypted.senderId !== ownerId) {
+        socket.emit('chat:read', { chatId, userId: ownerId });
       }
       // Update chat list
       setChats(prev => prev.map(c =>
@@ -714,6 +730,24 @@ export const useChat = (chatId?: string) => {
       }
     };
 
+    const handleMessagesRead = (data: any) => {
+      if (data.chatId === chatId) {
+        setMessages(prev => prev.map(m => {
+          if (m.senderId !== data.userId && !m.readBy?.includes(data.userId)) {
+            return { ...m, readBy: [...(m.readBy || []), data.userId] };
+          }
+          return m;
+        }));
+      }
+    };
+
+    const handleUserStatus = (data: any) => {
+      setOnlineStatuses(prev => ({
+        ...prev,
+        [data.userId]: { isOnline: data.isOnline, lastActive: data.lastActive }
+      }));
+    };
+
     const handleChatError = (data: any) => {
       setError(data.message);
       setTimeout(() => setError(null), 5000);
@@ -724,6 +758,8 @@ export const useChat = (chatId?: string) => {
     socket.on('chat:message_edited', handleMessageEdited);
     socket.on('chat:message_deleted', handleMessageDeleted);
     socket.on('chat:members_changed', handleMembersChanged);
+    socket.on('chat:messages_read', handleMessagesRead);
+    socket.on('user:status_change', handleUserStatus);
     socket.on('chat:error', handleChatError);
 
     // FIX #14: Clean up typing timers on unmount
@@ -733,6 +769,8 @@ export const useChat = (chatId?: string) => {
       socket.off('chat:message_edited', handleMessageEdited);
       socket.off('chat:message_deleted', handleMessageDeleted);
       socket.off('chat:members_changed', handleMembersChanged);
+      socket.off('chat:messages_read', handleMessagesRead);
+      socket.off('user:status_change', handleUserStatus);
       socket.off('chat:error', handleChatError);
       if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
       if (typingDebounceRef.current) clearTimeout(typingDebounceRef.current);
@@ -745,6 +783,7 @@ export const useChat = (chatId?: string) => {
     loading,
     typingUsers,
     error,
+    onlineStatuses,
     e2eReady,
     sendMessage,
     editMessage,

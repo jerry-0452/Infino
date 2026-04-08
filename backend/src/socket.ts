@@ -2,17 +2,13 @@ import { Server, Socket } from 'socket.io';
 import { Server as HttpServer } from 'http';
 import { Message } from './models/Message';
 import { Chat } from './models/Chat';
+import { User } from './models/User';
 
 export let io: Server;
 
 // ─── FIX #1-3: One socket per user ─────────────────────────────
 // Track userId → socketId so we can disconnect old connections
 const activeUserSockets = new Map<string, string>();
-
-// ─── FIX #4-5: Batching Buffer with overflow protection ────────
-let messageBuffer: any[] = [];
-const FLUSH_INTERVAL = 3000;
-const MAX_BUFFER_SIZE = 1000;
 
 // ─── Typing: track userId→userName per chat for proper cleanup ──
 const typingUsers = new Map<string, Map<string, string>>();
@@ -51,36 +47,6 @@ const isMember = (chatId: string, userId: string): boolean => {
   return members.includes(String(userId));
 };
 
-// ─── Helper: flush buffer to DB ─────────────────────────────────
-const flushBuffer = async () => {
-  if (messageBuffer.length === 0) return;
-
-  const batch = [...messageBuffer];
-  messageBuffer = [];
-
-  try {
-    await Message.insertMany(batch, { ordered: false });
-
-    const chatIds = [...new Set(batch.map(m => m.chatId))];
-    for (const cid of chatIds) {
-      const latest = batch
-        .filter(m => String(m.chatId) === String(cid))
-        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())[0];
-      await Chat.findByIdAndUpdate(cid, {
-        lastMessage: latest.type === 'TEXT'
-          ? (latest.message?.substring(0, 100) || '')
-          : `Sent ${latest.type.toLowerCase()}`,
-        lastMessageAt: latest.createdAt,
-        updatedAt: new Date()
-      });
-    }
-  } catch (err) {
-    console.error('[SOCKET] Batch message insert failed:', err);
-    // On failure, don't lose messages — re-add to buffer (cap at MAX_BUFFER_SIZE)
-    messageBuffer = [...batch.slice(-Math.floor(MAX_BUFFER_SIZE / 2)), ...messageBuffer].slice(0, MAX_BUFFER_SIZE);
-  }
-};
-
 export const initSocket = (server: HttpServer) => {
   io = new Server(server, {
     cors: {
@@ -92,9 +58,6 @@ export const initSocket = (server: HttpServer) => {
     pingTimeout: 20000
   });
 
-  // ─── Periodic Batch Insert ──────────────────────────────────
-  setInterval(flushBuffer, FLUSH_INTERVAL);
-
   // Clear rate limits every second
   setInterval(() => userMessageCounts.clear(), 1000);
 
@@ -103,7 +66,7 @@ export const initSocket = (server: HttpServer) => {
     let currentUserName: string | null = null;
 
     // ─── FIX #1-3: Join personal room + deduplicate connections ──
-    socket.on('join', (userId: string) => {
+    socket.on('join', async (userId: string) => {
       currentUserId = userId;
 
       // Disconnect previous socket for this user (if any)
@@ -117,6 +80,10 @@ export const initSocket = (server: HttpServer) => {
       }
       activeUserSockets.set(userId, socket.id);
       socket.join(userId);
+
+      // Status tracking
+      await User.findByIdAndUpdate(userId, { isOnline: true });
+      io.emit('user:status_change', { userId, isOnline: true });
     });
 
     socket.on('join-org', (orgId: string) => {
@@ -177,6 +144,15 @@ export const initSocket = (server: HttpServer) => {
         });
         if (chatTyping.size === 0) typingUsers.delete(chatId);
       }
+    });
+
+    socket.on('chat:read', async ({ chatId, userId }: { chatId: string; userId: string }) => {
+      if (!userId || !chatId) return;
+      await Message.updateMany(
+        { chatId, isDeleted: false, senderId: { $ne: userId }, readBy: { $ne: userId } },
+        { $push: { readBy: userId } }
+      );
+      io.to(`chat:${chatId}`).emit('chat:messages_read', { chatId, userId });
     });
 
     // ─── Send message ────────────────────────────────────────
@@ -240,6 +216,7 @@ export const initSocket = (server: HttpServer) => {
         isEdited: false,
         isDeleted: false,
         deletedFor: [],
+        readBy: [],
         encrypted: !!encrypted,
         createdAt: new Date()
       };
@@ -250,19 +227,34 @@ export const initSocket = (server: HttpServer) => {
         newMessage.encryptedKeys = encryptedKeys;
       }
 
-      // 1. Broadcast instantly to chat room (no DB delay)
-      io.to(`chat:${chatId}`).emit('chat:message', newMessage);
-
-      // 2. FIX #4-5: Buffer for batch DB insert with overflow protection
-      messageBuffer.push(newMessage);
-      if (messageBuffer.length >= MAX_BUFFER_SIZE) {
-        flushBuffer();
+      let savedDoc;
+      try {
+        savedDoc = await Message.create(newMessage);
+      } catch (err) {
+        console.error('[SOCKET] Message insert failed:', err);
+        socket.emit('chat:error', { message: 'Failed to send message' });
+        ack?.({ error: 'db_error' });
+        return;
       }
 
-      // 3. ACK to sender (FIX #8: delivery confirmation)
-      ack?.({ success: true, tempId });
+      const savedMessage = savedDoc.toObject();
+      savedMessage.tempId = tempId;
 
-      // 4. FIX #6: Lightweight notifications to other members
+      await Chat.findByIdAndUpdate(chatId, {
+        lastMessage: type === 'TEXT'
+          ? (message?.substring(0, 100) || '')
+          : `Sent ${type.toLowerCase()}`,
+        lastMessageAt: savedDoc.createdAt,
+        updatedAt: new Date()
+      });
+
+      // 1. Broadcast instantly to chat room (with DB inserted _id)
+      io.to(`chat:${chatId}`).emit('chat:message', savedMessage);
+
+      // 2. ACK to sender
+      ack?.({ success: true, tempId, _id: savedDoc._id });
+
+      // 3. FIX #6: Lightweight notifications to other members
       // For encrypted messages, notification text is generic (no content leak)
       const members = chatMembersCache.get(chatId) || [];
       members.forEach((memberId: string) => {
@@ -331,11 +323,14 @@ export const initSocket = (server: HttpServer) => {
     });
 
     // ─── FIX #14: Disconnect — full cleanup ─────────────────
-    socket.on('disconnect', () => {
+    socket.on('disconnect', async () => {
       if (currentUserId) {
         // Only remove from active sockets if this is still the active socket
         if (activeUserSockets.get(currentUserId) === socket.id) {
           activeUserSockets.delete(currentUserId);
+          const lastActive = new Date();
+          await User.findByIdAndUpdate(currentUserId, { isOnline: false, lastActive });
+          io.emit('user:status_change', { userId: currentUserId, isOnline: false, lastActive });
         }
 
         // Clean up typing states across all chats

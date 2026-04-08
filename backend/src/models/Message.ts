@@ -19,6 +19,7 @@ export interface IMessage extends Document {
   encrypted: boolean;
   iv?: string;
   encryptedKeys?: Map<string, string>;
+  readBy: string[];
   createdAt: Date;
 }
 
@@ -49,6 +50,7 @@ const MessageSchema: Schema = new Schema({
   isEdited: { type: Boolean, default: false },
   isDeleted: { type: Boolean, default: false },
   deletedFor: [{ type: String }],
+  readBy: [{ type: String }],
   encrypted: { type: Boolean, default: false },
   iv: { type: String },
   encryptedKeys: { type: Map, of: String }
