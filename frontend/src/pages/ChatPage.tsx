@@ -82,9 +82,9 @@ export default function ChatPage() {
 
   useEffect(() => {
     if (orgId) {
-      api.get(`/organizations/${orgId}/users`).then((res: any) => {
-        if (res.success) setOrgUsers(res.data.filter((u: any) => u._id !== user?._id));
-      });
+      api.get('/organizations/members').then((res: any) => {
+        if (res.success) setOrgUsers(res.data.filter((u: any) => u._id !== user?._id && u.status === 'ACTIVE'));
+      }).catch((err: any) => console.error('Fetch users failed', err));
     }
   }, [orgId, user?._id]);
 

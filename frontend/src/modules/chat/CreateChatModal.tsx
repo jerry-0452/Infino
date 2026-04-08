@@ -45,9 +45,9 @@ export const CreateChatModal: React.FC<CreateChatModalProps> = ({ isOpen, onClos
 
   const fetchUsers = async () => {
     try {
-      const res: any = await api.get(`/organizations/${orgId}/users`);
+      const res: any = await api.get('/organizations/members');
       if (res.success) {
-        setUsers(res.data.filter((u: any) => u._id !== user?._id));
+        setUsers(res.data.filter((u: any) => u._id !== user?._id && u.status === 'ACTIVE'));
       }
     } catch (err) {
       console.error('Fetch users failed', err);

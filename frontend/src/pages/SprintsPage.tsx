@@ -29,6 +29,7 @@ import {
 import { format } from 'date-fns';
 import { getActiveSprintStats, getProjectSprints, deleteSprint } from '../services/sprint.service';
 import { CompleteSprintModal } from '../modules/sprint/CompleteSprintModal';
+import { ConfirmationModal } from '../components/common/ConfirmationModal';
 import { useToastStore } from '../store/toastStore';
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
@@ -48,6 +49,7 @@ export default function SprintsPage() {
   const [data, setData] = useState<any>(null);
   const [allSprints, setAllSprints] = useState<any[]>([]);
   const [showCompleteModal, setShowCompleteModal] = useState(false);
+  const [sprintToDelete, setSprintToDelete] = useState<string | null>(null);
   const [showMyTickets, setShowMyTickets] = useState(false);
   const [viewMode, setViewMode] = useState<'card' | 'list'>('card');
   const navigate = useNavigate();
@@ -86,16 +88,22 @@ export default function SprintsPage() {
     setShowCompleteModal(true);
   };
 
-  const handleDeleteSprint = async (sprintId: string) => {
-    if (!window.confirm('Are you sure you want to delete this sprint? This will move all tickets back to the backlog.')) return;
+  const handleDeleteSprint = (sprintId: string) => {
+    setSprintToDelete(sprintId);
+  };
+
+  const confirmDeleteSprint = async () => {
+    if (!sprintToDelete) return;
     try {
-      const res = await deleteSprint(sprintId);
+      const res = await deleteSprint(sprintToDelete);
       if (res.success) {
         addToast({ type: 'success', title: 'Sprint Deleted', message: 'Sprint removed successfully.' });
         loadStats();
       }
     } catch (error) {
       addToast({ type: 'error', title: 'Delete Failed', message: 'Unable to delete sprint.' });
+    } finally {
+      setSprintToDelete(null);
     }
   };
 
@@ -652,6 +660,17 @@ export default function SprintsPage() {
           }}
         />
       )}
+
+      <ConfirmationModal
+        isOpen={!!sprintToDelete}
+        onClose={() => setSprintToDelete(null)}
+        onConfirm={confirmDeleteSprint}
+        title="Delete Sprint?"
+        message="Are you sure you want to delete this sprint? All tickets will be moved back to the backlog."
+        confirmText="Delete Sprint"
+        cancelText="Cancel"
+        type="danger"
+      />
     </div>
   );
 }
