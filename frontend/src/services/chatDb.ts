@@ -1,23 +1,46 @@
 export class ChatDB {
   private db: IDBDatabase | null = null;
   private dbName = 'infino_chat_db';
-  private version = 2;
+  private version = 4;
 
   async init() {
+    if (this.db) return;
     return new Promise<void>((resolve, reject) => {
       const request = indexedDB.open(this.dbName, this.version);
 
       request.onupgradeneeded = (event: any) => {
         const db = event.target.result;
+
+        // Messages store
         if (!db.objectStoreNames.contains('messages')) {
           const store = db.createObjectStore('messages', { keyPath: 'localId' });
           store.createIndex('chatId', 'chatId', { unique: false });
           store.createIndex('ownerId', 'ownerId', { unique: false });
           store.createIndex('createdAt', 'createdAt', { unique: false });
-          store.createIndex('msg_id', '_id', { unique: false }); // MongoDB _id
+          store.createIndex('chatId_ownerId', ['chatId', 'ownerId'], { unique: false });
         }
+
+        // Chats store
         if (!db.objectStoreNames.contains('chats')) {
-          const store = db.createObjectStore('chats', { keyPath: '_id' });
+          const store = db.createObjectStore('chats', { keyPath: 'localKey' });
+          store.createIndex('ownerId', 'ownerId', { unique: false });
+          store.createIndex('chatId', '_id', { unique: false });
+        }
+
+        // Deleted chats store (per-user tracking)
+        if (!db.objectStoreNames.contains('deletedChats')) {
+          const store = db.createObjectStore('deletedChats', { keyPath: 'key' });
+          store.createIndex('ownerId', 'ownerId', { unique: false });
+        }
+
+        // E2E: Private key store (one per user, never leaves client)
+        if (!db.objectStoreNames.contains('keyStore')) {
+          db.createObjectStore('keyStore', { keyPath: 'userId' });
+        }
+
+        // E2E: Encrypted group AES keys (per user per chat)
+        if (!db.objectStoreNames.contains('groupKeys')) {
+          const store = db.createObjectStore('groupKeys', { keyPath: 'key' });
           store.createIndex('ownerId', 'ownerId', { unique: false });
         }
       };
@@ -33,64 +56,238 @@ export class ChatDB {
     });
   }
 
+  // ─── MESSAGES ──────────────────────────────────────────────
+
   async saveMessage(message: any, ownerId: string) {
-    if (!this.db) await this.init();
+    await this.init();
     return new Promise<void>((resolve, reject) => {
       const transaction = this.db!.transaction(['messages'], 'readwrite');
       const store = transaction.objectStore('messages');
-      // localId ensures uniqueness across devices until sync
-      const data = { 
-        ...message, 
-        ownerId, 
-        localId: message._id || message.tempId 
-      };
-      store.put(data);
+      const localId = message._id || message.tempId;
+      store.put({ ...message, ownerId, localId });
       transaction.oncomplete = () => resolve();
       transaction.onerror = (e: any) => reject(e.target.error);
     });
   }
 
   async saveMessages(messages: any[], ownerId: string) {
-    if (!this.db) await this.init();
-    const transaction = this.db!.transaction(['messages'], 'readwrite');
-    const store = transaction.objectStore('messages');
-    messages.forEach(m => {
-      store.put({ ...m, ownerId, localId: m._id || m.tempId });
+    await this.init();
+    return new Promise<void>((resolve, reject) => {
+      const transaction = this.db!.transaction(['messages'], 'readwrite');
+      const store = transaction.objectStore('messages');
+      messages.forEach(m => {
+        store.put({ ...m, ownerId, localId: m._id || m.tempId });
+      });
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = (e: any) => reject(e.target.error);
     });
   }
 
-  async getMessages(chatId: string, ownerId: string, limit = 50) {
-    if (!this.db) await this.init();
+  async getMessages(chatId: string, ownerId: string, limit = 100): Promise<any[]> {
+    await this.init();
     return new Promise<any[]>((resolve) => {
       const transaction = this.db!.transaction(['messages'], 'readonly');
       const store = transaction.objectStore('messages');
-      const request = store.getAll(); // Simplified for now, index logic could be added
+      const index = store.index('chatId_ownerId');
+      const request = index.getAll([chatId, ownerId]);
 
       request.onsuccess = () => {
         const results = request.result
-          .filter(m => m.chatId === chatId && m.ownerId === ownerId)
-          .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+          .sort((a: any, b: any) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
         resolve(results.slice(0, limit));
       };
+
+      request.onerror = () => resolve([]);
     });
   }
 
-  async saveChats(chats: any[], ownerId: string) {
-    if (!this.db) await this.init();
-    const transaction = this.db!.transaction(['chats'], 'readwrite');
-    const store = transaction.objectStore('chats');
-    chats.forEach(c => store.put({ ...c, ownerId }));
+  async updateMessage(localId: string, updates: Partial<any>) {
+    await this.init();
+    return new Promise<void>((resolve) => {
+      const transaction = this.db!.transaction(['messages'], 'readwrite');
+      const store = transaction.objectStore('messages');
+      const getReq = store.get(localId);
+      getReq.onsuccess = () => {
+        if (getReq.result) {
+          store.put({ ...getReq.result, ...updates });
+        }
+        resolve();
+      };
+      getReq.onerror = () => resolve();
+    });
   }
 
-  async getChats(ownerId: string) {
-    if (!this.db) await this.init();
+  async deleteMessagesForChat(chatId: string, ownerId: string) {
+    await this.init();
+    return new Promise<void>((resolve) => {
+      const transaction = this.db!.transaction(['messages'], 'readwrite');
+      const store = transaction.objectStore('messages');
+      const index = store.index('chatId_ownerId');
+      const request = index.openCursor([chatId, ownerId]);
+      request.onsuccess = (event: any) => {
+        const cursor = event.target.result;
+        if (cursor) {
+          cursor.delete();
+          cursor.continue();
+        } else {
+          resolve();
+        }
+      };
+      request.onerror = () => resolve();
+    });
+  }
+
+  // ─── CHATS ─────────────────────────────────────────────────
+
+  async saveChats(chats: any[], ownerId: string) {
+    await this.init();
+    return new Promise<void>((resolve, reject) => {
+      const transaction = this.db!.transaction(['chats'], 'readwrite');
+      const store = transaction.objectStore('chats');
+      chats.forEach(c => {
+        store.put({ ...c, ownerId, localKey: `${ownerId}_${c._id}` });
+      });
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = (e: any) => reject(e.target.error);
+    });
+  }
+
+  async getChats(ownerId: string): Promise<any[]> {
+    await this.init();
     return new Promise<any[]>((resolve) => {
       const transaction = this.db!.transaction(['chats'], 'readonly');
       const store = transaction.objectStore('chats');
-      const request = store.getAll();
-      request.onsuccess = () => {
-        resolve(request.result.filter(c => c.ownerId === ownerId));
-      };
+      const index = store.index('ownerId');
+      const request = index.getAll(ownerId);
+      request.onsuccess = () => resolve(request.result || []);
+      request.onerror = () => resolve([]);
+    });
+  }
+
+  async removeChat(chatId: string, ownerId: string) {
+    await this.init();
+    return new Promise<void>((resolve) => {
+      const transaction = this.db!.transaction(['chats'], 'readwrite');
+      const store = transaction.objectStore('chats');
+      store.delete(`${ownerId}_${chatId}`);
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => resolve();
+    });
+  }
+
+  // ─── DELETED CHATS (per-user) ──────────────────────────────
+
+  async markChatDeleted(chatId: string, ownerId: string) {
+    await this.init();
+    return new Promise<void>((resolve) => {
+      const transaction = this.db!.transaction(['deletedChats'], 'readwrite');
+      const store = transaction.objectStore('deletedChats');
+      store.put({ key: `${ownerId}_${chatId}`, ownerId, chatId, deletedAt: new Date().toISOString() });
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => resolve();
+    });
+  }
+
+  async isChatDeleted(chatId: string, ownerId: string): Promise<boolean> {
+    await this.init();
+    return new Promise<boolean>((resolve) => {
+      const transaction = this.db!.transaction(['deletedChats'], 'readonly');
+      const store = transaction.objectStore('deletedChats');
+      const request = store.get(`${ownerId}_${chatId}`);
+      request.onsuccess = () => resolve(!!request.result);
+      request.onerror = () => resolve(false);
+    });
+  }
+
+  async unmarkChatDeleted(chatId: string, ownerId: string) {
+    await this.init();
+    return new Promise<void>((resolve) => {
+      const transaction = this.db!.transaction(['deletedChats'], 'readwrite');
+      const store = transaction.objectStore('deletedChats');
+      store.delete(`${ownerId}_${chatId}`);
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => resolve();
+    });
+  }
+
+  async getDeletedChatIds(ownerId: string): Promise<string[]> {
+    await this.init();
+    return new Promise<string[]>((resolve) => {
+      const transaction = this.db!.transaction(['deletedChats'], 'readonly');
+      const store = transaction.objectStore('deletedChats');
+      const index = store.index('ownerId');
+      const request = index.getAll(ownerId);
+      request.onsuccess = () => resolve((request.result || []).map((r: any) => r.chatId));
+      request.onerror = () => resolve([]);
+    });
+  }
+  // ─── E2E: PRIVATE KEY STORE ──────────────────────────────────
+
+  async savePrivateKey(userId: string, privateKey: string) {
+    await this.init();
+    return new Promise<void>((resolve) => {
+      const transaction = this.db!.transaction(['keyStore'], 'readwrite');
+      const store = transaction.objectStore('keyStore');
+      store.put({ userId, privateKey, updatedAt: new Date().toISOString() });
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => resolve();
+    });
+  }
+
+  async getPrivateKey(userId: string): Promise<string | null> {
+    await this.init();
+    return new Promise<string | null>((resolve) => {
+      const transaction = this.db!.transaction(['keyStore'], 'readonly');
+      const store = transaction.objectStore('keyStore');
+      const request = store.get(userId);
+      request.onsuccess = () => resolve(request.result?.privateKey || null);
+      request.onerror = () => resolve(null);
+    });
+  }
+
+  async deletePrivateKey(userId: string) {
+    await this.init();
+    return new Promise<void>((resolve) => {
+      const transaction = this.db!.transaction(['keyStore'], 'readwrite');
+      const store = transaction.objectStore('keyStore');
+      store.delete(userId);
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => resolve();
+    });
+  }
+
+  // ─── E2E: GROUP AES KEY STORE ────────────────────────────────
+
+  async saveGroupKey(chatId: string, ownerId: string, encryptedGroupKey: string) {
+    await this.init();
+    return new Promise<void>((resolve) => {
+      const transaction = this.db!.transaction(['groupKeys'], 'readwrite');
+      const store = transaction.objectStore('groupKeys');
+      store.put({ key: `${ownerId}_${chatId}`, ownerId, chatId, encryptedGroupKey, updatedAt: new Date().toISOString() });
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => resolve();
+    });
+  }
+
+  async getGroupKey(chatId: string, ownerId: string): Promise<string | null> {
+    await this.init();
+    return new Promise<string | null>((resolve) => {
+      const transaction = this.db!.transaction(['groupKeys'], 'readonly');
+      const store = transaction.objectStore('groupKeys');
+      const request = store.get(`${ownerId}_${chatId}`);
+      request.onsuccess = () => resolve(request.result?.encryptedGroupKey || null);
+      request.onerror = () => resolve(null);
+    });
+  }
+
+  async deleteGroupKey(chatId: string, ownerId: string) {
+    await this.init();
+    return new Promise<void>((resolve) => {
+      const transaction = this.db!.transaction(['groupKeys'], 'readwrite');
+      const store = transaction.objectStore('groupKeys');
+      store.delete(`${ownerId}_${chatId}`);
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => resolve();
     });
   }
 }

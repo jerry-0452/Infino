@@ -2,26 +2,39 @@ import mongoose, { Schema, Document } from 'mongoose';
 
 export interface IChat extends Document {
   organizationId: string;
-  projectId?: string; // Optional: Chat linked to a project squad
-  name?: string; // Optional: Group name
+  projectId?: string;
+  name?: string;
   type: 'DIRECT' | 'GROUP';
-  members: string[]; // User IDs
+  members: string[];
+  admin?: string;
   lastMessage?: string;
+  lastMessageAt?: Date;
   avatar?: string;
   createdBy: string;
+  deletedFor: string[];
+  encryptedGroupKeys?: Map<string, string>;
+  groupKeyVersion?: number;
   createdAt: Date;
   updatedAt: Date;
 }
 
 const ChatSchema: Schema = new Schema({
   organizationId: { type: String, required: true, index: true },
-  projectId: { type: Schema.Types.ObjectId, ref: 'Project', index: true },
+  projectId: { type: String, ref: 'Project', index: true },
   name: { type: String },
   type: { type: String, enum: ['DIRECT', 'GROUP'], default: 'DIRECT' },
-  members: [{ type: Schema.Types.ObjectId, ref: 'User', index: true }],
+  members: [{ type: String, ref: 'User', index: true }],
+  admin: { type: String, ref: 'User' },
   lastMessage: { type: String },
+  lastMessageAt: { type: Date },
   avatar: { type: String },
-  createdBy: { type: Schema.Types.ObjectId, ref: 'User', required: true }
+  createdBy: { type: String, ref: 'User', required: true },
+  deletedFor: [{ type: String }],
+  encryptedGroupKeys: { type: Map, of: String },
+  groupKeyVersion: { type: Number, default: 0 }
 }, { timestamps: true });
+
+ChatSchema.index({ organizationId: 1, members: 1 });
+ChatSchema.index({ type: 1, members: 1 });
 
 export const Chat = mongoose.model<IChat>('Chat', ChatSchema);

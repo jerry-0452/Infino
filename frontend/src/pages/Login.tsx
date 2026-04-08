@@ -41,7 +41,7 @@ export default function Login() {
           </div>
           <div>
             <h2 className="text-2xl font-black text-slate-900 tracking-tight">Access Infino</h2>
-            <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] mt-1">Intelligence Layer v2.1</p>
+            <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] mt-1">Secure Login</p>
           </div>
         </div>
 
@@ -50,7 +50,7 @@ export default function Login() {
           <div className="mb-8 p-4 bg-red-50 border border-red-200 rounded-2xl flex items-start gap-3 animate-in slide-in-from-top-4 duration-300">
             <AlertCircle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
             <div className="flex flex-col gap-1">
-              <span className="text-[10px] font-extrabold text-red-700 uppercase tracking-widest leading-none">Access Violation</span>
+              <span className="text-[10px] font-extrabold text-red-700 uppercase tracking-widest leading-none">Login Failed</span>
               <p className="text-xs font-bold text-red-600 leading-snug">{error}</p>
             </div>
           </div>
@@ -58,7 +58,7 @@ export default function Login() {
 
         <form onSubmit={handleLogin} className="space-y-6">
           <div className="space-y-2">
-            <label className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] ml-1">Authentication ID</label>
+            <label className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] ml-1">Email</label>
             <div className="relative group">
               <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none group-focus-within:text-blue-600 transition-colors text-slate-400">
                 <Mail className="w-5 h-5" />
@@ -66,7 +66,7 @@ export default function Login() {
               <input 
                 type="email" 
                 className="w-full h-14 bg-slate-50 border border-slate-200 rounded-2xl pl-12 pr-4 text-sm font-bold text-slate-900 focus:outline-none focus:ring-4 focus:ring-blue-100 focus:border-blue-500 transition-all placeholder:text-slate-400"
-                placeholder="Secure Email Address"
+                placeholder="Email Address"
                 value={email} 
                 onChange={e => setEmail(e.target.value)} 
                 required 
@@ -75,7 +75,7 @@ export default function Login() {
           </div>
 
           <div className="space-y-2">
-            <label className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] ml-1">Cryptographic Token</label>
+            <label className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] ml-1">Password</label>
             <div className="relative group">
               <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none group-focus-within:text-blue-600 transition-colors text-slate-400">
                 <Lock className="w-5 h-5" />
@@ -83,7 +83,7 @@ export default function Login() {
               <input 
                 type={showPassword ? "text" : "password"} 
                 className="w-full h-14 bg-slate-50 border border-slate-200 rounded-2xl pl-12 pr-12 text-sm font-bold text-slate-900 focus:outline-none focus:ring-4 focus:ring-blue-100 focus:border-blue-500 transition-all placeholder:text-slate-400"
-                placeholder="Private Password"
+                placeholder="Enter your password"
                 value={password} 
                 onChange={e => setPassword(e.target.value)} 
                 required 
@@ -92,7 +92,7 @@ export default function Login() {
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
                 className="absolute inset-y-0 right-0 pr-4 flex items-center text-slate-400 hover:text-slate-600 transition-colors"
-                title={showPassword ? "Hide Token" : "Show Token"}
+                title={showPassword ? "Hide password" : "Show password"}
               >
                 {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
               </button>
@@ -107,13 +107,13 @@ export default function Login() {
             {loading ? (
               <Loader2 className="w-5 h-5 animate-spin" />
             ) : (
-              "Authorize Session"
+              "Sign In"
             )}
           </button>
         </form>
 
         <div className="mt-10 pt-8 border-t border-slate-50 text-center">
-          <p className="text-[9px] font-black text-slate-300 uppercase italic tracking-widest">Infino Precision Engine v2.1 — End-to-End Encrypted Access Only</p>
+          <p className="text-[9px] font-black text-slate-300 uppercase italic tracking-widest">Infino — Secure & Encrypted Access</p>
         </div>
       </div>
     </div>

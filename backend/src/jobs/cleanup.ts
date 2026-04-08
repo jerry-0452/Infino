@@ -1,6 +1,7 @@
 import cron from 'node-cron';
 import { Ticket } from '../models/Ticket';
 import { ActivityLog } from '../models/ActivityLog';
+import { Message } from '../models/Message';
 import { subDays } from 'date-fns';
 
 /**
@@ -9,15 +10,14 @@ import { subDays } from 'date-fns';
  */
 export const startCleanupJobs = () => {
   cron.schedule('0 0 * * *', async () => {
-    console.log('[CLEANUP] Starting daily activity log maintenance...');
+    console.log('[CLEANUP] Starting daily maintenance...');
     
     try {
-      // 1. Find all tickets that are DONE or LIVE
-      // Standard logic: delete logs older than 5 days for these tickets
+      // 1. Activity log cleanup (5 days)
       const fiveDaysAgo = subDays(new Date(), 5);
       
       const ticketsToClean = await Ticket.find({
-        status: { $in: ['DONE', 'DONE (MISSION COMPLETED)', 'REOPENED', 'TO DO', 'IN PROGRESS'] } // All tickets basically, user said "live or close"
+        status: { $in: ['DONE', 'DONE (MISSION COMPLETED)', 'REOPENED', 'TO DO', 'IN PROGRESS'] }
       }).select('_id');
 
       const ticketIds = ticketsToClean.map(t => t._id);
@@ -29,8 +29,13 @@ export const startCleanupJobs = () => {
 
       console.log(`[CLEANUP] Deleted ${deletedLogs.deletedCount} activity logs older than 5 days.`);
 
-      // 2. Permanent deletion of tickets deleted > 25 days ago (Mongoose TTL handles this, but let's be explicit if needed)
-      // Actually Mongoose TTL index is better for performance.
+      // 2. Chat message cleanup (30 days) — messages stay in user's local IndexedDB
+      const thirtyDaysAgo = subDays(new Date(), 30);
+      const deletedMessages = await Message.deleteMany({
+        createdAt: { $lt: thirtyDaysAgo }
+      });
+
+      console.log(`[CLEANUP] Deleted ${deletedMessages.deletedCount} chat messages older than 30 days from MongoDB.`);
       
     } catch (error) {
       console.error('[CLEANUP] Maintenance failed:', error);

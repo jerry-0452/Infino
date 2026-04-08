@@ -26,10 +26,10 @@ interface StatItem {
 
 export const StatsGrid = ({ total, completed, overdue, highPriority }: StatsProps) => {
   const stats: StatItem[] = [
-    { label: 'Total Nodes', value: total, icon: Layers, color: 'text-white', bg: 'bg-white/5', glow: 'shadow-[0_0_20px_rgba(255,255,255,0.05)]' },
-    { label: 'Deployed', value: completed, icon: CheckCircle2, color: 'text-emerald-400', bg: 'bg-emerald-400/10', glow: 'shadow-[0_0_20px_rgba(52,211,153,0.1)]' },
-    { label: 'Latency / Overdue', value: overdue, icon: Clock, color: 'text-red-400', bg: 'bg-red-400/10', glow: 'shadow-[0_0_20px_rgba(248,113,113,0.1)]' },
-    { label: 'Critical Path', value: highPriority, icon: AlertTriangle, color: 'text-amber-400', bg: 'bg-amber-400/10', glow: 'shadow-[0_0_20px_rgba(251,191,36,0.1)]' },
+    { label: 'Total Tasks', value: total, icon: Layers, color: 'text-white', bg: 'bg-white/5', glow: 'shadow-[0_0_20px_rgba(255,255,255,0.05)]' },
+    { label: 'Completed', value: completed, icon: CheckCircle2, color: 'text-emerald-400', bg: 'bg-emerald-400/10', glow: 'shadow-[0_0_20px_rgba(52,211,153,0.1)]' },
+    { label: 'Overdue', value: overdue, icon: Clock, color: 'text-red-400', bg: 'bg-red-400/10', glow: 'shadow-[0_0_20px_rgba(248,113,113,0.1)]' },
+    { label: 'High Priority', value: highPriority, icon: AlertTriangle, color: 'text-amber-400', bg: 'bg-amber-400/10', glow: 'shadow-[0_0_20px_rgba(251,191,36,0.1)]' },
   ];
 
   return (
@@ -55,7 +55,7 @@ export const StatsGrid = ({ total, completed, overdue, highPriority }: StatsProp
               <h4 className="text-5xl font-black text-white tracking-tighter leading-none italic group-hover:scale-105 transition-transform duration-700 border-none">
                 {s.value}
               </h4>
-              {s.label === 'Deployed' && (
+              {s.label === 'Completed' && (
                 <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-400/10 border border-emerald-400/20">
                    <Zap className="w-2.5 h-2.5 text-emerald-400" />
                    <span className="text-[9px] text-emerald-400 font-black">+12.4%</span>

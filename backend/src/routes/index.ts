@@ -15,6 +15,7 @@ import uploadRoutes from './uploadRoutes';
 import metadataRoutes from './metadataRoutes';
 import userRoutes from './userRoutes';
 import chatRoutes from './chatRoutes';
+import keyRoutes from './keyRoutes';
 
 const router = Router();
 
@@ -34,6 +35,7 @@ router.use('/upload', uploadRoutes);
 router.use('/metadata', metadataRoutes);
 router.use('/users', userRoutes);
 router.use('/chats', chatRoutes);
+router.use('/keys', keyRoutes);
 
 // Catch-all for 404s on API routes
 router.use((req, res) => {

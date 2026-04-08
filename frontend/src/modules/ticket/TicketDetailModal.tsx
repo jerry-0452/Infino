@@ -711,12 +711,12 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticketId, 
                {isOverdue ? (
                 <div className="flex items-center gap-1.5 px-3 py-1 bg-red-600 border border-red-700 rounded-full shadow-lg shadow-red-500/20">
                   <Activity className="w-3 h-3 text-white animate-pulse" />
-                  <span className="text-[9px] font-black text-white uppercase tracking-widest">DUE (MISSION DELAYED)</span>
+                  <span className="text-[9px] font-black text-white uppercase tracking-widest">OVERDUE</span>
                 </div>
               ) : isDone ? (
                 <div className="flex items-center gap-1.5 px-3 py-1 bg-emerald-600 border border-emerald-700 rounded-full shadow-lg shadow-emerald-500/20">
                   <CheckCircle2 className="w-3 h-3 text-white" />
-                  <span className="text-[9px] font-black text-white uppercase tracking-widest">Mission Completed</span>
+                  <span className="text-[9px] font-black text-white uppercase tracking-widest">Completed</span>
                 </div>
               ) : isDueSoon ? (
                 <div className="flex items-center gap-1.5 px-3 py-1 bg-amber-500 border border-amber-600 rounded-full shadow-lg shadow-amber-500/20">
@@ -726,7 +726,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticketId, 
               ) : (
                 <div className="flex items-center gap-1.5 px-3 py-1 bg-blue-600 border border-blue-700 rounded-full shadow-lg shadow-blue-500/20">
                   <Activity className="w-3 h-3 text-white animate-pulse" />
-                  <span className="text-[9px] font-black text-white uppercase tracking-widest">Live Mission</span>
+                  <span className="text-[9px] font-black text-white uppercase tracking-widest">In Progress</span>
                 </div>
               )}
             </div>
@@ -748,7 +748,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticketId, 
                   <RichTextEditor
                     content={convertLegacyToHtml(editedDesc)}
                     onChange={(html) => setEditedDesc(html)}
-                    placeholder="Describe the mission parameters..."
+                    placeholder="Describe the ticket details..."
                   />
 
                   {/* Attachment Upload in Edit Mode */}
@@ -845,7 +845,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticketId, 
                 </div>
               ) : (
                 <div className="text-sm font-medium text-main/80 leading-relaxed">
-                  {ticket.description ? renderFormattedDescription(ticket.description) : 'No description provided for this mission block.'}
+                  {ticket.description ? renderFormattedDescription(ticket.description) : 'No description provided.'}
                 </div>
               )}
             </div>
@@ -1216,10 +1216,10 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticketId, 
         onClose={() => setShowDeleteConfirm(false)}
         onConfirm={confirmDelete}
         loading={isDeleting}
-        title="Erase Ticket?"
-        message="This ticket will be scrubbed from the active workspace. This action is definitive and cannot be reversed."
-        confirmText="Erase Node"
-        cancelText="Abort"
+        title="Delete Ticket?"
+        message="This ticket will be permanently deleted. This action cannot be undone."
+        confirmText="Delete"
+        cancelText="Cancel"
         type="danger"
       />
 
@@ -1228,7 +1228,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticketId, 
         onClose={() => setShowNoSprintConfirm(false)}
         onConfirm={() => setShowNoSprintConfirm(false)}
         title="No Active Sprint"
-        message="Launch sequence failed. No active mission found in the database. Please initialize a sprint in the Sprints module first."
+        message="No active sprint found. Please create and start a sprint in the Sprints module first."
         confirmText="Understood"
         type="warning"
       />

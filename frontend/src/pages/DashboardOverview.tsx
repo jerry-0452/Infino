@@ -215,7 +215,7 @@ export default function DashboardOverview() {
                   <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
                   <input
                     className="w-full pl-11 pr-4 h-11 bg-input border border-main rounded-xl text-sm text-main focus:outline-none focus:border-blue-500 transition-all placeholder:text-slate-400"
-                    placeholder="Search active missions..."
+                    placeholder="Search tickets..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                   />
@@ -309,7 +309,7 @@ export default function DashboardOverview() {
                 </div>
 
                 <div className="group rounded-2xl bg-slate-100 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 p-6 transition-all hover:bg-white dark:hover:bg-slate-800 hover:shadow-lg hover:-translate-y-1">
-                  <p className="text-[10px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-[0.15em] mb-4">Missions Loaded</p>
+                  <p className="text-[10px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-[0.15em] mb-4">Total Tickets</p>
                   <div className="flex items-end justify-between">
                     <div>
                       <span className="text-4xl font-black text-main leading-none tracking-tighter">{tickets.length}</span>

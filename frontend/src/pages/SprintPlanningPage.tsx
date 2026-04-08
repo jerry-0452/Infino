@@ -78,7 +78,7 @@ export default function SprintPlanningPage() {
           else fetchTickets({ organizationId: (user as any)?.organizationId });
         }
       } catch (error) {
-        console.error('Failed to load mission for editing:', error);
+        console.error('Failed to load sprint for editing:', error);
       }
     };
     if (projects.length > 0) loadSprint();
@@ -114,7 +114,7 @@ export default function SprintPlanningPage() {
           isGlobal,
           priority,
         });
-        addToast({ type: 'success', title: 'Mission Updated', message: 'Operational parameters refined.' });
+        addToast({ type: 'success', title: 'Sprint Updated', message: 'Sprint updated successfully.' });
       } else {
         const res = await createSprint({
           name: sprintName,
@@ -127,7 +127,7 @@ export default function SprintPlanningPage() {
           status: 'PLANNED'
         });
         sprintId = res.data._id;
-        addToast({ type: 'success', title: 'Mission Authorized', message: 'New deployment cycle initialized.' });
+        addToast({ type: 'success', title: 'Sprint Created', message: 'New sprint created successfully.' });
       }
 
       if (sprintId && selectedTicketIds.length > 0) {
@@ -149,7 +149,7 @@ export default function SprintPlanningPage() {
       navigate('/sprints');
     } catch (error) {
       console.error('Failed to save sprint:', error);
-      addToast({ type: 'error', title: 'Authorization Failed', message: 'Critical error in mission planning.' });
+      addToast({ type: 'error', title: 'Save Failed', message: 'Failed to save sprint.' });
     } finally {
       setIsSubmitting(false);
     }
@@ -173,8 +173,8 @@ export default function SprintPlanningPage() {
                     <ChevronLeft className="w-6 h-6" />
                  </button>
                  <div className="space-y-1">
-                    <h2 className="text-sm font-black uppercase tracking-[0.4em] text-[#00E5FF] drop-shadow-[0_0_10px_rgba(0,229,255,0.3)] font-manrope">Operations Control</h2>
-                    <p className="text-[10px] font-bold text-white/30 tracking-[0.3em]">PLANNING CYCLE REFINEMENT</p>
+                    <h2 className="text-sm font-black uppercase tracking-[0.4em] text-[#00E5FF] drop-shadow-[0_0_10px_rgba(0,229,255,0.3)] font-manrope">Sprint Setup</h2>
+                    <p className="text-[10px] font-bold text-white/30 tracking-[0.3em]">SPRINT PLANNING</p>
                  </div>
               </div>
 
@@ -184,7 +184,7 @@ export default function SprintPlanningPage() {
                   disabled={isSubmitting || (!activeProject && !isGlobal) || !sprintName}
                   className="h-11 px-8 rounded-xl border border-white/5 bg-white/[0.02] text-white/40 hover:text-white hover:bg-white/5 transition-all font-black text-[9px] uppercase tracking-[0.2em] disabled:opacity-30"
                  >
-                    Draft Mission
+                    Save as Draft
                  </button>
                  <button 
                   onClick={() => handleCreateAndStart(true)}
@@ -192,7 +192,7 @@ export default function SprintPlanningPage() {
                   className="h-12 px-10 rounded-2xl bg-gradient-to-br from-[#00E5FF] to-[#00b0c4] text-[#003840] font-black text-[9px] uppercase tracking-[0.2em] shadow-[0_0_30px_rgba(0,229,255,0.2)] hover:shadow-[0_0_40px_rgba(0,229,255,0.4)] active:scale-95 transition-all flex items-center gap-3 disabled:opacity-50"
                  >
                     <Zap className="w-4 h-4 fill-current" />
-                    {isSubmitting ? 'INITIALIZING...' : 'AUTHORIZE DEPLOYMENT'}
+                    {isSubmitting ? 'SAVING...' : 'CREATE & START SPRINT'}
                  </button>
               </div>
             </div>
@@ -205,12 +205,12 @@ export default function SprintPlanningPage() {
                 <div className="space-y-6">
                   <div className="flex items-center gap-4 text-[#00E5FF]/60">
                     <div className="w-2 h-2 rounded-full bg-[#00E5FF] animate-pulse shadow-[0_0_10px_rgba(0,229,255,1)]" />
-                    <span className="text-[10px] font-black uppercase tracking-[0.5em]">Mission Codename</span>
+                    <span className="text-[10px] font-black uppercase tracking-[0.5em]">Sprint Name</span>
                   </div>
                   <input 
                     value={sprintName}
                     onChange={(e) => setSprintName(e.target.value)}
-                    placeholder="ENTER CODENAME..."
+                    placeholder="ENTER SPRINT NAME..."
                     className="w-full bg-transparent text-8xl font-black uppercase tracking-tighter outline-none placeholder:text-white/5 text-white border-none focus:ring-0 transition-all pb-4"
                   />
                 </div>
@@ -218,12 +218,12 @@ export default function SprintPlanningPage() {
                 <div className="space-y-6">
                   <div className="flex items-center gap-4 text-white/30">
                     <Info className="w-4 h-4" />
-                    <span className="text-[10px] font-black uppercase tracking-[0.5em]">Primary Objective</span>
+                    <span className="text-[10px] font-black uppercase tracking-[0.5em]">Sprint Goal</span>
                   </div>
                   <textarea 
                     value={sprintGoal}
                     onChange={(e) => setSprintGoal(e.target.value)}
-                    placeholder="DEFINE OPERATIONAL GOALS AND DESIRED OUTCOMES..."
+                    placeholder="Describe the sprint goal and desired outcomes..."
                     className="w-full bg-[#131315] border border-white/5 rounded-[2.5rem] p-10 text-xl font-bold outline-none focus:border-[#00E5FF]/20 text-white/80 placeholder:text-white/5 transition-all min-h-[250px] shadow-inner resize-none leading-relaxed"
                   />
                 </div>
@@ -237,17 +237,17 @@ export default function SprintPlanningPage() {
                           <div className="w-10 h-10 bg-[#00E5FF]/10 rounded-xl flex items-center justify-center border border-[#00E5FF]/20 shadow-[0_0_15px_rgba(0,229,255,0.1)]">
                             <Calendar className="w-5 h-5 text-[#00E5FF]" />
                           </div>
-                          Timeline Protocol
+                          Timeline
                        </h3>
                        <div className="space-y-8">
                           <CustomDatePicker 
-                            label="Deployment Start"
+                            label="Start Date"
                             value={startDate}
                             onChange={setStartDate}
                             placeholder="SELECT DATE"
                           />
                           <CustomDatePicker 
-                            label="Operations End"
+                            label="End Date"
                             value={endDate}
                             onChange={setEndDate}
                             placeholder="SELECT DATE"
@@ -269,7 +269,7 @@ export default function SprintPlanningPage() {
                                  <div className={`w-6 h-6 rounded-lg border flex items-center justify-center transition-all ${isGlobal ? 'bg-[#00E5FF] border-[#00E5FF] shadow-[0_0_15px_rgba(0,229,255,0.4)]' : 'border-white/10 bg-white/5 group-hover:border-white/20'}`}>
                                     {isGlobal && <CheckCircle2 className="w-3.5 h-3.5 text-[#003840]" strokeWidth={4} />}
                                  </div>
-                                 <span className={`text-[10px] font-black uppercase tracking-[0.2em] transition-colors ${isGlobal ? 'text-white' : 'text-white/40 group-hover:text-white/60'}`}>Global Mission</span>
+                                 <span className={`text-[10px] font-black uppercase tracking-[0.2em] transition-colors ${isGlobal ? 'text-white' : 'text-white/40 group-hover:text-white/60'}`}>Global Sprint</span>
                               </label>
                            </div>
 
@@ -283,7 +283,7 @@ export default function SprintPlanningPage() {
                                   }}
                                   className="w-full bg-black/40 h-14 px-6 rounded-2xl border border-white/5 text-[9px] font-black uppercase tracking-[0.3em] outline-none cursor-pointer hover:bg-black/60 transition-all appearance-none text-white shadow-inner"
                                 >
-                                   <option value="" disabled className="bg-[#131315]">SELECT TARGET SECTOR...</option>
+                                   <option value="" disabled className="bg-[#131315]">SELECT PROJECT...</option>
                                    {projects.map(p => <option key={p._id} value={p._id} className="bg-[#131315]">{p.name}</option>)}
                                 </select>
                                 <div className="absolute right-6 top-1/2 -translate-y-1/2 w-2 h-2 rounded-full bg-[#00E5FF] shadow-[0_0_10px_rgba(0,229,255,0.8)]" />
@@ -293,8 +293,8 @@ export default function SprintPlanningPage() {
                                 <div className="flex justify-center mb-4">
                                    <Zap className="w-5 h-5 text-[#00E5FF] fill-current animate-pulse" />
                                 </div>
-                                <p className="text-[9px] font-black uppercase tracking-[0.4em] text-[#00E5FF]">Global operational center</p>
-                                <p className="text-[8px] font-bold text-white/20 uppercase tracking-[0.2em] mt-2">CROSS-SECTOR DEPLOYMENT ACTIVE</p>
+                                <p className="text-[9px] font-black uppercase tracking-[0.4em] text-[#00E5FF]">All projects</p>
+                                <p className="text-[8px] font-bold text-white/20 uppercase tracking-[0.2em] mt-2">GLOBAL SPRINT ACTIVE</p>
                              </div>
                            )}
                         </div>
@@ -331,16 +331,16 @@ export default function SprintPlanningPage() {
                      <div className="space-y-1.5">
                         <h4 className="text-[11px] font-black uppercase tracking-[0.4em] flex items-center gap-4 text-white/80">
                            <div className="w-1.5 h-1.5 rounded-full bg-[#00E5FF]/40" />
-                           Intel Backlog
+                           Backlog
                         </h4>
-                        <p className="text-[9px] font-black text-white/20 uppercase tracking-[0.2em]">{backlogTickets.length} mission packets available</p>
+                        <p className="text-[9px] font-black text-white/20 uppercase tracking-[0.2em]">{backlogTickets.length} tickets available</p>
                      </div>
                      <div className="relative h-12">
                         <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-white/20" />
                         <input 
                           value={searchTerm}
                           onChange={(e) => setSearchTerm(e.target.value)}
-                          placeholder="SCAN SECTOR..."
+                          placeholder="SEARCH TICKETS..."
                           className="h-full pl-12 pr-6 bg-black/40 border border-white/5 focus:border-[#00E5FF]/20 rounded-2xl text-[10px] font-black uppercase tracking-[0.3em] outline-none w-56 transition-all shadow-inner text-white placeholder:text-white/5"
                         />
                      </div>
@@ -390,9 +390,9 @@ export default function SprintPlanningPage() {
                      <div className="space-y-1.5">
                         <h4 className="text-[11px] font-black uppercase tracking-[0.4em] flex items-center gap-4 text-[#00E5FF]">
                            <Zap className="w-4 h-4 fill-current animate-pulse" />
-                           Active Payload
+                           Selected Tickets
                         </h4>
-                        <p className="text-[9px] font-black text-[#00E5FF]/40 uppercase tracking-[0.2em]">{sprintTickets.length} missions authorized</p>
+                        <p className="text-[9px] font-black text-[#00E5FF]/40 uppercase tracking-[0.2em]">{sprintTickets.length} tickets selected</p>
                      </div>
                      <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-[#00E5FF] to-[#00b0c4] flex items-center justify-center text-[#003840] shadow-[0_0_30px_rgba(0,229,255,0.4)] font-black text-2xl border border-white/20">
                         {sprintTickets.length}
@@ -416,7 +416,7 @@ export default function SprintPlanningPage() {
                                  <div className="flex items-center gap-5">
                                     <span className="text-[8px] font-black text-[#00E5FF] uppercase tracking-[0.2em] bg-[#00E5FF]/5 px-2.5 py-1 rounded-lg border border-[#00E5FF]/10">{ticket.status}</span>
                                     <div className="w-1 h-1 rounded-full bg-white/10" />
-                                    <span className="text-[8px] font-black text-white/30 uppercase tracking-[0.2em]">MISSION CRITICAL</span>
+                                    <span className="text-[8px] font-black text-white/30 uppercase tracking-[0.2em]">SELECTED</span>
                                  </div>
                               </div>
                            </div>

@@ -61,10 +61,10 @@ export default function BacklogPage() {
   const getBacklogReason = (t: any) => {
     if (t.backlogReason) return { label: t.backlogReason.toUpperCase(), color: 'text-indigo-500 bg-indigo-500/10 border-indigo-500/20' };
     if (t.status === 'REOPENED') return { label: 'REOPENED BUG', color: 'text-red-500 bg-red-500/10 border-red-500/20' };
-    if ((t.dueDate && isPast(new Date(t.dueDate)) && !isToday(new Date(t.dueDate)) && t.status !== 'DONE') || (t.expectedDate && isPast(new Date(t.expectedDate)) && !isToday(new Date(t.expectedDate)) && t.status !== 'DONE')) return { label: 'MISSION OVERDUE', color: 'text-orange-500 bg-orange-500/10 border-orange-500/20' };
-    if (t.status === 'PENDING' || t.status === 'BACKLOG') return { label: 'PENDING MISSION', color: 'text-slate-500 bg-slate-500/10 border-slate-500/20' };
+    if ((t.dueDate && isPast(new Date(t.dueDate)) && !isToday(new Date(t.dueDate)) && t.status !== 'DONE') || (t.expectedDate && isPast(new Date(t.expectedDate)) && !isToday(new Date(t.expectedDate)) && t.status !== 'DONE')) return { label: 'OVERDUE', color: 'text-orange-500 bg-orange-500/10 border-orange-500/20' };
+    if (t.status === 'PENDING' || t.status === 'BACKLOG') return { label: 'PENDING', color: 'text-slate-500 bg-slate-500/10 border-slate-500/20' };
     if (t.ticketType === 'BUG' || t.scope === 'Bug' || t.scope === 'QA') return { label: 'SYSTEM BUG', color: 'text-rose-500 bg-rose-500/10 border-rose-500/20' };
-    if (t.priority === 'CRITICAL') return { label: 'CRITICAL MISSION', color: 'text-purple-500 bg-purple-500/10 border-purple-500/20' };
+    if (t.priority === 'CRITICAL') return { label: 'CRITICAL PRIORITY', color: 'text-purple-500 bg-purple-500/10 border-purple-500/20' };
     return null;
   };
 
@@ -113,35 +113,35 @@ export default function BacklogPage() {
                   </div>
                   BACKLOG
                 </h1>
-                <p className="text-sm text-muted font-bold uppercase tracking-[0.2em] ml-16 opacity-60">Critical missions, overdue tasks & detected bugs</p>
+                <p className="text-sm text-muted font-bold uppercase tracking-[0.2em] ml-16 opacity-60">Overdue tasks, pending items & detected bugs</p>
             </div>
           </section>
 
-          <section className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              <div className="bg-card border border-main p-6 rounded-[2rem] flex items-center gap-5 hover:border-indigo-500/50 hover:shadow-2xl hover:shadow-indigo-500/5 transition-all group">
-                  <div className="w-14 h-14 rounded-2xl flex items-center justify-center bg-indigo-600 text-white shadow-lg shadow-indigo-600/20 group-hover:scale-110 transition-transform">
-                    <Target className="w-7 h-7" />
+          <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="bg-card border border-main p-5 rounded-2xl flex items-center gap-4 hover:border-indigo-500/50 hover:shadow-xl hover:shadow-indigo-500/5 transition-all group">
+                  <div className="w-10 h-10 rounded-xl flex items-center justify-center bg-indigo-600 text-white shadow-md shadow-indigo-600/20 group-hover:scale-110 transition-transform">
+                    <Target className="w-5 h-5" />
                   </div>
                   <div>
-                    <p className="text-3xl font-black text-main tracking-tight">{stats.total}</p>
+                    <p className="text-2xl font-black text-main tracking-tight">{stats.total}</p>
                     <p className="text-[10px] font-black text-muted uppercase tracking-[0.2em]">Total Backlog</p>
                   </div>
               </div>
-              <div className="bg-card border border-main p-6 rounded-[2rem] flex items-center gap-5 hover:border-red-500/50 hover:shadow-2xl hover:shadow-red-500/5 transition-all group">
-                  <div className="w-14 h-14 rounded-2xl flex items-center justify-center bg-red-600 text-white shadow-lg shadow-red-600/20 group-hover:scale-110 transition-transform">
-                    <AlertTriangle className="w-7 h-7" />
+              <div className="bg-card border border-main p-5 rounded-2xl flex items-center gap-4 hover:border-red-500/50 hover:shadow-xl hover:shadow-red-500/5 transition-all group">
+                  <div className="w-10 h-10 rounded-xl flex items-center justify-center bg-red-600 text-white shadow-md shadow-red-600/20 group-hover:scale-110 transition-transform">
+                    <AlertTriangle className="w-5 h-5" />
                   </div>
                   <div>
-                    <p className="text-3xl font-black text-main tracking-tight">{stats.overdue}</p>
-                    <p className="text-[10px] font-black text-muted uppercase tracking-[0.2em]">Overdue Missions</p>
+                    <p className="text-2xl font-black text-main tracking-tight">{stats.overdue}</p>
+                    <p className="text-[10px] font-black text-muted uppercase tracking-[0.2em]">Overdue Tasks</p>
                   </div>
               </div>
-              <div className="bg-card border border-main p-6 rounded-[2rem] flex items-center gap-5 hover:border-orange-500/50 hover:shadow-2xl hover:shadow-orange-500/5 transition-all group">
-                  <div className="w-14 h-14 rounded-2xl flex items-center justify-center bg-orange-600 text-white shadow-lg shadow-orange-600/20 group-hover:scale-110 transition-transform">
-                    <Flame className="w-7 h-7" />
+              <div className="bg-card border border-main p-5 rounded-2xl flex items-center gap-4 hover:border-orange-500/50 hover:shadow-xl hover:shadow-orange-500/5 transition-all group">
+                  <div className="w-10 h-10 rounded-xl flex items-center justify-center bg-orange-600 text-white shadow-md shadow-orange-600/20 group-hover:scale-110 transition-transform">
+                    <Flame className="w-5 h-5" />
                   </div>
                   <div>
-                    <p className="text-3xl font-black text-main tracking-tight">{stats.critical}</p>
+                    <p className="text-2xl font-black text-main tracking-tight">{stats.critical}</p>
                     <p className="text-[10px] font-black text-muted uppercase tracking-[0.2em]">Critical Priority</p>
                   </div>
               </div>
@@ -232,7 +232,7 @@ export default function BacklogPage() {
                     <Layers className="w-10 h-10 animate-pulse" />
                   </div>
                   <h2 className="text-white text-3xl font-black uppercase tracking-[0.4em] mb-3">Backlog is Empty</h2>
-                  <p className="text-white/30 text-[11px] font-black uppercase tracking-[0.2em] max-w-[300px] text-center leading-relaxed">No critical missions or overdue tasks detected in this sector.</p>
+                  <p className="text-white/30 text-[11px] font-black uppercase tracking-[0.2em] max-w-[300px] text-center leading-relaxed">No overdue tasks or pending items found.</p>
                </div>
              )}
           </section>

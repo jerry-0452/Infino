@@ -167,7 +167,7 @@ export const CommentSection: React.FC<CommentSectionProps> = ({
           >
              <div className="p-4 bg-white/5 border-b border-white/5 flex items-center justify-between">
                <span className="text-[9px] font-black text-blue-400 uppercase tracking-[0.2em] flex items-center gap-2">
-                 <AtSign className="w-3 h-3" /> Mention Operative
+                 <AtSign className="w-3 h-3" /> Mention Member
                </span>
                <span className="text-[8px] font-bold text-slate-500 uppercase">{filteredMembers.length} Found</span>
              </div>
@@ -227,7 +227,7 @@ export const CommentSection: React.FC<CommentSectionProps> = ({
             <textarea
               ref={textareaRef}
               className="w-full bg-white/[0.03] border-2 border-white/5 rounded-[40px] px-8 py-6 text-[15px] text-white placeholder:text-slate-600 outline-none focus:border-blue-600/40 focus:bg-white/[0.05] transition-all min-h-[80px] max-h-[400px] resize-none pr-20 shadow-inner italic font-medium"
-              placeholder="Transmit mission update... (Use @ to mention operatives, # to tag a checklist)"
+              placeholder="Write a comment... (Use @ to mention members, # to tag a checklist)"
               value={newCommentText}
               onChange={handleTextChange}
               onFocus={() => {

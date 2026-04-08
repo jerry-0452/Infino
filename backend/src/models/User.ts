@@ -19,6 +19,7 @@ const UserSchema = new Schema(
       },
     ],
     avatarUrl: { type: String },
+    publicKey: { type: String },
     preferences: {
       theme: { 
         type: String, 

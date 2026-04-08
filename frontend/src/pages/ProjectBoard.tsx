@@ -628,7 +628,7 @@ export default function ProjectBoard() {
                   {activeSprint && (
                     <div className="hidden md:flex items-center gap-4 px-4 py-2 bg-white/5 border border-white/10 rounded-2xl ml-4 animate-in fade-in slide-in-from-left-4 duration-500">
                       <div className="flex flex-col min-w-[80px]">
-                         <span className="text-[8px] font-black uppercase tracking-[0.2em] text-white/30 mb-0.5">Mission</span>
+                         <span className="text-[8px] font-black uppercase tracking-[0.2em] text-white/30 mb-0.5">Sprint</span>
                          <span className="text-[10px] font-black text-blue-400 truncate max-w-[120px] uppercase tracking-tighter">{activeSprint.name}</span>
                       </div>
                       <div className="w-28 flex flex-col justify-center">

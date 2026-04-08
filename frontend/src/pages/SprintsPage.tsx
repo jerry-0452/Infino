@@ -87,15 +87,15 @@ export default function SprintsPage() {
   };
 
   const handleDeleteSprint = async (sprintId: string) => {
-    if (!window.confirm('Are you sure you want to delete this mission? This will move all tickets back to the backlog.')) return;
+    if (!window.confirm('Are you sure you want to delete this sprint? This will move all tickets back to the backlog.')) return;
     try {
       const res = await deleteSprint(sprintId);
       if (res.success) {
-        addToast({ type: 'success', title: 'Mission Aborted', message: 'Operational sector cleared successfully.' });
+        addToast({ type: 'success', title: 'Sprint Deleted', message: 'Sprint removed successfully.' });
         loadStats();
       }
     } catch (error) {
-      addToast({ type: 'error', title: 'Abort Failed', message: 'Unable to terminate mission protocol.' });
+      addToast({ type: 'error', title: 'Delete Failed', message: 'Unable to delete sprint.' });
     }
   };
 
@@ -109,22 +109,22 @@ export default function SprintsPage() {
                <div className="w-20 h-20 bg-blue-600/10 border-2 border-dashed border-blue-600/30 rounded-full mx-auto flex items-center justify-center text-blue-600 shadow-2xl shadow-blue-600/10">
                   <Target className="w-10 h-10 animate-pulse" />
                </div>
-               <h2 className="text-3xl font-black text-main uppercase tracking-tight">Deployment Sector Selection</h2>
-               <p className="text-muted font-bold text-sm uppercase tracking-[0.2em]">Select a project to authorize sprint analytics</p>
+               <h2 className="text-3xl font-black text-main uppercase tracking-tight">Select Project</h2>
+               <p className="text-muted font-bold text-sm uppercase tracking-[0.2em]">Select a project to view sprint analytics</p>
              </div>
 
              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                  {/* Global Missions Option */}
                  <button 
-                    onClick={() => setActiveProject({ _id: 'GLOBAL', name: 'Global Operational Center' } as any)}
+                    onClick={() => setActiveProject({ _id: 'GLOBAL', name: 'All Projects' } as any)}
                     className="group p-8 bg-blue-600/5 border border-blue-600/20 rounded-[2.5rem] hover:border-blue-500/50 hover:shadow-2xl hover:shadow-blue-600/10 transition-all text-left flex flex-col items-start gap-4 active:scale-[0.98]"
                   >
                     <div className="w-12 h-12 rounded-2xl bg-blue-600 border border-blue-600/20 flex items-center justify-center text-white shadow-xl shadow-blue-600/20 group-hover:scale-110 transition-all">
                        <Globe className="w-6 h-6 animate-pulse" />
                     </div>
                     <div>
-                      <h3 className="text-lg font-black text-main uppercase transition-colors truncate w-full">Global Ops Center</h3>
-                      <p className="text-[10px] font-black text-blue-500 uppercase tracking-widest mt-1">CROSS-SECTOR MISSIONS</p>
+                      <h3 className="text-lg font-black text-main uppercase transition-colors truncate w-full">All Projects</h3>
+                      <p className="text-[10px] font-black text-blue-500 uppercase tracking-widest mt-1">ALL SPRINTS</p>
                     </div>
                   </button>
 
@@ -157,7 +157,7 @@ export default function SprintsPage() {
         <main className="flex-1 flex items-center justify-center">
           <div className="flex flex-col items-center gap-4">
              <Loader2 className="w-10 h-10 animate-spin text-blue-600" />
-             <p className="text-[10px] font-black uppercase tracking-widest text-muted">Decoding Mission Data...</p>
+             <p className="text-[10px] font-black uppercase tracking-widest text-muted">Loading sprint data...</p>
           </div>
         </main>
       </div>
@@ -188,11 +188,11 @@ export default function SprintsPage() {
                  <div className="flex items-center gap-3">
                     <span className="bg-blue-600/10 text-blue-600 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest border border-blue-600/20 flex items-center gap-1.5">
                        <Activity className="w-3 h-3 fill-current" />
-                       Missions Control
+                       Sprint Dashboard
                     </span>
                  </div>
-                 <h1 className="text-3xl font-black tracking-tight text-main uppercase">Sprint Operations</h1>
-                 <p className="text-xs font-bold text-muted uppercase tracking-[0.1em]">Manage and monitor execution cycles for {activeProject.name}</p>
+                 <h1 className="text-3xl font-black tracking-tight text-main uppercase">Sprint Dashboard</h1>
+                 <p className="text-xs font-bold text-muted uppercase tracking-[0.1em]">Manage and monitor sprints for {activeProject.name}</p>
               </div>
               
               <div className="flex items-center gap-3 w-full lg:w-auto">
@@ -215,7 +215,7 @@ export default function SprintsPage() {
                   className="flex-1 lg:flex-none h-11 px-6 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-black uppercase tracking-widest transition-all shadow-lg shadow-blue-600/20 active:scale-95 flex items-center justify-center gap-2"
                  >
                     <Zap className="w-4 h-4 fill-current" />
-                    Initialize New Mission
+                    Create New Sprint
                  </button>
               </div>
           </section>
@@ -229,7 +229,7 @@ export default function SprintsPage() {
                <div className="space-y-4">
                  <h2 className="text-4xl font-[1000] text-main uppercase tracking-tight">No Active Sprint</h2>
                  <p className="text-sm text-muted font-bold uppercase tracking-[0.2em] max-w-md mx-auto leading-relaxed">
-                   There is currently no active mission for this project. Head to the <span className="text-blue-600">Backlog</span> to plan your next execution cycle.
+                   There is currently no active sprint for this project. Head to the <span className="text-blue-600">Backlog</span> to plan your next sprint.
                  </p>
                </div>
                <button 
@@ -253,7 +253,7 @@ export default function SprintsPage() {
                     <div className="flex items-center gap-3">
                         <span className="bg-emerald-600/10 text-emerald-600 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest border border-emerald-600/20 flex items-center gap-1.5 animate-pulse">
                            <Activity className="w-3 h-3 fill-current" />
-                           Currently Deploying
+                           Active Sprint
                         </span>
                     </div>
                     <h2 className="text-4xl font-black text-main uppercase tracking-tight">{sprint.name}</h2>
@@ -269,7 +269,7 @@ export default function SprintsPage() {
                       className="h-11 px-6 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-black uppercase tracking-widest transition-all shadow-lg shadow-emerald-600/20 active:scale-95 flex items-center justify-center gap-2"
                      >
                         <CheckCircle2 className="w-4 h-4" />
-                        Complete Mission
+                        Complete Sprint
                      </button>
                   </div>
                 </div>
@@ -329,8 +329,8 @@ export default function SprintsPage() {
                      <Target className="w-48 h-48" />
                   </div>
                   <div className="relative z-10 space-y-4">
-                     <h3 className="text-[11px] font-black uppercase tracking-[0.3em] opacity-80">Sprint Directive</h3>
-                     <h2 className="text-2xl font-black max-w-2xl leading-tight uppercase tracking-tight">{sprint.goal || `Focus on achieving 100% mission stability before the final production cut-off on ${format(new Date(sprint.endDate), 'MMMM do')}.`}</h2>
+                     <h3 className="text-[11px] font-black uppercase tracking-[0.3em] opacity-80">Sprint Goal</h3>
+                     <h2 className="text-2xl font-black max-w-2xl leading-tight uppercase tracking-tight">{sprint.goal || `Complete all planned work before the sprint ends on ${format(new Date(sprint.endDate), 'MMMM do')}.`}</h2>
                      <div className="flex items-center gap-6 mt-4">
                         <div className="flex -space-x-2">
                            {members.slice(0, 5).map((m: any, i: number) => (
@@ -345,7 +345,7 @@ export default function SprintsPage() {
                              <div className="w-8 h-8 rounded-full border-2 border-indigo-700 bg-indigo-900/40 flex items-center justify-center text-[10px] font-black">+{members.length - 5}</div>
                            )}
                         </div>
-                        <p className="text-xs font-bold opacity-70">Total {members.length} members deployed</p>
+                        <p className="text-xs font-bold opacity-70">Total {members.length} members assigned</p>
                      </div>
                   </div>
               </section>
@@ -357,10 +357,10 @@ export default function SprintsPage() {
               <div className="flex items-center justify-between">
                  <h3 className="text-sm font-black uppercase tracking-widest text-main flex items-center gap-2">
                     <Layers className="w-4 h-4 text-blue-600" />
-                    Operational History
+                    Sprint History
                  </h3>
                  <div className="text-[10px] font-black text-muted uppercase tracking-widest">
-                    Showing {allSprints.length} Total Missions
+                    Showing {allSprints.length} Total Sprints
                  </div>
               </div>
 
@@ -437,7 +437,7 @@ export default function SprintsPage() {
                    <table className="w-full text-left border-collapse">
                       <thead className="bg-blue-600/10 border-b-2 border-blue-600/20 text-[11px] font-black uppercase tracking-[0.2em] text-blue-500">
                          <tr>
-                            <th className="px-8 py-5">Mission Codename</th>
+                            <th className="px-8 py-5">Sprint Name</th>
                             <th className="px-6 py-5">Status</th>
                             <th className="px-6 py-5">Velocity</th>
                             <th className="px-6 py-5">Objective Summary</th>
@@ -474,7 +474,7 @@ export default function SprintsPage() {
                                   <p className="text-xs font-black text-main">{s.ticketCount} <span className="text-[10px] text-muted">Units</span></p>
                                </td>
                                <td className="px-6 py-6 max-w-xs">
-                                  <p className="text-[10px] font-bold text-muted uppercase leading-relaxed line-clamp-1">{s.goal || 'MISSION OBJECTIVE UNKNOWN'}</p>
+                                  <p className="text-[10px] font-bold text-muted uppercase leading-relaxed line-clamp-1">{s.goal || 'No goal set'}</p>
                                </td>
                                <td className="px-6 py-6">
                                   <p className="text-[10px] font-bold text-main uppercase tracking-tight">{format(new Date(s.startDate), 'MMM dd')} - {format(new Date(s.endDate), 'MMM dd, yyyy')}</p>

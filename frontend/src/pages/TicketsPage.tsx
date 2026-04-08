@@ -290,7 +290,7 @@ export default function TicketsPage() {
             <section className="flex flex-wrap gap-4 animate-in fade-in slide-in-from-bottom-2 duration-500">
                {[
                  { label: 'Total Assigned', val: tickets.length, icon: Target, color: 'text-blue-600' },
-                 { label: 'Overdue Mission', val: tickets.filter(t => t.dueDate && isPast(new Date(t.dueDate)) && !isToday(new Date(t.dueDate)) && t.status !== 'DONE').length, icon: AlertTriangle, color: 'text-red-600' },
+                 { label: 'Overdue', val: tickets.filter(t => t.dueDate && isPast(new Date(t.dueDate)) && !isToday(new Date(t.dueDate)) && t.status !== 'DONE').length, icon: AlertTriangle, color: 'text-red-600' },
                  { label: 'Critical / High', val: tickets.filter(t => t.priority === 'CRITICAL' || t.priority === 'HIGH' || t.priority === 'FIRST').length, icon: Flame, color: 'text-orange-600' },
                  { label: 'In Progress', val: tickets.filter(t => (t.status || '').toUpperCase() === 'IN PROGRESS').length, icon: Activity, color: 'text-blue-500' },
                  { label: 'Completed', val: tickets.filter(t => (t.status || '').toUpperCase() === 'DONE').length, icon: ShieldCheck, color: 'text-emerald-500' },
@@ -348,7 +348,7 @@ export default function TicketsPage() {
                         value={filterSprint}
                         onChange={(e) => setFilterSprint(e.target.value)}
                       >
-                        <option value="">Any Mission</option>
+                        <option value="">Any Sprint</option>
                         {projectSprints.map(s => (
                           <option key={s._id} value={s._id}>{s.name}</option>
                         ))}
@@ -536,7 +536,7 @@ export default function TicketsPage() {
                      <thead className="bg-slate-800 border-b border-white/5 text-[11px] font-black uppercase tracking-widest text-white/40">
                        <tr>
                          <th className="px-6 py-5">Status</th>
-                         <th className="px-6 py-5">Mission Directive</th>
+                         <th className="px-6 py-5">Title</th>
                          <th className="px-6 py-5">Priority</th>
                          <th className="px-6 py-4">Scope</th>
                          <th className="px-6 py-4 text-right">Action</th>
@@ -586,7 +586,7 @@ export default function TicketsPage() {
                  <div className="w-16 h-16 bg-muted/10 rounded-full flex items-center justify-center mb-4 text-muted">
                    <CheckSquare className="w-8 h-8 opacity-20" />
                  </div>
-                 <p className="text-muted font-semibold uppercase tracking-widest text-[10px]">No missions found in this sector</p>
+                 <p className="text-muted font-semibold uppercase tracking-widest text-[10px]">No tickets found matching your filters</p>
                </div>
              )}
           </section>

@@ -18,6 +18,7 @@ export interface IUser extends Document<string> {
   isVerified: any;
   memberships: IMembership[];
   avatarUrl?: string;
+  publicKey?: string;
   createdAt: Date;
   updatedAt: Date;
 }

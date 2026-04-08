@@ -4,66 +4,322 @@ import { User } from '../models/User';
 import { CustomError } from '../utils/CustomError';
 import { HTTP_STATUS } from '../constants';
 
+const MAX_GROUP_MEMBERS = 30;
+const MAX_WORDS = 10000;
+const POPULATE_MEMBERS = 'firstName lastName email avatarUrl';
+
+// ─── HELPERS ────────────────────────────────────────────────
+const assertMember = (chat: any, userId: string) => {
+  const members = chat.members.map((m: any) => String(m._id || m));
+  if (!members.includes(String(userId))) {
+    throw new CustomError('Access denied: not a member of this chat', HTTP_STATUS.FORBIDDEN);
+  }
+};
+
+const assertNotDeletedFor = (chat: any, userId: string) => {
+  if (chat.deletedFor?.includes(String(userId))) {
+    throw new CustomError('Chat not found', HTTP_STATUS.NOT_FOUND);
+  }
+};
+
+// ─── GET CHATS (only chats user is member of, excluding deletedFor) ──
 export const getChatsService = async (orgId: string, userId: string) => {
   return await Chat.find({
     organizationId: orgId,
-    members: { $in: [userId] }
+    members: { $in: [userId] },
+    deletedFor: { $nin: [userId] }
   })
-  .populate('members', 'firstName lastName email avatar')
-  .sort({ updatedAt: -1 });
+  .populate('members', POPULATE_MEMBERS)
+  .sort({ lastMessageAt: -1, updatedAt: -1 });
 };
 
-export const createChatService = async (data: any, creatorId: string, orgId: string) => {
-  const { members, type, name, projectId } = data;
-  
-  // For DIRECT chats, check if one already exists between these 2 users
-  if (type === 'DIRECT' && members.length === 2) {
-    const existing = await Chat.findOne({
-      organizationId: orgId,
-      type: 'DIRECT',
-      members: { $all: members }
-    }).populate('members', 'firstName lastName email avatar');
-    
-    if (existing) return existing;
+// ─── CREATE DIRECT CHAT ──────────────────────────────────────
+export const createDirectChatService = async (targetUserId: string, creatorId: string, orgId: string) => {
+  if (String(targetUserId) === String(creatorId)) {
+    throw new CustomError('Cannot chat with yourself', HTTP_STATUS.BAD_REQUEST);
+  }
+
+  // Verify target user exists in same org
+  const targetUser = await User.findById(targetUserId);
+  if (!targetUser) throw new CustomError('User not found', HTTP_STATUS.NOT_FOUND);
+  const inOrg = targetUser.memberships?.some((m: any) => String(m.organizationId) === String(orgId));
+  if (!inOrg) throw new CustomError('User not in your organization', HTTP_STATUS.FORBIDDEN);
+
+  // Check existing direct chat (re-activate if deletedFor)
+  const members = [String(creatorId), String(targetUserId)];
+  const existing = await Chat.findOne({
+    organizationId: orgId,
+    type: 'DIRECT',
+    members: { $all: members, $size: 2 }
+  });
+
+  if (existing) {
+    // Re-activate for this user if they had deleted it
+    if (existing.deletedFor?.includes(String(creatorId))) {
+      existing.deletedFor = existing.deletedFor.filter((id: string) => id !== String(creatorId));
+      await existing.save();
+    }
+    return await existing.populate('members', POPULATE_MEMBERS);
   }
 
   const newChat = await Chat.create({
     organizationId: orgId,
     members,
-    type,
-    name,
-    projectId,
-    createdBy: creatorId
+    type: 'DIRECT',
+    createdBy: creatorId,
+    deletedFor: []
   });
 
-  return await newChat.populate('members', 'firstName lastName email avatar');
+  return await newChat.populate('members', POPULATE_MEMBERS);
 };
 
-export const getMessagesService = async (chatId: string, limit: number = 50, skip: number = 0) => {
-  return await Message.find({ chatId, isDeleted: false })
-    .sort({ createdAt: -1 })
-    .skip(skip)
-    .limit(limit)
-    .populate('replyTo');
+// ─── CREATE GROUP CHAT ───────────────────────────────────────
+export const createGroupChatService = async (data: any, creatorId: string, orgId: string) => {
+  const { name, members, projectId } = data;
+
+  if (!name?.trim()) throw new CustomError('Group name is required', HTTP_STATUS.BAD_REQUEST);
+
+  const allMembers = [...new Set([String(creatorId), ...members.map(String)])];
+  if (allMembers.length > MAX_GROUP_MEMBERS) {
+    throw new CustomError(`Group cannot exceed ${MAX_GROUP_MEMBERS} members`, HTTP_STATUS.BAD_REQUEST);
+  }
+  if (allMembers.length < 2) {
+    throw new CustomError('Group must have at least 2 members', HTTP_STATUS.BAD_REQUEST);
+  }
+
+  // Verify all members are in the org
+  const users = await User.find({ _id: { $in: allMembers } });
+  for (const uid of allMembers) {
+    const u = users.find((usr: any) => String(usr._id) === uid);
+    if (!u) throw new CustomError(`User ${uid} not found`, HTTP_STATUS.NOT_FOUND);
+    const inOrg = u.memberships?.some((m: any) => String(m.organizationId) === String(orgId));
+    if (!inOrg) throw new CustomError(`User ${uid} not in organization`, HTTP_STATUS.FORBIDDEN);
+  }
+
+  const newChat = await Chat.create({
+    organizationId: orgId,
+    members: allMembers,
+    type: 'GROUP',
+    name: name.trim(),
+    projectId: projectId || undefined,
+    admin: creatorId,
+    createdBy: creatorId,
+    deletedFor: []
+  });
+
+  return await newChat.populate('members', POPULATE_MEMBERS);
 };
 
+// ─── GET MESSAGES (with membership + deletedFor validation) ──
+export const getMessagesService = async (chatId: string, userId: string, limit: number = 50, skip: number = 0) => {
+  const chat = await Chat.findById(chatId);
+  if (!chat) throw new CustomError('Chat not found', HTTP_STATUS.NOT_FOUND);
+  assertMember(chat, userId);
+
+  return await Message.find({
+    chatId,
+    isDeleted: false,
+    deletedFor: { $nin: [userId] }
+  })
+  .sort({ createdAt: -1 })
+  .skip(skip)
+  .limit(limit)
+  .populate('replyTo');
+};
+
+// ─── DELETE MESSAGE (soft delete - shows "Message deleted") ──
 export const deleteMessageService = async (messageId: string, userId: string) => {
   const message = await Message.findById(messageId);
   if (!message) throw new CustomError('Message not found', HTTP_STATUS.NOT_FOUND);
-  if (String(message.senderId) !== String(userId)) throw new CustomError('Unauthorized', HTTP_STATUS.FORBIDDEN);
-  
+  if (String(message.senderId) !== String(userId)) {
+    throw new CustomError('Only sender can delete a message', HTTP_STATUS.FORBIDDEN);
+  }
+
   message.isDeleted = true;
+  message.message = '';
+  message.mediaUrl = undefined;
   await message.save();
   return message;
 };
 
-export const editMessageService = async (messageId: string, text: string, userId: string) => {
+// ─── EDIT MESSAGE (only sender) ─────────────────────────────
+export const editMessageService = async (messageId: string, editData: any, userId: string) => {
   const message = await Message.findById(messageId);
   if (!message) throw new CustomError('Message not found', HTTP_STATUS.NOT_FOUND);
-  if (String(message.senderId) !== String(userId)) throw new CustomError('Unauthorized', HTTP_STATUS.FORBIDDEN);
-  
+  if (String(message.senderId) !== String(userId)) {
+    throw new CustomError('Only sender can edit a message', HTTP_STATUS.FORBIDDEN);
+  }
+  if (message.isDeleted) throw new CustomError('Cannot edit deleted message', HTTP_STATUS.BAD_REQUEST);
+
+  const text = editData.text;
+
+  // Word limit validation (skip for encrypted content)
+  if (!editData.encrypted && text) {
+    const wordCount = text.split(/\s+/).filter(Boolean).length;
+    if (wordCount > MAX_WORDS) {
+      throw new CustomError(`Message exceeds ${MAX_WORDS} word limit`, HTTP_STATUS.BAD_REQUEST);
+    }
+  }
+
   message.message = text;
   message.isEdited = true;
+
+  // E2E: Update encryption fields if present
+  if (editData.encrypted) {
+    message.encrypted = true;
+    message.iv = editData.iv;
+    message.encryptedKeys = editData.encryptedKeys;
+  }
+
   await message.save();
   return message;
+};
+
+// ─── DELETE CONVERSATION (per-user, local only — other user keeps it) ──
+export const deleteConversationService = async (chatId: string, userId: string) => {
+  const chat = await Chat.findById(chatId);
+  if (!chat) throw new CustomError('Chat not found', HTTP_STATUS.NOT_FOUND);
+  assertMember(chat, userId);
+
+  // Add userId to deletedFor on chat
+  if (!chat.deletedFor.includes(String(userId))) {
+    chat.deletedFor.push(String(userId));
+    await chat.save();
+  }
+
+  // Mark all messages as deletedFor this user
+  await Message.updateMany(
+    { chatId, deletedFor: { $nin: [userId] } },
+    { $push: { deletedFor: userId } }
+  );
+
+  return { success: true };
+};
+
+// ─── GROUP: ADD MEMBERS ─────────────────────────────────────
+export const addGroupMembersService = async (chatId: string, memberIds: string[], userId: string, orgId: string) => {
+  const chat = await Chat.findById(chatId);
+  if (!chat) throw new CustomError('Chat not found', HTTP_STATUS.NOT_FOUND);
+  if (chat.type !== 'GROUP') throw new CustomError('Not a group chat', HTTP_STATUS.BAD_REQUEST);
+  if (String(chat.admin) !== String(userId)) {
+    throw new CustomError('Only admin can add members', HTTP_STATUS.FORBIDDEN);
+  }
+
+  const newMembers = memberIds.filter((id: string) => !chat.members.includes(id));
+  if (chat.members.length + newMembers.length > MAX_GROUP_MEMBERS) {
+    throw new CustomError(`Group cannot exceed ${MAX_GROUP_MEMBERS} members`, HTTP_STATUS.BAD_REQUEST);
+  }
+
+  // Verify new members are in org
+  for (const mid of newMembers) {
+    const u = await User.findById(mid);
+    if (!u) throw new CustomError(`User ${mid} not found`, HTTP_STATUS.NOT_FOUND);
+    const inOrg = u.memberships?.some((m: any) => String(m.organizationId) === String(orgId));
+    if (!inOrg) throw new CustomError(`User ${mid} not in organization`, HTTP_STATUS.FORBIDDEN);
+  }
+
+  chat.members.push(...newMembers);
+  // Remove from deletedFor if re-added
+  chat.deletedFor = chat.deletedFor.filter((id: string) => !newMembers.includes(id));
+  await chat.save();
+
+  return await chat.populate('members', POPULATE_MEMBERS);
+};
+
+// ─── GROUP: REMOVE MEMBER ───────────────────────────────────
+export const removeGroupMemberService = async (chatId: string, targetId: string, userId: string) => {
+  const chat = await Chat.findById(chatId);
+  if (!chat) throw new CustomError('Chat not found', HTTP_STATUS.NOT_FOUND);
+  if (chat.type !== 'GROUP') throw new CustomError('Not a group chat', HTTP_STATUS.BAD_REQUEST);
+  if (String(chat.admin) !== String(userId)) {
+    throw new CustomError('Only admin can remove members', HTTP_STATUS.FORBIDDEN);
+  }
+  if (String(targetId) === String(chat.admin)) {
+    throw new CustomError('Admin cannot be removed. Transfer admin first.', HTTP_STATUS.BAD_REQUEST);
+  }
+
+  chat.members = chat.members.filter((m: string) => String(m) !== String(targetId));
+  await chat.save();
+
+  return await chat.populate('members', POPULATE_MEMBERS);
+};
+
+// ─── GROUP: EXIT ────────────────────────────────────────────
+export const exitGroupService = async (chatId: string, userId: string) => {
+  const chat = await Chat.findById(chatId);
+  if (!chat) throw new CustomError('Chat not found', HTTP_STATUS.NOT_FOUND);
+  if (chat.type !== 'GROUP') throw new CustomError('Not a group chat', HTTP_STATUS.BAD_REQUEST);
+  assertMember(chat, userId);
+
+  // If admin is leaving, transfer to next member
+  if (String(chat.admin) === String(userId)) {
+    const remaining = chat.members.filter((m: string) => String(m) !== String(userId));
+    if (remaining.length > 0) {
+      chat.admin = remaining[0];
+    }
+  }
+
+  chat.members = chat.members.filter((m: string) => String(m) !== String(userId));
+
+  // If no members left, delete the chat entirely
+  if (chat.members.length === 0) {
+    await Chat.findByIdAndDelete(chatId);
+    await Message.deleteMany({ chatId });
+    return { deleted: true };
+  }
+
+  await chat.save();
+  return await chat.populate('members', POPULATE_MEMBERS);
+};
+
+// ─── GROUP: TRANSFER ADMIN ──────────────────────────────────
+export const transferAdminService = async (chatId: string, newAdminId: string, userId: string) => {
+  const chat = await Chat.findById(chatId);
+  if (!chat) throw new CustomError('Chat not found', HTTP_STATUS.NOT_FOUND);
+  if (chat.type !== 'GROUP') throw new CustomError('Not a group chat', HTTP_STATUS.BAD_REQUEST);
+  if (String(chat.admin) !== String(userId)) {
+    throw new CustomError('Only current admin can transfer admin role', HTTP_STATUS.FORBIDDEN);
+  }
+  if (!chat.members.map(String).includes(String(newAdminId))) {
+    throw new CustomError('New admin must be a group member', HTTP_STATUS.BAD_REQUEST);
+  }
+
+  chat.admin = newAdminId;
+  await chat.save();
+
+  return await chat.populate('members', POPULATE_MEMBERS);
+};
+
+// ─── GROUP: DELETE (only when 1 member left — the admin) ────
+export const deleteGroupService = async (chatId: string, userId: string) => {
+  const chat = await Chat.findById(chatId);
+  if (!chat) throw new CustomError('Chat not found', HTTP_STATUS.NOT_FOUND);
+  if (chat.type !== 'GROUP') throw new CustomError('Not a group chat', HTTP_STATUS.BAD_REQUEST);
+  if (String(chat.admin) !== String(userId)) {
+    throw new CustomError('Only admin can delete the group', HTTP_STATUS.FORBIDDEN);
+  }
+  if (chat.members.length > 1) {
+    throw new CustomError('Remove all members before deleting the group', HTTP_STATUS.BAD_REQUEST);
+  }
+
+  await Chat.findByIdAndDelete(chatId);
+  await Message.deleteMany({ chatId });
+
+  return { success: true };
+};
+
+// ─── GET CHAT BY ID (with membership validation) ────────────
+export const getChatByIdService = async (chatId: string, userId: string) => {
+  const chat = await Chat.findById(chatId).populate('members', POPULATE_MEMBERS);
+  if (!chat) throw new CustomError('Chat not found', HTTP_STATUS.NOT_FOUND);
+  assertMember(chat, userId);
+  assertNotDeletedFor(chat, userId);
+  return chat;
+};
+
+// ─── CLEANUP: Delete messages older than 30 days from MongoDB ──
+export const cleanupOldMessagesService = async () => {
+  const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+  const result = await Message.deleteMany({ createdAt: { $lt: thirtyDaysAgo } });
+  return result.deletedCount;
 };

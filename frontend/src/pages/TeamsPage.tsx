@@ -222,11 +222,16 @@ export default function TeamsPage() {
         <Navbar />
 
         <div className="flex-1 overflow-y-auto custom-scrollbar">
-          <div className="px-6 py-5 border-b border-main bg-card flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
-            <div className="space-y-4 w-full lg:w-auto">
-              <div>
-                <h1 className="text-xl font-bold text-main tracking-tight uppercase italic">{orgName} Mission Control</h1>
-                <p className="text-muted text-xs mt-0.5 uppercase tracking-widest font-black opacity-40 italic">Personnel & Deployment Protocols</p>
+          <div className="px-10 py-8 border-b border-main bg-card flex flex-col lg:flex-row justify-between items-start lg:items-center gap-6">
+            <div className="space-y-5 w-full lg:w-auto">
+              <div className="space-y-1">
+                <h1 className="text-4xl font-black text-main flex items-center gap-4 tracking-tight">
+                  <div className="w-12 h-12 bg-blue-600 rounded-2xl flex items-center justify-center text-white shadow-xl shadow-blue-600/20">
+                    <Users className="w-6 h-6" />
+                  </div>
+                  TEAMS
+                </h1>
+                <p className="text-sm text-muted font-bold uppercase tracking-[0.2em] ml-16 opacity-60">{orgName} — Members, Squads & Invitations</p>
               </div>
               
               <div className="flex items-center gap-1 p-1 bg-input border border-main rounded-xl w-fit">
@@ -235,7 +240,7 @@ export default function TeamsPage() {
                   className={`px-4 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all flex items-center gap-2 ${activeTab === 'TEAM' ? 'bg-card text-blue-500 shadow-sm border border-main' : 'text-muted hover:text-main'}`}
                 >
                   <Users className="w-3.5 h-3.5" />
-                  Base Personnel ({activeCount})
+                  Team Members ({activeCount})
                 </button>
                 <button
                   onClick={() => setActiveTab('SQUADS')}
@@ -249,7 +254,7 @@ export default function TeamsPage() {
                   className={`px-4 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all flex items-center gap-2 ${activeTab === 'INVITES' ? 'bg-card text-blue-500 shadow-sm border border-main' : 'text-muted hover:text-main'}`}
                 >
                   <Clock3 className="w-3.5 h-3.5" />
-                  Sector Invites ({pendingCount})
+                  Pending Invites ({pendingCount})
                 </button>
               </div>
             </div>
@@ -266,77 +271,101 @@ export default function TeamsPage() {
           </div>
 
           {showInvite && (
-            <div className="px-6 py-3 border-b border-main bg-card">
-              {inviteSuccess && (
-                <div className="p-2 bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 rounded-lg text-xs font-semibold mb-2 flex items-center gap-2">
-                  <CheckCircle2 className="w-3.5 h-3.5" /> {inviteSuccess}
+            <div className="p-6 bg-card border-b border-main">
+              <div className="max-w-3xl border border-main rounded-2xl p-6 bg-input/30 relative overflow-hidden">
+                <div className="absolute top-0 right-0 p-8 opacity-5">
+                   <UserPlus className="w-32 h-32 rotate-12" />
                 </div>
-              )}
-              {inviteError && (
-                <div className="p-2 bg-red-500/10 border border-red-500/20 text-red-600 rounded-lg text-xs font-semibold mb-2 flex items-center gap-2">
-                  <AlertCircle className="w-3.5 h-3.5" /> {inviteError}
+                
+                <h3 className="text-sm font-black text-main uppercase tracking-widest mb-1 flex items-center gap-2">
+                   <Mail className="w-4 h-4 text-blue-500" /> Invite New Member
+                </h3>
+                <p className="text-[10px] font-bold text-muted uppercase tracking-widest mb-6 max-w-lg leading-relaxed">
+                   Add a new person to your organization. They will receive an email with instructions on how to join the workspace.
+                </p>
+
+                {inviteSuccess && (
+                  <div className="p-3 bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 rounded-xl text-xs font-bold mb-4 flex items-center gap-2 animate-in fade-in slide-in-from-top-2">
+                    <CheckCircle2 className="w-4 h-4" /> {inviteSuccess}
+                  </div>
+                )}
+                {inviteError && (
+                  <div className="p-3 bg-red-500/10 border border-red-500/20 text-red-600 rounded-xl text-xs font-bold mb-4 flex items-center gap-2 animate-in fade-in slide-in-from-top-2">
+                    <AlertCircle className="w-4 h-4" /> {inviteError}
+                  </div>
+                )}
+
+                <form onSubmit={handleInvite} className="flex flex-col md:flex-row items-end gap-3 relative z-10 w-full">
+                  <div className="flex-1 w-full relative">
+                    <label className="text-[10px] font-black uppercase tracking-widest text-muted mb-1.5 block">Business Email</label>
+                    <div className="relative">
+                      <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                      <input
+                        type="email"
+                        placeholder="e.g. alex@company.com"
+                        className="w-full pl-9 pr-3 h-10 bg-card border border-main rounded-xl text-sm text-main focus:outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/5 transition-all font-semibold"
+                        value={inviteEmail}
+                        onChange={(e) => setInviteEmail(e.target.value)}
+                        required
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex-1 w-full relative">
+                    <label className="text-[10px] font-black uppercase tracking-widest text-muted mb-1.5 block">Job Title / Designation</label>
+                    <div className="relative">
+                      <Briefcase className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                      <input
+                        type="text"
+                        placeholder="e.g. Product Manager"
+                        className="w-full pl-9 pr-3 h-10 bg-card border border-main rounded-xl text-sm text-main focus:outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/5 transition-all font-semibold"
+                        value={inviteDesignation}
+                        onChange={(e) => setInviteDesignation(e.target.value)}
+                        required
+                      />
+                    </div>
+                  </div>
+
+                  <div className="w-full md:w-[140px] relative">
+                    <label className="text-[10px] font-black uppercase tracking-widest text-muted mb-1.5 block">Role</label>
+                    <div className="relative">
+                      <select
+                        value={inviteRole}
+                        onChange={(e) => setInviteRole(e.target.value)}
+                        className="w-full px-3 h-10 bg-card border border-main rounded-xl text-xs text-main focus:outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/5 appearance-none cursor-pointer font-bold"
+                      >
+                        <option value="MEMBER">Member</option>
+                        <option value="ADMIN">Admin</option>
+                        <option value="VIEWER">Viewer</option>
+                      </select>
+                      <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted pointer-events-none" />
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 w-full md:w-auto">
+                    <button
+                      type="submit"
+                      disabled={inviting || !inviteEmail.trim() || !inviteDesignation.trim()}
+                      className="h-10 px-6 bg-blue-600 text-white rounded-xl text-[11px] font-black uppercase tracking-widest hover:bg-blue-700 shadow-xl shadow-blue-600/20 transition-all disabled:opacity-50 flex-1 md:flex-none flex items-center justify-center gap-2 group hover:-translate-y-0.5"
+                    >
+                      {inviting ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Send Invite'}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setShowInvite(false)}
+                      className="h-10 w-10 flex items-center justify-center border border-main text-muted rounded-xl hover:text-red-500 hover:bg-red-500/10 hover:border-red-500/20 transition-all"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                </form>
+                
+                <div className="mt-4 flex items-center gap-1.5 bg-amber-500/10 border border-amber-500/20 text-amber-600 dark:text-amber-400 w-fit px-2.5 py-1.5 rounded-lg">
+                  <AlertCircle className="w-3.5 h-3.5" />
+                  <span className="text-[9px] font-black uppercase tracking-wider">Please use a business email address. Personal emails may be rejected.</span>
                 </div>
-              )}
-
-              <form onSubmit={handleInvite} className="flex flex-wrap items-center gap-2">
-                <div className="relative flex-1 min-w-[200px]">
-                  <Mail className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted" />
-                  <input
-                    type="email"
-                    placeholder="Business email"
-                    className="w-full pl-8 pr-2 h-9 bg-input border border-main rounded-lg text-xs text-main focus:outline-none focus:border-[var(--accent)]"
-                    value={inviteEmail}
-                    onChange={(e) => setInviteEmail(e.target.value)}
-                    required
-                  />
-                </div>
-
-                <div className="relative flex-1 min-w-[180px]">
-                  <Briefcase className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted" />
-                  <input
-                    type="text"
-                    placeholder="Designation"
-                    className="w-full pl-8 pr-2 h-9 bg-input border border-main rounded-lg text-xs text-main focus:outline-none focus:border-[var(--accent)]"
-                    value={inviteDesignation}
-                    onChange={(e) => setInviteDesignation(e.target.value)}
-                    required
-                  />
-                </div>
-
-                <div className="relative w-[120px]">
-                  <select
-                    value={inviteRole}
-                    onChange={(e) => setInviteRole(e.target.value)}
-                    className="w-full px-2 h-9 bg-input border border-main rounded-lg text-xs text-main focus:outline-none focus:border-[var(--accent)] appearance-none cursor-pointer"
-                  >
-                    <option value="MEMBER">Member</option>
-                    <option value="ADMIN">Admin</option>
-                    <option value="VIEWER">Viewer</option>
-                  </select>
-                  <ChevronDown className="absolute right-2 top-1/2 -translate-y-1/2 w-3 h-3 text-muted pointer-events-none" />
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={inviting || !inviteEmail.trim() || !inviteDesignation.trim()}
-                  className="h-9 px-4 bg-[var(--accent)] text-white rounded-lg text-xs font-bold hover:opacity-90 transition disabled:opacity-50 flex items-center justify-center gap-1.5"
-                >
-                  {inviting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : 'Send'}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setShowInvite(false)}
-                  className="h-9 w-9 flex items-center justify-center bg-input border border-main text-muted rounded-lg hover:text-red-500 transition"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </form>
-              
-              <p className="text-[10px] text-amber-600 dark:text-amber-400 mt-2 flex items-center gap-1">
-                <AlertCircle className="w-3 h-3" />
-                Please use a business email address. Personal emails (gmail, yahoo, etc.) may not be accepted.
-              </p>
+              </div>
             </div>
           )}
 
@@ -358,7 +387,7 @@ export default function TeamsPage() {
             {loading ? (
               <div className="flex flex-col items-center justify-center py-20 gap-3">
                 <Loader2 className="w-8 h-8 animate-spin text-blue-500" />
-                <p className="text-xs font-black uppercase tracking-widest text-muted">Scanning Sector Personnel...</p>
+                <p className="text-xs font-black uppercase tracking-widest text-muted">Loading team members...</p>
               </div>
             ) : activeTab === 'SQUADS' ? (
               <ProjectSquadsManager />
@@ -491,9 +520,12 @@ export default function TeamsPage() {
                 })}
 
                 {filteredEntries.length === 0 && (
-                  <div className="col-span-full py-16 flex flex-col items-center justify-center gap-3">
-                    <Users className="w-10 h-10 text-[var(--border-main)]" />
-                    <p className="text-sm text-muted font-medium">No team records found</p>
+                  <div className="col-span-full py-20 flex flex-col items-center justify-center text-center gap-4 opacity-50 bg-card/30 border border-dashed border-main rounded-3xl">
+                    <Users className="w-12 h-12 text-muted" />
+                    <div>
+                      <h3 className="text-sm font-black uppercase tracking-widest text-main">No Team Records Found</h3>
+                      <p className="text-[10px] font-bold uppercase text-muted mt-1">Try adjusting your filters or invite a new member.</p>
+                    </div>
                   </div>
                 )}
               </div>
@@ -563,11 +595,11 @@ const ProjectSquadsManager = () => {
                   {p.name[0]}
                 </div>
                 <div className="text-[10px] font-black uppercase text-blue-500 bg-blue-500/10 px-3 py-1 rounded-full border border-blue-500/20 italic tracking-widest">
-                  {p.members?.length || 0} OPERATIVES
+                  {p.members?.length || 0} MEMBERS
                 </div>
               </div>
               <h3 className="text-lg font-black text-main uppercase tracking-tight mb-2 group-hover:text-blue-500 transition-colors uppercase italic truncate">{p.name}</h3>
-              <p className="text-[10px] text-muted font-bold line-clamp-2 uppercase tracking-tight opacity-60 mb-4">{p.description || 'No sectoral objectives defined.'}</p>
+              <p className="text-[10px] text-muted font-bold line-clamp-2 uppercase tracking-tight opacity-60 mb-4">{p.description || 'No description.'}</p>
             </div>
             
             <button
@@ -575,7 +607,7 @@ const ProjectSquadsManager = () => {
               className="w-full h-11 bg-blue-600 text-white rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-blue-700 shadow-xl shadow-blue-600/30 transition-all flex items-center justify-center gap-2 group-hover:scale-[1.02] active:scale-95"
             >
               <ShieldCheck className="w-4 h-4" />
-              CONFIGURE SQUAD
+              Manage Team
             </button>
           </div>
         ))}
@@ -585,8 +617,8 @@ const ProjectSquadsManager = () => {
         <div className="py-20 flex flex-col items-center justify-center text-center gap-4 opacity-50 bg-card/30 border border-dashed border-main rounded-3xl">
           <Briefcase className="w-12 h-12 text-muted" />
           <div>
-             <h3 className="text-sm font-black uppercase tracking-widest">Project Matrix Empty</h3>
-             <p className="text-[10px] font-bold uppercase">Initialize a sector project to begin squad formation.</p>
+             <h3 className="text-sm font-black uppercase tracking-widest">No Projects Yet</h3>
+             <p className="text-[10px] font-bold uppercase">Create a project to start building teams.</p>
           </div>
         </div>
       )}

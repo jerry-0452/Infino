@@ -73,7 +73,7 @@ export default function AssignedToMePage() {
                  </div>
                  Assigned to me
                </h1>
-               <p className="text-sm text-muted mt-1">Focus on your personal missions and objectives.</p>
+               <p className="text-sm text-muted mt-1">Your tasks and assignments across all projects.</p>
             </div>
             <button
                onClick={() => setTicketModal(true)}
@@ -91,7 +91,7 @@ export default function AssignedToMePage() {
                   </div>
                   <div>
                     <p className="text-2xl font-black text-main">{stats.total}</p>
-                    <p className="text-xs font-bold text-muted uppercase tracking-widest">Active Missions</p>
+                    <p className="text-xs font-bold text-muted uppercase tracking-widest">Active Tasks</p>
                   </div>
               </div>
               <div className="bg-card border border-main p-6 rounded-3xl flex items-center gap-5 hover:border-red-500/50 transition-all group">

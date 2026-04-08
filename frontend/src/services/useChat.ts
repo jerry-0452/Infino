@@ -4,30 +4,147 @@ import { chatDb } from './chatDb';
 import api from './api';
 import { useAuthStore } from '../store/authStore';
 import { v4 as uuidv4 } from 'uuid';
+import {
+  generateKeyPair,
+  encryptDirectMessage,
+  decryptMessage,
+  encryptGroupMessage,
+  decryptGroupMessage,
+  decryptGroupKey,
+  rotateGroupKey
+} from './crypto';
+
+const MAX_WORDS = 10000;
+const TYPING_DEBOUNCE_MS = 500;
+const TYPING_STOP_DELAY_MS = 2000;
 
 export const useChat = (chatId?: string) => {
   const [messages, setMessages] = useState<any[]>([]);
   const [chats, setChats] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [typingUsers, setTypingUsers] = useState<string[]>([]);
-  
+  const [error, setError] = useState<string | null>(null);
+  const [e2eReady, setE2eReady] = useState(false);
+
   const { user, currentOrg } = useAuthStore();
   const socket = getSocket();
   const orgId = typeof currentOrg === 'string' ? currentOrg : (currentOrg as any)?._id;
   const ownerId = user?._id || '';
-
   const typingTimeoutRef = useRef<any>(null);
+  const typingDebounceRef = useRef<any>(null);
+  const isTypingRef = useRef(false);
+  const prevChatIdRef = useRef<string | undefined>(undefined);
+  const pendingMessagesRef = useRef<any[]>([]);
+  const privateKeyRef = useRef<string | null>(null);
+  const publicKeyRef = useRef<string | null>(null);
+  const publicKeyCacheRef = useRef<Map<string, string>>(new Map());
+  const groupKeyCacheRef = useRef<Map<string, string>>(new Map());
 
-  // 1. Fetch Chats List with Local-First Strategy
+  // ─── E2E: Initialize keys on mount ────────────────────────
+  useEffect(() => {
+    if (!ownerId) return;
+    const initKeys = async () => {
+      try {
+        let privKey = await chatDb.getPrivateKey(ownerId);
+        if (!privKey) {
+          const keyPair = await generateKeyPair();
+          privKey = keyPair.privateKey;
+          await chatDb.savePrivateKey(ownerId, privKey);
+          await api.put('/keys/public-key', { publicKey: keyPair.publicKey });
+          publicKeyRef.current = keyPair.publicKey;
+        } else {
+          const res: any = await api.get(`/keys/public-key/${ownerId}`);
+          if (res.success) publicKeyRef.current = res.data.publicKey;
+        }
+        privateKeyRef.current = privKey;
+        setE2eReady(true);
+      } catch (err) {
+        console.error('[E2E] Key init failed', err);
+        setE2eReady(true);
+      }
+    };
+    initKeys();
+  }, [ownerId]);
+
+  // ─── E2E: Fetch public key for a user (cached) ────────────
+  const getPublicKey = useCallback(async (userId: string): Promise<string | null> => {
+    const cached = publicKeyCacheRef.current.get(userId);
+    if (cached) return cached;
+    try {
+      const res: any = await api.get(`/keys/public-key/${userId}`);
+      if (res.success && res.data.publicKey) {
+        publicKeyCacheRef.current.set(userId, res.data.publicKey);
+        return res.data.publicKey;
+      }
+    } catch (err) {
+      console.error('[E2E] Failed to fetch public key for', userId);
+    }
+    return null;
+  }, []);
+
+  // ─── E2E: Get decrypted group AES key for a chat ──────────
+  const getGroupAESKey = useCallback(async (cid: string): Promise<string | null> => {
+    const cached = groupKeyCacheRef.current.get(cid);
+    if (cached) return cached;
+    if (!privateKeyRef.current) return null;
+    try {
+      let encKey = await chatDb.getGroupKey(cid, ownerId);
+      if (!encKey) {
+        const res: any = await api.get(`/keys/group-key/${cid}`);
+        if (res.success && res.data.encryptedKey) {
+          encKey = res.data.encryptedKey;
+          await chatDb.saveGroupKey(cid, ownerId, encKey!);
+        }
+      }
+      if (encKey) {
+        const decryptedKey = await decryptGroupKey(encKey, privateKeyRef.current);
+        groupKeyCacheRef.current.set(cid, decryptedKey);
+        return decryptedKey;
+      }
+    } catch (err) {
+      console.error('[E2E] Failed to get group key for chat', cid);
+    }
+    return null;
+  }, [ownerId]);
+
+  // ─── E2E: Decrypt a single message ────────────────────────
+  const decryptMsg = useCallback(async (msg: any): Promise<any> => {
+    if (!msg.encrypted || !privateKeyRef.current) return msg;
+    try {
+      if (msg.encryptedKeys) {
+        const myEncKey = msg.encryptedKeys[ownerId] || (msg.encryptedKeys instanceof Map ? msg.encryptedKeys.get(ownerId) : null);
+        if (myEncKey) {
+          const plaintext = await decryptMessage(msg.message, msg.iv, myEncKey, privateKeyRef.current);
+          return { ...msg, message: plaintext, _decrypted: true };
+        }
+      }
+      const chat = chats.find(c => c._id === msg.chatId);
+      if (chat?.type === 'GROUP') {
+        const groupKey = await getGroupAESKey(msg.chatId);
+        if (groupKey) {
+          const plaintext = await decryptGroupMessage(msg.message, msg.iv, groupKey);
+          return { ...msg, message: plaintext, _decrypted: true };
+        }
+      }
+    } catch (err) {
+      console.error('[E2E] Decrypt failed for message', msg._id || msg.tempId);
+    }
+    return { ...msg, message: '[Encrypted message]', _decryptFailed: true };
+  }, [ownerId, chats, getGroupAESKey]);
+
+  // ─── Fetch Chats (local-first, then server merge) ─────────
   const fetchChats = useCallback(async () => {
     if (!ownerId) return;
     try {
       const localChats = await chatDb.getChats(ownerId);
-      if (localChats.length > 0) setChats(localChats);
+      const deletedIds = await chatDb.getDeletedChatIds(ownerId);
+      const filtered = localChats.filter(c => !deletedIds.includes(c._id));
+      if (filtered.length > 0) setChats(filtered);
 
       const res: any = await api.get(`/chats?organizationId=${orgId}`);
       if (res.success) {
-        setChats(res.data);
+        const serverChats = res.data.filter((c: any) => !deletedIds.includes(c._id));
+        setChats(serverChats);
         await chatDb.saveChats(res.data, ownerId);
       }
     } catch (err) {
@@ -35,32 +152,24 @@ export const useChat = (chatId?: string) => {
     }
   }, [orgId, ownerId]);
 
-  // 2. Fetch Message History with Dynamic Merger (Core Requirement #6, #11)
+  // ─── Fetch Messages (local-first with server merge) ───────
   const fetchMessages = useCallback(async (cid: string) => {
     if (!ownerId) return;
     setLoading(true);
     try {
-      // 2a. Load instantly from IndexedDB (Core Requirement #12)
       const localMsgs = await chatDb.getMessages(cid, ownerId);
       setMessages(localMsgs);
 
-      // 2b. Fetch from Server and Merge (Source of Truth)
       const res: any = await api.get(`/chats/${cid}/messages?limit=100`);
       if (res.success) {
         const serverMsgs = res.data;
-        
+
         setMessages(prev => {
-          // Merge logic: use Map for O(1) deduplication by _id or tempId
           const mergedMap = new Map();
-          
-          // Add local ones first (including optimistic ones not yet on server)
           prev.forEach(m => mergedMap.set(m._id || m.tempId, m));
-          
-          // Overwrite with server source of truth
           serverMsgs.forEach((m: any) => mergedMap.set(m._id || m.tempId, m));
-          
           return Array.from(mergedMap.values())
-            .sort((a,b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+            .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
         });
 
         await chatDb.saveMessages(serverMsgs, ownerId);
@@ -72,101 +181,586 @@ export const useChat = (chatId?: string) => {
     }
   }, [ownerId]);
 
-  // 3. Send Message (Core Requirement #2, #10)
-  const sendMessage = useCallback((cid: string, text: string, type = 'TEXT', extras = {}) => {
-    if (!text.trim() && type === 'TEXT') return;
+  // ─── Send Message (with E2E encryption) ───────────────────
+  const sendMessage = useCallback(async (cid: string, text: string, type = 'TEXT', extras: any = {}) => {
+    if (type === 'TEXT') {
+      if (!text.trim()) return;
+      const wordCount = text.split(/\s+/).filter(Boolean).length;
+      if (wordCount > MAX_WORDS) {
+        setError(`Message exceeds ${MAX_WORDS} word limit`);
+        return;
+      }
+    }
 
+    setError(null);
     const tempId = uuidv4();
-    const payload = {
+
+    // Find current chat for encryption context
+    const currentChat = chats.find(c => c._id === cid);
+    let encryptedPayload: any = {};
+
+    // E2E: Encrypt text messages
+    if (type === 'TEXT' && text && privateKeyRef.current && publicKeyRef.current && currentChat) {
+      try {
+        if (currentChat.type === 'DIRECT') {
+          const otherMember = currentChat.members?.find((m: any) => String(m._id || m) !== ownerId);
+          const otherUserId = otherMember?._id || otherMember;
+          if (otherUserId) {
+            const otherPubKey = await getPublicKey(otherUserId);
+            if (otherPubKey && publicKeyRef.current) {
+              const result = await encryptDirectMessage(text, otherPubKey, publicKeyRef.current);
+              encryptedPayload = {
+                encrypted: true,
+                message: result.encryptedMessage,
+                iv: result.iv,
+                encryptedKeys: {
+                  [otherUserId]: result.encryptedKeyForReceiver,
+                  [ownerId]: result.encryptedKeyForSender
+                }
+              };
+            }
+          }
+        } else if (currentChat.type === 'GROUP') {
+          const groupKey = await getGroupAESKey(cid);
+          if (groupKey) {
+            const result = await encryptGroupMessage(text, groupKey);
+            encryptedPayload = {
+              encrypted: true,
+              message: result.encryptedMessage,
+              iv: result.iv
+            };
+          }
+        }
+      } catch (err) {
+        console.error('[E2E] Encryption failed, sending unencrypted', err);
+      }
+    }
+
+    const payload: any = {
       chatId: cid,
       senderId: user?._id,
       senderName: `${user?.firstName} ${user?.lastName}`,
-      message: text,
+      message: encryptedPayload.encrypted ? encryptedPayload.message : text,
       type,
       tempId,
-      createdAt: new Date().toISOString(),
-      ...extras
+      mediaUrl: extras.mediaUrl,
+      fileName: extras.fileName,
+      fileSize: extras.fileSize,
+      tags: extras.tags || [],
+      links: extras.links || [],
+      replyTo: extras.replyTo,
+      isEdited: false,
+      isDeleted: false,
+      encrypted: !!encryptedPayload.encrypted,
+      iv: encryptedPayload.iv,
+      encryptedKeys: encryptedPayload.encryptedKeys,
+      createdAt: new Date().toISOString()
     };
 
-    // Optimistic Update (Instant Visibility)
-    setMessages(prev => [payload, ...prev]);
-    chatDb.saveMessage(payload, ownerId);
+    // Optimistic update (show plaintext locally)
+    const localMsg = { ...payload, message: text, _decrypted: true };
+    setMessages(prev => [localMsg, ...prev]);
+    chatDb.saveMessage(localMsg, ownerId);
 
-    // Socket Emit
-    socket.emit('chat:send', payload);
-  }, [user, socket, ownerId]);
+    // FIX #8: Socket emit with ACK + retry on failure
+    const emitWithRetry = (attempt = 0) => {
+      if (!socket.connected && attempt < 3) {
+        pendingMessagesRef.current.push(payload);
+        return;
+      }
+      socket.emit('chat:send', payload, (ack: any) => {
+        if (ack?.error) {
+          setError(ack.error === 'rate_limited' ? 'Too many messages. Please wait.' : ack.error);
+        }
+        pendingMessagesRef.current = pendingMessagesRef.current.filter(p => p.tempId !== payload.tempId);
+      });
+    };
+    emitWithRetry();
+  }, [user, socket, ownerId, chats, getPublicKey, getGroupAESKey]);
 
-  // 4. Typing Indicators logic
-  const sendTypingStatus = useCallback((isTyping: boolean) => {
+  // ─── Edit Message (re-encrypts if encrypted) ──────────────
+  const editMessage = useCallback(async (messageId: string, newText: string) => {
+    try {
+      const wordCount = newText.split(/\s+/).filter(Boolean).length;
+      if (wordCount > MAX_WORDS) {
+        setError(`Message exceeds ${MAX_WORDS} word limit`);
+        return;
+      }
+
+      // Find the original message to check if it was encrypted
+      const origMsg = messages.find(m => m._id === messageId);
+      let editPayload: any = { text: newText };
+      let socketPayload: any = { chatId, messageId, text: newText, senderId: user?._id };
+
+      if (origMsg?.encrypted && privateKeyRef.current && publicKeyRef.current) {
+        try {
+          const currentChat = chats.find(c => c._id === chatId);
+          if (currentChat?.type === 'DIRECT') {
+            const otherMember = currentChat.members?.find((m: any) => String(m._id || m) !== ownerId);
+            const otherUserId = otherMember?._id || otherMember;
+            if (otherUserId) {
+              const otherPubKey = await getPublicKey(otherUserId);
+              if (otherPubKey) {
+                const result = await encryptDirectMessage(newText, otherPubKey, publicKeyRef.current!);
+                editPayload = { text: result.encryptedMessage, encrypted: true, iv: result.iv, encryptedKeys: { [otherUserId]: result.encryptedKeyForReceiver, [ownerId]: result.encryptedKeyForSender } };
+                socketPayload = { ...socketPayload, text: result.encryptedMessage, encrypted: true, iv: result.iv, encryptedKeys: editPayload.encryptedKeys };
+              }
+            }
+          } else if (currentChat?.type === 'GROUP') {
+            const groupKey = await getGroupAESKey(chatId!);
+            if (groupKey) {
+              const result = await encryptGroupMessage(newText, groupKey);
+              editPayload = { text: result.encryptedMessage, encrypted: true, iv: result.iv };
+              socketPayload = { ...socketPayload, text: result.encryptedMessage, encrypted: true, iv: result.iv };
+            }
+          }
+        } catch (err) {
+          console.error('[E2E] Re-encryption on edit failed', err);
+        }
+      }
+
+      const res: any = await api.patch(`/chats/messages/${messageId}`, editPayload);
+      if (res.success) {
+        setMessages(prev => prev.map(m =>
+          (m._id === messageId) ? { ...m, message: newText, isEdited: true, _decrypted: true } : m
+        ));
+        await chatDb.updateMessage(messageId, { message: newText, isEdited: true, _decrypted: true });
+
+        if (chatId) {
+          socket.emit('chat:edit', socketPayload);
+        }
+      }
+    } catch (err) {
+      console.error('Edit message failed', err);
+    }
+  }, [chatId, socket, user, messages, chats, ownerId, getPublicKey, getGroupAESKey]);
+
+  // ─── Delete Message (soft) ────────────────────────────────
+  const deleteMessage = useCallback(async (messageId: string) => {
+    try {
+      const res: any = await api.delete(`/chats/messages/${messageId}`);
+      if (res.success) {
+        setMessages(prev => prev.map(m =>
+          (m._id === messageId) ? { ...m, isDeleted: true, message: '' } : m
+        ));
+        await chatDb.updateMessage(messageId, { isDeleted: true, message: '' });
+
+        if (chatId) {
+          socket.emit('chat:delete', { chatId, messageId, senderId: user?._id });
+        }
+      }
+    } catch (err) {
+      console.error('Delete message failed', err);
+    }
+  }, [chatId, socket, user]);
+
+  // ─── Delete Conversation (per-user) ───────────────────────
+  const deleteConversation = useCallback(async (cid: string) => {
+    try {
+      const res: any = await api.delete(`/chats/${cid}/conversation`);
+      if (res.success) {
+        await chatDb.markChatDeleted(cid, ownerId);
+        await chatDb.deleteMessagesForChat(cid, ownerId);
+        await chatDb.removeChat(cid, ownerId);
+        setChats(prev => prev.filter(c => c._id !== cid));
+        if (chatId === cid) setMessages([]);
+      }
+    } catch (err) {
+      console.error('Delete conversation failed', err);
+    }
+  }, [chatId, ownerId]);
+
+  // ─── Create Direct Chat ───────────────────────────────────
+  const createDirectChat = useCallback(async (targetUserId: string) => {
+    try {
+      // Check if already exists locally
+      const existing = chats.find(c =>
+        c.type === 'DIRECT' && c.members?.some((m: any) => (m._id || m) === targetUserId)
+      );
+      if (existing) return existing;
+
+      const res: any = await api.post('/chats/direct', { targetUserId }, { params: { organizationId: orgId } });
+      if (res.success) {
+        await chatDb.unmarkChatDeleted(res.data._id, ownerId);
+        await fetchChats();
+        return res.data;
+      }
+    } catch (err) {
+      console.error('Create direct chat failed', err);
+    }
+    return null;
+  }, [chats, orgId, ownerId, fetchChats]);
+
+  // ─── Create Group Chat (+ generate group E2E key) ──────────
+  const createGroupChat = useCallback(async (name: string, memberIds: string[], projectId?: string) => {
+    try {
+      const res: any = await api.post('/chats/group', { name, members: memberIds, projectId }, { params: { organizationId: orgId } });
+      if (res.success) {
+        const newChat = res.data;
+        // E2E: Generate group AES key and encrypt for each member
+        try {
+          const allMemberIds = [...memberIds, ownerId];
+          const keysRes: any = await api.post('/keys/public-keys', { userIds: allMemberIds });
+          if (keysRes.success) {
+            const memberKeys = keysRes.data.filter((k: any) => k.publicKey);
+            if (memberKeys.length > 0) {
+              const rotation = await rotateGroupKey(memberKeys.map((k: any) => ({ userId: k.userId, publicKey: k.publicKey })));
+              const encryptedKeys: Record<string, string> = {};
+              rotation.encryptedKeysForMembers.forEach(ek => { encryptedKeys[ek.userId] = ek.encryptedKey; });
+              await api.put(`/keys/group-keys/${newChat._id}`, { encryptedKeys });
+              groupKeyCacheRef.current.set(newChat._id, rotation.newGroupKeyBase64);
+              if (encryptedKeys[ownerId]) {
+                await chatDb.saveGroupKey(newChat._id, ownerId, encryptedKeys[ownerId]);
+              }
+            }
+          }
+        } catch (err) {
+          console.error('[E2E] Group key generation failed', err);
+        }
+        await fetchChats();
+        return newChat;
+      }
+    } catch (err) {
+      console.error('Create group chat failed', err);
+    }
+    return null;
+  }, [orgId, fetchChats, ownerId]);
+
+  // ─── Group: Exit ──────────────────────────────────────────
+  const exitGroup = useCallback(async (cid: string) => {
+    try {
+      const res: any = await api.post(`/chats/${cid}/exit`);
+      if (res.success) {
+        // FIX #11: Notify server to remove user from socket room
+        socket.emit('chat:exit_group', { chatId: cid, userId: user?._id });
+        socket.emit('chat:leave', cid);
+        setChats(prev => prev.filter(c => c._id !== cid));
+        await chatDb.removeChat(cid, ownerId);
+        // E2E: Clean local group key
+        groupKeyCacheRef.current.delete(cid);
+        await chatDb.deleteGroupKey(cid, ownerId);
+        if (chatId === cid) setMessages([]);
+      }
+    } catch (err) {
+      console.error('Exit group failed', err);
+    }
+  }, [chatId, ownerId, socket, user]);
+
+  // ─── Group: Add Members (+ re-encrypt group key for new members) ──
+  const addGroupMembers = useCallback(async (cid: string, memberIds: string[]) => {
+    try {
+      const res: any = await api.post(`/chats/${cid}/members`, { memberIds }, { params: { organizationId: orgId } });
+      if (res.success) {
+        socket.emit('chat:member_update', { chatId: cid });
+        // E2E: Re-encrypt existing group key for all members (including new)
+        try {
+          const chat = res.data;
+          if (chat?.type === 'GROUP' && String(chat.admin) === ownerId) {
+            const allMemberIds = chat.members.map((m: any) => m._id || m);
+            const keysRes: any = await api.post('/keys/public-keys', { userIds: allMemberIds });
+            if (keysRes.success) {
+              const memberKeys = keysRes.data.filter((k: any) => k.publicKey);
+              const rotation = await rotateGroupKey(memberKeys.map((k: any) => ({ userId: k.userId, publicKey: k.publicKey })));
+              const encryptedKeys: Record<string, string> = {};
+              rotation.encryptedKeysForMembers.forEach(ek => { encryptedKeys[ek.userId] = ek.encryptedKey; });
+              await api.put(`/keys/group-keys/${cid}`, { encryptedKeys });
+              groupKeyCacheRef.current.set(cid, rotation.newGroupKeyBase64);
+              if (encryptedKeys[ownerId]) {
+                await chatDb.saveGroupKey(cid, ownerId, encryptedKeys[ownerId]);
+              }
+            }
+          }
+        } catch (err) {
+          console.error('[E2E] Group key update failed after adding members', err);
+        }
+        await fetchChats();
+        return res.data;
+      }
+    } catch (err) {
+      console.error('Add members failed', err);
+    }
+    return null;
+  }, [orgId, socket, fetchChats, ownerId]);
+
+  // ─── Group: Remove Member (+ key rotation) ─────────────────
+  const removeGroupMember = useCallback(async (cid: string, targetId: string) => {
+    try {
+      const res: any = await api.delete(`/chats/${cid}/members/${targetId}`);
+      if (res.success) {
+        socket.emit('chat:member_update', { chatId: cid });
+        // E2E: Rotate group key since a member was removed
+        try {
+          const chat = res.data;
+          if (chat?.type === 'GROUP' && chat.members && String(chat.admin) === ownerId) {
+            const memberIds = chat.members.map((m: any) => m._id || m).filter((id: string) => id !== targetId);
+            const keysRes: any = await api.post('/keys/public-keys', { userIds: memberIds });
+            if (keysRes.success) {
+              const memberKeys = keysRes.data.filter((k: any) => k.publicKey);
+              const rotation = await rotateGroupKey(memberKeys.map((k: any) => ({ userId: k.userId, publicKey: k.publicKey })));
+              const encryptedKeys: Record<string, string> = {};
+              rotation.encryptedKeysForMembers.forEach(ek => { encryptedKeys[ek.userId] = ek.encryptedKey; });
+              await api.put(`/keys/group-keys/${cid}`, { encryptedKeys });
+              groupKeyCacheRef.current.set(cid, rotation.newGroupKeyBase64);
+              await chatDb.saveGroupKey(cid, ownerId, encryptedKeys[ownerId] || '');
+            }
+          }
+        } catch (err) {
+          console.error('[E2E] Group key rotation failed after member removal', err);
+        }
+        await fetchChats();
+        return res.data;
+      }
+    } catch (err) {
+      console.error('Remove member failed', err);
+    }
+    return null;
+  }, [socket, fetchChats, ownerId]);
+
+  // ─── Group: Transfer Admin ────────────────────────────────
+  const transferAdmin = useCallback(async (cid: string, newAdminId: string) => {
+    try {
+      const res: any = await api.patch(`/chats/${cid}/admin`, { newAdminId });
+      if (res.success) {
+        await fetchChats();
+        return res.data;
+      }
+    } catch (err) {
+      console.error('Transfer admin failed', err);
+    }
+    return null;
+  }, [fetchChats]);
+
+  // ─── Group: Delete ────────────────────────────────────────
+  const deleteGroup = useCallback(async (cid: string) => {
+    try {
+      const res: any = await api.delete(`/chats/${cid}/group`);
+      if (res.success) {
+        setChats(prev => prev.filter(c => c._id !== cid));
+        await chatDb.removeChat(cid, ownerId);
+        await chatDb.deleteMessagesForChat(cid, ownerId);
+        if (chatId === cid) setMessages([]);
+      }
+    } catch (err) {
+      console.error('Delete group failed', err);
+    }
+  }, [chatId, ownerId]);
+
+  // ─── Upload File ──────────────────────────────────────────
+  const uploadFile = useCallback(async (file: File) => {
+    if (file.size > 5 * 1024 * 1024) {
+      setError('File exceeds 5MB limit');
+      return null;
+    }
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      const res: any = await api.post('/chats/upload', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' }
+      });
+      if (res.success) return res.data;
+    } catch (err) {
+      console.error('Upload failed', err);
+      setError('File upload failed');
+    }
+    return null;
+  }, []);
+
+  // ─── FIX #7: Typing with debounce ─────────────────────────
+  const sendTypingStatus = useCallback((typing: boolean) => {
     if (!chatId || !user) return;
-    socket.emit(isTyping ? 'chat:typing_start' : 'chat:typing_stop', {
+    socket.emit(typing ? 'chat:typing_start' : 'chat:typing_stop', {
       chatId,
       userName: user.firstName
     });
+    isTypingRef.current = typing;
   }, [chatId, user, socket]);
 
-  const handleKeyPress = () => {
-    sendTypingStatus(true);
+  const handleKeyPress = useCallback(() => {
+    // Debounce: only emit typing_start if not already typing
+    if (!isTypingRef.current) {
+      if (typingDebounceRef.current) clearTimeout(typingDebounceRef.current);
+      typingDebounceRef.current = setTimeout(() => {
+        sendTypingStatus(true);
+      }, TYPING_DEBOUNCE_MS);
+    }
+    // Reset stop timer on every keystroke
     if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
-    typingTimeoutRef.current = setTimeout(() => sendTypingStatus(false), 2000);
-  };
+    typingTimeoutRef.current = setTimeout(() => {
+      sendTypingStatus(false);
+    }, TYPING_STOP_DELAY_MS);
+  }, [sendTypingStatus]);
 
+  // ─── Initial fetch ────────────────────────────────────────
   useEffect(() => {
     fetchChats();
   }, [fetchChats]);
 
+  // ─── FIX #8: Re-join rooms + retry pending on reconnect ───
   useEffect(() => {
+    const handleReconnect = () => {
+      // Re-join user room
+      if (user?._id) socket.emit('join', user._id);
+      if (orgId) socket.emit('join-org', orgId);
+      // Re-join current chat room
+      if (chatId) {
+        socket.emit('chat:join', chatId);
+        // FIX #6/#13: Sync latest messages from server on reconnect
+        fetchMessages(chatId);
+      }
+      fetchChats();
+      // Retry pending messages
+      const pending = [...pendingMessagesRef.current];
+      pendingMessagesRef.current = [];
+      pending.forEach(payload => {
+        socket.emit('chat:send', payload, (ack: any) => {
+          if (ack?.error) {
+            setError(ack.error === 'rate_limited' ? 'Too many messages. Please wait.' : ack.error);
+          }
+        });
+      });
+    };
+
+    socket.on('connect', handleReconnect);
+    return () => { socket.off('connect', handleReconnect); };
+  }, [socket, user?._id, orgId, chatId, fetchMessages, fetchChats]);
+
+  // ─── Chat room lifecycle & real-time listeners ────────────
+  useEffect(() => {
+    // Leave previous chat room
+    if (prevChatIdRef.current && prevChatIdRef.current !== chatId) {
+      socket.emit('chat:leave', prevChatIdRef.current);
+    }
+    prevChatIdRef.current = chatId;
+
     if (chatId) {
       fetchMessages(chatId);
       socket.emit('chat:join', chatId);
     }
 
-    const handleNewMessage = (msg: any) => {
-        if (msg.chatId === chatId) {
-            setMessages(prev => {
-                const filtered = prev.filter(p => !p.tempId || p.tempId !== msg.tempId);
-                if (msg._id && filtered.find(p => p._id === msg._id)) return prev;
-                const newList = [msg, ...filtered];
-                return newList.sort((a,b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-            });
-            chatDb.saveMessage(msg, ownerId);
-        }
-        setChats(prev => prev.map(c => c._id === msg.chatId ? { ...c, lastMessage: msg.message, updatedAt: msg.createdAt } : c));
+    const handleNewMessage = async (msg: any) => {
+      // E2E: Decrypt incoming message
+      let decrypted = msg;
+      if (msg.encrypted && msg.senderId !== ownerId) {
+        decrypted = await decryptMsg(msg);
+      } else if (msg.senderId === ownerId) {
+        // Own messages already shown as plaintext via optimistic update
+        return;
+      }
+
+      if (decrypted.chatId === chatId) {
+        setMessages(prev => {
+          const filtered = prev.filter(p => !p.tempId || p.tempId !== msg.tempId);
+          if (msg._id && filtered.find(p => p._id === msg._id)) return prev;
+          const newList = [decrypted, ...filtered];
+          return newList.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+        });
+        chatDb.saveMessage(decrypted, ownerId);
+      }
+      // Update chat list
+      setChats(prev => prev.map(c =>
+        c._id === msg.chatId
+          ? { ...c, lastMessage: decrypted.encrypted && !decrypted._decrypted ? 'Encrypted message' : (msg.type === 'TEXT' ? decrypted.message : `Sent ${msg.type.toLowerCase()}`), lastMessageAt: msg.createdAt, updatedAt: msg.createdAt }
+          : c
+      ));
     };
 
-    const handleTypingUpdate = (users: string[]) => {
-      setTypingUsers(users.filter(u => u !== user?.firstName));
+    const handleTypingUpdate = (data: any) => {
+      if (data.chatId === chatId) {
+        setTypingUsers((data.users || []).filter((u: string) => u !== user?.firstName));
+      }
+    };
+
+    const handleMessageEdited = async (data: any) => {
+      if (data.chatId === chatId && data.senderId !== user?._id) {
+        let plaintext = data.text;
+        // E2E: Decrypt edited message
+        if (data.encrypted && privateKeyRef.current) {
+          try {
+            if (data.encryptedKeys) {
+              const myKey = data.encryptedKeys[ownerId];
+              if (myKey) {
+                plaintext = await decryptMessage(data.text, data.iv, myKey, privateKeyRef.current);
+              }
+            } else if (data.iv) {
+              const groupKey = await getGroupAESKey(chatId!);
+              if (groupKey) {
+                plaintext = await decryptGroupMessage(data.text, data.iv, groupKey);
+              }
+            }
+          } catch (err) {
+            console.error('[E2E] Failed to decrypt edited message');
+            plaintext = '[Encrypted message]';
+          }
+        }
+        setMessages(prev => prev.map(m =>
+          m._id === data.messageId ? { ...m, message: plaintext, isEdited: true, _decrypted: true } : m
+        ));
+        chatDb.updateMessage(data.messageId, { message: plaintext, isEdited: true });
+      }
+    };
+
+    const handleMessageDeleted = (data: any) => {
+      if (data.chatId === chatId && data.senderId !== user?._id) {
+        setMessages(prev => prev.map(m =>
+          m._id === data.messageId ? { ...m, isDeleted: true, message: '' } : m
+        ));
+        chatDb.updateMessage(data.messageId, { isDeleted: true, message: '' });
+      }
+    };
+
+    const handleMembersChanged = (data: any) => {
+      if (data.chatId === chatId) {
+        fetchChats();
+      }
+    };
+
+    const handleChatError = (data: any) => {
+      setError(data.message);
+      setTimeout(() => setError(null), 5000);
     };
 
     socket.on('chat:message', handleNewMessage);
     socket.on('chat:typing_update', handleTypingUpdate);
+    socket.on('chat:message_edited', handleMessageEdited);
+    socket.on('chat:message_deleted', handleMessageDeleted);
+    socket.on('chat:members_changed', handleMembersChanged);
+    socket.on('chat:error', handleChatError);
 
+    // FIX #14: Clean up typing timers on unmount
     return () => {
       socket.off('chat:message', handleNewMessage);
       socket.off('chat:typing_update', handleTypingUpdate);
+      socket.off('chat:message_edited', handleMessageEdited);
+      socket.off('chat:message_deleted', handleMessageDeleted);
+      socket.off('chat:members_changed', handleMembersChanged);
+      socket.off('chat:error', handleChatError);
+      if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
+      if (typingDebounceRef.current) clearTimeout(typingDebounceRef.current);
     };
-  }, [chatId, fetchMessages, socket, ownerId, user?.firstName]);
+  }, [chatId, fetchMessages, fetchChats, socket, ownerId, user?.firstName, user?._id, decryptMsg, getGroupAESKey]);
 
-  const deleteMessage = useCallback(async (msgId: string) => {
-    try {
-      const res: any = await api.delete(`/chats/messages/${msgId}`);
-      if (res.success) {
-        setMessages(prev => prev.filter(m => m._id !== msgId));
-      }
-    } catch (err) {
-      console.error('Delete message failed', err);
-    }
-  }, []);
-
-  return { 
-    messages, 
-    chats, 
-    loading, 
+  return {
+    messages,
+    chats,
+    loading,
     typingUsers,
-    sendMessage, 
-    fetchMessages, 
-    fetchChats, 
+    error,
+    e2eReady,
+    sendMessage,
+    editMessage,
     deleteMessage,
-    handleKeyPress
+    deleteConversation,
+    createDirectChat,
+    createGroupChat,
+    exitGroup,
+    addGroupMembers,
+    removeGroupMember,
+    transferAdmin,
+    deleteGroup,
+    uploadFile,
+    fetchMessages,
+    fetchChats,
+    handleKeyPress,
+    setError
   };
 };

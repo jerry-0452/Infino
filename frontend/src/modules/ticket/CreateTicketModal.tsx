@@ -555,7 +555,7 @@ export const CreateTicketModal = ({ isOpen, onClose, projectId: initialProjectId
              <div className="flex justify-between items-center px-1">
                 <label className="text-sm font-bold text-main flex items-center gap-2">
                    {isRecording ? <div className="w-2 h-2 bg-red-500 rounded-full animate-pulse" /> : <div className="w-2 h-2 bg-blue-500 rounded-full" />}
-                   Mission Title / AI Prompt *
+                   Ticket Title / AI Prompt *
                 </label>
                 <div className="flex items-center gap-2">
                    <button

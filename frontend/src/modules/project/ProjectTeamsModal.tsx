@@ -213,7 +213,7 @@ export const ProjectTeamsModal = ({ isOpen, onClose, projectId, projectName }: P
           {loading ? (
             <div className="h-full flex flex-col items-center justify-center gap-4">
               <div className="w-12 h-12 border-4 border-accent border-t-transparent rounded-full animate-spin" />
-              <p className="text-sm font-black text-muted uppercase tracking-widest">Synchronizing permissions...</p>
+              <p className="text-sm font-black text-muted uppercase tracking-widest">Loading members...</p>
             </div>
           ) : activeTab === 'MEMBERS' ? (
             <div className="space-y-6">
@@ -312,7 +312,7 @@ export const ProjectTeamsModal = ({ isOpen, onClose, projectId, projectName }: P
                                   disabled={isLocked}
                                />
                                <PermissionToggle 
-                                  label="Erase Rights" 
+                                  label="Delete Tickets" 
                                   icon={Trash2} 
                                   active={permissions.canDeleteTickets} 
                                   onClick={() => !isLocked && togglePermission(mId, 'canDeleteTickets', permissions.canDeleteTickets)}
@@ -364,14 +364,14 @@ export const ProjectTeamsModal = ({ isOpen, onClose, projectId, projectName }: P
               {members.length === 0 && (
                 <div className="py-20 flex flex-col items-center justify-center gap-4 text-center">
                    <ShieldAlert className="w-12 h-12 text-muted/30" />
-                   <h3 className="text-lg font-black text-main uppercase italic tracking-widest">Isolated Environment</h3>
+                   <h3 className="text-lg font-black text-main uppercase italic tracking-widest">No Members</h3>
                    <p className="text-xs text-muted font-bold max-w-xs uppercase tracking-tight">No members have been assigned to this project yet. Add members to start collaborating.</p>
                 </div>
               )}
             </div>
           ) : (
             <div className="space-y-3">
-              <p className="text-[10px] font-black text-white/30 uppercase tracking-[0.2em] mb-6 pl-2">Eligible Mission Personnel</p>
+              <p className="text-[10px] font-black text-white/30 uppercase tracking-[0.2em] mb-6 pl-2">Available Team Members</p>
               {allOrgMembers.filter(m => !members.some(pm => (pm.userId._id || pm.userId) === m._id)).map((m) => (
                 <div key={m._id} className="bg-slate-900/50 border border-white/10 rounded-[2rem] p-6 flex items-center justify-between group hover:border-blue-500/50 hover:bg-slate-900 transition-all shadow-xl shadow-black/20">
                   <div className="flex items-center gap-4">

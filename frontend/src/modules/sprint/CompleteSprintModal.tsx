@@ -88,8 +88,8 @@ export const CompleteSprintModal = ({ isOpen, onClose, sprintId, projectId, onCo
                <CheckCircle2 className="w-6 h-6" />
             </div>
             <div>
-              <h2 className="text-xl font-black text-main uppercase tracking-tight">Complete Mission</h2>
-              <p className="text-[10px] font-black text-muted uppercase tracking-widest mt-0.5 opacity-60">Finalizing execution & offboarding assets</p>
+              <h2 className="text-xl font-black text-main uppercase tracking-tight">Complete Sprint</h2>
+              <p className="text-[10px] font-black text-muted uppercase tracking-widest mt-0.5 opacity-60">Review results and handle remaining tickets</p>
             </div>
           </div>
           <button onClick={onClose} className="p-2 hover:bg-input rounded-xl transition-all text-muted hover:text-main">
@@ -101,7 +101,7 @@ export const CompleteSprintModal = ({ isOpen, onClose, sprintId, projectId, onCo
           {loading ? (
             <div className="py-20 flex flex-col items-center gap-4">
                <Loader2 className="w-10 h-10 animate-spin text-emerald-600" />
-               <p className="text-[10px] font-black uppercase tracking-widest text-muted">Analyzing Mission Results...</p>
+               <p className="text-[10px] font-black uppercase tracking-widest text-muted">Loading sprint summary...</p>
             </div>
           ) : (
             <>
@@ -129,7 +129,7 @@ export const CompleteSprintModal = ({ isOpen, onClose, sprintId, projectId, onCo
               {summary?.incompleteCount > 0 && (
                 <div className="space-y-4 pt-2">
                    <div className="flex items-center gap-3">
-                      <span className="text-[11px] font-black text-main uppercase tracking-widest">Incomplete Mission Protocol</span>
+                      <span className="text-[11px] font-black text-main uppercase tracking-widest">Incomplete Tickets</span>
                       <div className="h-px flex-1 bg-border-main" />
                    </div>
                    
@@ -148,7 +148,7 @@ export const CompleteSprintModal = ({ isOpen, onClose, sprintId, projectId, onCo
                             </div>
                             <div>
                                <p className="text-sm font-black text-main uppercase tracking-tight">Move to Backlog</p>
-                               <p className="text-[10px] font-bold text-muted uppercase tracking-widest">Assets will be off-mission until reassigned</p>
+                               <p className="text-[10px] font-bold text-muted uppercase tracking-widest">Tickets will return to the backlog</p>
                             </div>
                          </div>
                          <div className={cn("w-5 h-5 rounded-full border-2 flex items-center justify-center transition-all", 
@@ -173,7 +173,7 @@ export const CompleteSprintModal = ({ isOpen, onClose, sprintId, projectId, onCo
                                <Target className="w-5 h-5" />
                             </div>
                             <div className="space-y-1">
-                               <p className="text-sm font-black text-main uppercase tracking-tight">Move to Future Mission</p>
+                               <p className="text-sm font-black text-main uppercase tracking-tight">Move to Next Sprint</p>
                                {nextSprints.length > 0 ? (
                                   <select 
                                     className="bg-transparent text-[10px] font-black text-amber-600 uppercase tracking-widest outline-none cursor-pointer"
@@ -184,7 +184,7 @@ export const CompleteSprintModal = ({ isOpen, onClose, sprintId, projectId, onCo
                                      {nextSprints.map(s => <option key={s._id} value={s._id}>{s.name}</option>)}
                                   </select>
                                ) : (
-                                  <p className="text-[10px] font-bold text-muted uppercase tracking-widest italic">No planned missions available</p>
+                                  <p className="text-[10px] font-bold text-muted uppercase tracking-widest italic">No planned sprints available</p>
                                )}
                             </div>
                          </div>
@@ -205,7 +205,7 @@ export const CompleteSprintModal = ({ isOpen, onClose, sprintId, projectId, onCo
                    </div>
                    <div className="space-y-1">
                       <h3 className="text-lg font-black text-main uppercase italic">Perfect Execution</h3>
-                      <p className="text-xs font-bold text-muted uppercase tracking-widest">All objectives reached. No assets to redeploy.</p>
+                      <p className="text-xs font-bold text-muted uppercase tracking-widest">All tickets completed. Nothing to move.</p>
                    </div>
                 </div>
               )}
@@ -227,7 +227,7 @@ export const CompleteSprintModal = ({ isOpen, onClose, sprintId, projectId, onCo
             className="h-11 px-8 bg-emerald-600 text-white rounded-xl text-xs font-black uppercase tracking-widest shadow-lg shadow-emerald-500/20 active:scale-95 flex items-center gap-2 disabled:opacity-50"
           >
             {completing ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
-            Confirm Mission End
+            Complete Sprint
           </button>
         </div>
       </div>

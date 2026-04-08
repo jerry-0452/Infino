@@ -394,7 +394,7 @@ export const ColumnContainer = ({ column, tickets, onTicketClick, onQuickAdd, st
           
           {!isOver && !hasCards && (
             <div className="rounded-xl border border-dashed border-white/10 flex-1 flex flex-col items-center justify-center px-3 py-6 opacity-40">
-               <div className="text-[11px] font-medium text-muted uppercase tracking-tighter">Empty Sector</div>
+               <div className="text-[11px] font-medium text-muted uppercase tracking-tighter">No tickets</div>
             </div>
           )}
         </div>

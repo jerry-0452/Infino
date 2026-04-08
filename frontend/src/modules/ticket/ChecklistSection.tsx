@@ -286,7 +286,7 @@ const SortableChecklistItem = ({
           </button>
           {assignDropdownId === item._id && (
             <div className="absolute right-0 top-full mt-2 w-48 bg-card border border-main rounded-lg shadow-xl z-50 p-2 py-2 flex flex-col gap-1 max-h-[240px] overflow-y-auto custom-scrollbar">
-               <p className="text-[9px] font-black uppercase tracking-widest text-muted px-2 pb-1 border-b border-main mb-1">Assign Operatives</p>
+               <p className="text-[9px] font-black uppercase tracking-widest text-muted px-2 pb-1 border-b border-main mb-1">Assign Members</p>
                {members.map((m: any) => {
                   const isSelected = (item.assignedUsers || []).includes(String(m._id));
                   return (

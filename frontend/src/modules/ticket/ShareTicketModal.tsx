@@ -81,11 +81,11 @@ export const ShareTicketModal = ({ ticket, isOpen, onClose }: ShareModalProps) =
         setJustGenerated(true);
         setTimeout(() => setJustGenerated(false), 2000);
       } else {
-        setError(res.message || 'Transmission failed. Sector unreachable.');
+        setError(res.message || 'Failed to generate share link.');
       }
     } catch (err: any) {
       console.error('Link generation failed:', err);
-      setError(err?.response?.data?.message || 'Nexus Protocol Error: Connection refused.');
+      setError(err?.response?.data?.message || 'Something went wrong. Please try again.');
     } finally {
       setIsSharing(false);
     }

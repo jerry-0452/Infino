@@ -170,7 +170,7 @@ export const AvatarPicker: React.FC<AvatarPickerProps> = ({ currentAvatar, onSel
               <div className="flex items-center gap-3 mt-1">
                  <div className={cn("w-1.5 h-1.5 rounded-full animate-pulse", propError ? "bg-red-500" : "bg-emerald-500")} />
                  <p className={cn("text-[9px] font-bold uppercase tracking-[0.4em]", propError ? "text-red-400" : "text-slate-500")}>
-                   {propError || "Neural Link Stable • Protocol 9.8 Alpha"}
+                   {propError || "Connected • Ready"}
                  </p>
               </div>
             </div>
@@ -384,7 +384,7 @@ export const AvatarPicker: React.FC<AvatarPickerProps> = ({ currentAvatar, onSel
                        <div className="space-y-3">
                             <label className="text-[9px] font-black text-slate-500 uppercase tracking-[0.4em] ml-4 flex items-center gap-2">
                                <Settings className="w-3 h-3 text-blue-500" />
-                               Radius Protocol
+                               Border Radius
                             </label>
                             <select 
                                className="w-full h-14 bg-white/5 border border-white/10 rounded-[20px] px-6 text-[11px] font-bold uppercase tracking-widest text-white focus:border-blue-600 outline-none hover:bg-white/10 appearance-none"

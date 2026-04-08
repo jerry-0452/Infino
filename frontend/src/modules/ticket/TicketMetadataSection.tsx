@@ -157,7 +157,7 @@ export const TicketMetadataSection: React.FC<TicketMetadataSectionProps> = ({
 
       <div className="space-y-4">
         <div className="flex items-center gap-3 text-muted/50 mb-1">
-          <span className="text-[9px] font-black uppercase tracking-[0.25em]">Mission Protocol (Sprint)</span>
+          <span className="text-[9px] font-black uppercase tracking-[0.25em]">Sprint</span>
           <div className="h-[1px] flex-1 bg-border-main" />
         </div>
         
@@ -171,7 +171,7 @@ export const TicketMetadataSection: React.FC<TicketMetadataSectionProps> = ({
               <div className="flex items-center gap-2">
                 <Activity className={cn("w-3.5 h-3.5", ticket.sprintId ? "text-blue-600 fill-current" : "text-muted")} />
                 <span className="text-xs font-black uppercase">
-                  {allSprints.find((s: any) => s._id === ticket.sprintId)?.name || 'NO MISSION ASSIGNED'}
+                  {allSprints.find((s: any) => s._id === ticket.sprintId)?.name || 'NO SPRINT ASSIGNED'}
                 </span>
               </div>
               <ChevronDown className={cn("w-4 h-4 text-muted transition-transform", showSprintPicker && "rotate-180")} />
