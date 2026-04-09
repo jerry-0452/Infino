@@ -1,5 +1,6 @@
 import nodemailer from 'nodemailer';
 import { addEmailJob } from '../jobs/emailJob';
+import { emailQueue } from '../queues/emailQueue';
 import { EmailJobType } from '../types/Queue';
 import { verificationTemplate, inviteTemplate, resetPasswordTemplate } from '../templates/emailTemplates';
 
@@ -78,4 +79,34 @@ export const sendShareTicketEmail = async (emails: string[], ticketTitle: string
   `;
   
   await addEmailJob(EmailJobType.SEND_INVITE, emails.join(','), subject, html);
+};
+
+export const scheduleUnreadMessageReminder = async (recipient: any, senderName: string, chatId: string): Promise<void> => {
+  const subject = `New message on Infino from ${senderName} 📩`;
+  const html = `
+    <div style="font-family: sans-serif; max-width: 600px; border: 1px solid #e2e8f0; border-radius: 12px; padding: 24px; background: #ffffff;">
+      <h2 style="color: #1e293b; margin-top: 0; font-size: 22px;">New Connection on Infino 🚀</h2>
+      <p style="color: #475569; font-size: 16px; line-height: 1.6;">Hi ${recipient.firstName},</p>
+      <p style="color: #475569; font-size: 16px; line-height: 1.6;">You have a new message waiting for you from <strong style="color: #2563eb;">${senderName}</strong>.</p>
+      <div style="background: #f8fafc; padding: 20px; border-radius: 12px; border-left: 4px solid #2563eb; margin: 24px 0;">
+        <p style="color: #334155; margin: 0; font-style: italic; font-size: 15px;">"Hey, I sent you a message on Infino. Check it out when you're back!"</p>
+      </div>
+      <p style="color: #475569; font-size: 16px; line-height: 1.6;">The security of your conversations is our priority. Your messages are end-to-end encrypted and can only be read by you.</p>
+      <a href="${FRONTEND_URL}/#/chat" style="display: inline-block; background-color: #2563eb; color: white; padding: 14px 28px; border-radius: 10px; text-decoration: none; font-weight: bold; margin-top: 24px; box-shadow: 0 4px 6px -1px rgba(37, 99, 235, 0.2);">
+        View Message on Infino
+      </a>
+      <p style="color: #94a3b8; font-size: 12px; margin-top: 32px; border-top: 1px solid #f1f5f9; padding-top: 20px;">
+        This automated notification was sent because you have unread messages from the last 30 minutes. 
+        You can manage your notification preferences in the app settings.
+      </p>
+    </div>
+  `;
+  
+  // Use BullMQ delay (30 mins = 1800000 ms)
+  // We use a unique job ID to avoid duplicate emails from the same chat
+  const jobId = `unread_${recipient._id}_${chatId}`;
+  await emailQueue.add(EmailJobType.UNREAD_MESSAGE_REMINDER, 
+    { to: recipient.email, subject, html, userId: recipient._id, senderName, chatId },
+    { delay: 30 * 60 * 1000, jobId, removeOnComplete: true }
+  );
 };

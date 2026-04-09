@@ -102,6 +102,12 @@ export const initSocket = (server: HttpServer) => {
       socket.join(`chat:${chatId}`);
     });
 
+    socket.on('user:activity', async ({ userId, isOnline }: { userId: string; isOnline: boolean }) => {
+      if (!userId) return;
+      await User.findByIdAndUpdate(userId, { isOnline, lastActive: new Date() });
+      io.emit('user:status_change', { userId, isOnline, lastActive: new Date() });
+    });
+
     // ─── Leave chat room ──────────────────────────────────────
     socket.on('chat:leave', (chatId: string) => {
       socket.leave(`chat:${chatId}`);
@@ -119,32 +125,36 @@ export const initSocket = (server: HttpServer) => {
       }
     });
 
-    // ─── FIX #7: Typing indicators (server-side debounce) ─────
-    socket.on('chat:typing_start', ({ chatId, userName }: { chatId: string; userName: string }) => {
+    // ─── Real-Time Typing Indicators (Spec-Compliant) ────────
+    const handleTypingEvent = (chatId: string, userName: string, isTyping: boolean) => {
       if (!currentUserId) return;
       currentUserName = userName;
       userNameMap.set(currentUserId, userName);
 
-      if (!typingUsers.has(chatId)) typingUsers.set(chatId, new Map());
-      typingUsers.get(chatId)!.set(currentUserId, userName);
+      if (isTyping) {
+        if (!typingUsers.has(chatId)) typingUsers.set(chatId, new Map());
+        typingUsers.get(chatId)!.set(currentUserId, userName);
+      } else {
+        const chatTyping = typingUsers.get(chatId);
+        if (chatTyping) {
+          chatTyping.delete(currentUserId);
+          if (chatTyping.size === 0) typingUsers.delete(chatId);
+        }
+      }
+
+      const activeTyping = typingUsers.get(chatId);
       socket.to(`chat:${chatId}`).emit('chat:typing_update', {
         chatId,
-        users: Array.from(typingUsers.get(chatId)!.values())
+        users: activeTyping ? Array.from(activeTyping.values()) : []
       });
-    });
+    };
 
-    socket.on('chat:typing_stop', ({ chatId, userName }: { chatId: string; userName: string }) => {
-      if (!currentUserId) return;
-      const chatTyping = typingUsers.get(chatId);
-      if (chatTyping) {
-        chatTyping.delete(currentUserId);
-        socket.to(`chat:${chatId}`).emit('chat:typing_update', {
-          chatId,
-          users: Array.from(chatTyping.values())
-        });
-        if (chatTyping.size === 0) typingUsers.delete(chatId);
-      }
-    });
+    socket.on('typing', (data) => handleTypingEvent(data.chatId, data.userName, true));
+    socket.on('stop_typing', (data) => handleTypingEvent(data.chatId, data.userName, false));
+
+    // Compatibility support for prefixed events
+    socket.on('chat:typing_start', (data) => handleTypingEvent(data.chatId, data.userName, true));
+    socket.on('chat:typing_stop', (data) => handleTypingEvent(data.chatId, data.userName, false));
 
     socket.on('chat:read', async ({ chatId, userId }: { chatId: string; userId: string }) => {
       if (!userId || !chatId) return;
@@ -152,6 +162,10 @@ export const initSocket = (server: HttpServer) => {
         { chatId, isDeleted: false, senderId: { $ne: userId }, readBy: { $ne: userId } },
         { $push: { readBy: userId } }
       );
+      // Also update the chat model's lastMessageReadBy for instant list updates
+      await Chat.findByIdAndUpdate(chatId, {
+        $addToSet: { lastMessageReadBy: userId }
+      });
       io.to(`chat:${chatId}`).emit('chat:messages_read', { chatId, userId });
     });
 
@@ -244,6 +258,8 @@ export const initSocket = (server: HttpServer) => {
         lastMessage: type === 'TEXT'
           ? (message?.substring(0, 100) || '')
           : `Sent ${type.toLowerCase()}`,
+        lastMessageSenderId: senderId,
+        lastMessageReadBy: [senderId], // Initialized with sender
         lastMessageAt: savedDoc.createdAt,
         updatedAt: new Date()
       });
@@ -255,10 +271,22 @@ export const initSocket = (server: HttpServer) => {
       ack?.({ success: true, tempId, _id: savedDoc._id });
 
       // 3. FIX #6: Lightweight notifications to other members
-      // For encrypted messages, notification text is generic (no content leak)
       const members = chatMembersCache.get(chatId) || [];
-      members.forEach((memberId: string) => {
+      const chat = await Chat.findById(chatId).select('type members');
+      
+      members.forEach(async (memberId: string) => {
         if (memberId !== String(senderId)) {
+          // Check online status for email reminder (DIRECT only)
+          const isMemberOnline = activeUserSockets.has(memberId);
+          
+          if (chat?.type === 'DIRECT' && !isMemberOnline) {
+             const { scheduleUnreadMessageReminder } = require('./services/emailService');
+             const recipient = await User.findById(memberId);
+             if (recipient) {
+               scheduleUnreadMessageReminder(recipient, senderName, chatId).catch(console.error);
+             }
+          }
+
           io.to(memberId).emit('notification', {
             type: 'message',
             chatId,

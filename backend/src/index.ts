@@ -22,10 +22,9 @@ const PORT = Number(process.env.PORT) || 5000;
 initSocket(server);
 
 app.use(cors({
-  origin: process.env.FRONTEND_URL || '*',
-  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'X-Organization-Id'],
-  credentials: true,
+  origin: '*', 
+  methods: '*',
+  allowedHeaders: '*'
 }));
 
 app.use(express.json({ limit: '10mb' }));

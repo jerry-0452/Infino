@@ -29,7 +29,13 @@ const UserSchema = new Schema(
         default: 'light' 
       },
       language: { type: String, default: 'en' },
-      notifications: { type: Boolean, default: true }
+      notifications: { type: Boolean, default: true },
+      mutedChats: [{ type: String }]
+    },
+    customStatus: {
+      type: { type: String, enum: ['NONE', 'DND', 'BUSY', 'LEAVE'], default: 'NONE' },
+      message: { type: String },
+      until: { type: Date }
     }
   },
   { timestamps: true }

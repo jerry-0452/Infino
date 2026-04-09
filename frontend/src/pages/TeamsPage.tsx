@@ -237,21 +237,21 @@ export default function TeamsPage() {
               <div className="flex items-center gap-1 p-1 bg-input border border-main rounded-xl w-fit">
                 <button
                   onClick={() => setActiveTab('TEAM')}
-                  className={`px-4 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all flex items-center gap-2 ${activeTab === 'TEAM' ? 'bg-card text-blue-500 shadow-sm border border-main' : 'text-muted hover:text-main'}`}
+                  className={`px-4 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all flex items-center gap-2 ${activeTab === 'TEAM' ? 'bg-card text-accent shadow-sm border border-main' : 'text-muted hover:text-main'}`}
                 >
                   <Users className="w-3.5 h-3.5" />
                   Team Members ({activeCount})
                 </button>
                 <button
                   onClick={() => setActiveTab('SQUADS')}
-                  className={`px-4 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all flex items-center gap-2 ${activeTab === 'SQUADS' ? 'bg-card text-blue-500 shadow-sm border border-main' : 'text-muted hover:text-main'}`}
+                  className={`px-4 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all flex items-center gap-2 ${activeTab === 'SQUADS' ? 'bg-card text-accent shadow-sm border border-main' : 'text-muted hover:text-main'}`}
                 >
                   <Briefcase className="w-3.5 h-3.5" />
                   Project Squads
                 </button>
                 <button
                   onClick={() => setActiveTab('INVITES')}
-                  className={`px-4 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all flex items-center gap-2 ${activeTab === 'INVITES' ? 'bg-card text-blue-500 shadow-sm border border-main' : 'text-muted hover:text-main'}`}
+                  className={`px-4 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all flex items-center gap-2 ${activeTab === 'INVITES' ? 'bg-card text-accent shadow-sm border border-main' : 'text-muted hover:text-main'}`}
                 >
                   <Clock3 className="w-3.5 h-3.5" />
                   Pending Invites ({pendingCount})
@@ -278,7 +278,7 @@ export default function TeamsPage() {
                 </div>
                 
                 <h3 className="text-sm font-black text-main uppercase tracking-widest mb-1 flex items-center gap-2">
-                   <Mail className="w-4 h-4 text-blue-500" /> Invite New Member
+                   <Mail className="w-4 h-4 text-accent" /> Invite New Member
                 </h3>
                 <p className="text-[10px] font-bold text-muted uppercase tracking-widest mb-6 max-w-lg leading-relaxed">
                    Add a new person to your organization. They will receive an email with instructions on how to join the workspace.
@@ -346,7 +346,7 @@ export default function TeamsPage() {
                     <button
                       type="submit"
                       disabled={inviting || !inviteEmail.trim() || !inviteDesignation.trim()}
-                      className="h-10 px-6 bg-blue-600 text-white rounded-xl text-[11px] font-black uppercase tracking-widest hover:bg-blue-700 shadow-xl shadow-blue-600/20 transition-all disabled:opacity-50 flex-1 md:flex-none flex items-center justify-center gap-2 group hover:-translate-y-0.5"
+                      className="h-10 px-6 bg-accent text-white rounded-xl text-[11px] font-black uppercase tracking-widest hover:bg-accent/90 shadow-xl shadow-accent/20 transition-all disabled:opacity-50 flex-1 md:flex-none flex items-center justify-center gap-2 group hover:-translate-y-0.5"
                     >
                       {inviting ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Send Invite'}
                     </button>

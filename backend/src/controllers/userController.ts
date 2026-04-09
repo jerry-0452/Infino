@@ -53,3 +53,22 @@ export const updateAvatar = async (req: AuthRequest, res: Response) => {
   
   sendResponse(res, HTTP_STATUS.OK, true, 'Avatar updated successfully', user);
 };
+
+export const updateStatus = async (req: AuthRequest, res: Response) => {
+  const { type, message, until } = req.body;
+  const userId = req.user?.userId;
+
+  if (!userId) throw new CustomError('User not found in session', HTTP_STATUS.UNAUTHORIZED);
+
+  const user = await User.findById(userId);
+  if (!user) throw new CustomError('User not found', HTTP_STATUS.NOT_FOUND);
+
+  user.customStatus = {
+    type: type || 'NONE',
+    message,
+    until: until ? new Date(until) : undefined
+  };
+
+  await user.save();
+  sendResponse(res, HTTP_STATUS.OK, true, 'Status updated successfully', user.customStatus);
+};

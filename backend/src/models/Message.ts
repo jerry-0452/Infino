@@ -45,7 +45,11 @@ const MessageSchema: Schema = new Schema({
     title: { type: String },
     url: { type: String }
   }],
-  replyTo: { type: String, ref: 'Message' },
+  replyTo: { type: String, ref: 'Message', index: true },
+  replyToContext: {
+    senderName: { type: String },
+    message: { type: String }
+  },
   tempId: { type: String, index: true },
   isEdited: { type: Boolean, default: false },
   isDeleted: { type: Boolean, default: false },
@@ -58,5 +62,6 @@ const MessageSchema: Schema = new Schema({
 
 MessageSchema.index({ chatId: 1, createdAt: -1 });
 MessageSchema.index({ createdAt: 1 });
+MessageSchema.index({ senderId: 1, isDeleted: 1 });
 
 export const Message = mongoose.model<IMessage>('Message', MessageSchema);

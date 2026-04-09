@@ -76,29 +76,33 @@
   :root {
     --bg-main: #f8fafc;
     --bg-card: #ffffff;
-    --bg-sidebar: #f0f4f7;
-    --text-main: #0f172a;
+    --bg-sidebar: #ffffff;
+    --bg-hover: #f1f5f9;
+    --text-main: #000000;
     --text-muted: #475569;
+    --text-inverse: #ffffff;
     --border-main: #e2e8f0;
-    --accent: #3B82F6;
-    --input-bg: #f7f9fb;
-    --shadow-main: 0 10px 15px -3px rgba(0,0,0,0.1), 0 4px 6px -2px rgba(0,0,0,0.05);
+    --accent: #2563eb;
+    --input-bg: #ffffff;
+    --shadow-main: 0 10px 15px -3px rgba(0,0,0,0.05), 0 4px 6px -2px rgba(0,0,0,0.02);
 
     --border: #e2e8f0;
     --accent-bg: #eff6ff;
     --accent-border: #bfdbfe;
     --social-bg: #f1f5f9;
     --text-h: #0f172a;
-    --shadow: 0 4px 6px -1px rgba(0,0,0,0.1);
+    --shadow: 0 4px 6px -1px rgba(0,0,0,0.05);
   }
 
   [data-theme='dark'] {
     --bg-main: #0e0e10;
     --bg-card: #131315;
     --bg-sidebar: #0e0e10;
+    --bg-hover: rgba(255,255,255,0.05);
     --text-main: #ffffff;
     --text-muted: #94a3b8;
-    --border-main: rgba(255,255,255,0.05);
+    --text-inverse: #000000;
+    --border-main: rgba(255,255,255,0.08);
     --accent: #00E5FF;
     --input-bg: #131315;
     --shadow-main: 0 40px 100px -20px rgba(0,0,0,0.8);
@@ -130,12 +134,6 @@
   }
 
   body {
-    background: linear-gradient(
-      135deg,
-      hsl(220 15% 97%) 0%,
-      hsl(210 20% 98%) 50%,
-      hsl(220 15% 97%) 100%
-    );
     background-color: var(--bg-main);
     color: var(--text-main);
     font-family: 'Inter', system-ui, -apple-system, sans-serif;

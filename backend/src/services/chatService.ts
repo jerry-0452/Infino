@@ -30,7 +30,9 @@ export const getChatsService = async (orgId: string, userId: string) => {
     deletedFor: { $nin: [userId] }
   })
   .populate('members', POPULATE_MEMBERS)
-  .sort({ lastMessageAt: -1, updatedAt: -1 });
+  .sort({ lastMessageAt: -1, updatedAt: -1 })
+  .select('-__v')
+  .lean();
 };
 
 // ─── CREATE DIRECT CHAT ──────────────────────────────────────
@@ -112,7 +114,7 @@ export const createGroupChatService = async (data: any, creatorId: string, orgId
 
 // ─── GET MESSAGES (with membership + deletedFor validation) ──
 export const getMessagesService = async (chatId: string, userId: string, limit: number = 50, skip: number = 0) => {
-  const chat = await Chat.findById(chatId);
+  const chat = await Chat.findById(chatId).lean();
   if (!chat) throw new CustomError('Chat not found', HTTP_STATUS.NOT_FOUND);
   assertMember(chat, userId);
 
@@ -124,7 +126,9 @@ export const getMessagesService = async (chatId: string, userId: string, limit: 
   .sort({ createdAt: -1 })
   .skip(skip)
   .limit(limit)
-  .populate('replyTo');
+  .populate('replyTo')
+  .select('-__v')
+  .lean();
 };
 
 // ─── DELETE MESSAGE (soft delete - shows "Message deleted") ──
@@ -322,4 +326,25 @@ export const cleanupOldMessagesService = async () => {
   const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
   const result = await Message.deleteMany({ createdAt: { $lt: thirtyDaysAgo } });
   return result.deletedCount;
+};
+
+// ─── TOGGLE MUTE ────────────────────────────────────────────
+export const toggleMuteChatService = async (chatId: string, userId: string) => {
+  const user = await User.findById(userId);
+  if (!user) throw new CustomError('User not found', HTTP_STATUS.NOT_FOUND);
+
+  if (!user.preferences) {
+    (user as any).preferences = { theme: 'light', language: 'en', notifications: true, mutedChats: [] };
+  }
+  if (!user.preferences.mutedChats) user.preferences.mutedChats = [];
+
+  const isMuted = user.preferences.mutedChats.includes(chatId);
+  if (isMuted) {
+    user.preferences.mutedChats = user.preferences.mutedChats.filter((id: string) => id !== chatId);
+  } else {
+    user.preferences.mutedChats.push(chatId);
+  }
+
+  await user.save();
+  return { isMuted: !isMuted };
 };

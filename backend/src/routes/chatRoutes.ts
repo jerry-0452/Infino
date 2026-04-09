@@ -93,6 +93,13 @@ router.delete('/:chatId/conversation', protect, asyncHandler(async (req: any, re
   res.json({ success: true, data: result });
 }));
 
+// ─── TOGGLE MUTE ────────────────────────────────────────────
+router.post('/:chatId/toggle-mute', protect, asyncHandler(async (req: any, res: any) => {
+  const userId = req.user?.userId || req.user?._id;
+  const result = await chatService.toggleMuteChatService(req.params.chatId, userId);
+  res.json({ success: true, data: result });
+}));
+
 // ─── GROUP: Add members ─────────────────────────────────────
 router.post('/:chatId/members', protect, asyncHandler(async (req: any, res: any) => {
   const orgId = req.activeOrgId || req.query.organizationId;

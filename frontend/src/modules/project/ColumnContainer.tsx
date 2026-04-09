@@ -186,7 +186,7 @@ export const ColumnContainer = ({ column, tickets, onTicketClick, onQuickAdd, st
         transition: isResizing || isMoving ? 'none' : 'width 0.3s cubic-bezier(0.4,0,0.2,1), height 0.3s cubic-bezier(0.4,0,0.2,1), min-width 0.3s cubic-bezier(0.4,0,0.2,1), max-width 0.3s cubic-bezier(0.4,0,0.2,1), box-shadow 0.3s ease, opacity 0.2s ease',
       }}
       data-no-pan="true"
-      className={`absolute touch-none bg-[#1f1f28]/94 backdrop-blur rounded-[18px] flex flex-col border shadow-[0_10px_24px_rgba(15,23,42,0.16)] ${showMenu || showColorPicker || showCopyPicker ? 'overflow-visible z-[120]' : 'overflow-hidden'} ${isFullScreen ? 'z-[60]' : ''} ${isMoving ? 'opacity-90 ring-2 ring-blue-500 z-[140] shadow-[0_20px_40px_rgba(37,99,235,0.28)]' : isOver ? 'border-blue-500/50 ring-2 ring-blue-500/30 shadow-[0_0_30px_rgba(59,130,246,0.15)] z-[130]' : 'border-white/10 hover:border-white/20'} ${isResizing ? 'ring-2 ring-blue-500/50' : ''}`}
+      className={`absolute touch-none bg-card backdrop-blur rounded-[18px] flex flex-col border shadow-[0_10px_24px_rgba(0,0,0,0.08)] ${showMenu || showColorPicker || showCopyPicker ? 'overflow-visible z-[120]' : 'overflow-hidden'} ${isFullScreen ? 'z-[60]' : ''} ${isMoving ? 'opacity-90 ring-2 ring-accent z-[140] shadow-[0_20px_40px_rgba(37,99,235,0.28)]' : isOver ? 'border-accent/50 ring-2 ring-accent/30 shadow-[0_0_30px_rgba(59,130,246,0.15)] z-[130]' : 'border-main/60 hover:border-main'} ${isResizing ? 'ring-2 ring-accent/50' : ''}`}
     >
       <div 
         className={`sticky top-0 z-10 rounded-t-[18px] group shrink-0 px-3.5 py-3 ${column.isVirtual ? 'cursor-default' : isMoving ? 'cursor-grabbing' : 'cursor-grab'}`}
@@ -208,7 +208,7 @@ export const ColumnContainer = ({ column, tickets, onTicketClick, onQuickAdd, st
                 event.stopPropagation();
                 onMoveStart?.(event, column);
               }}
-              className={`${column.isVirtual ? 'cursor-default' : isMoving ? 'cursor-grabbing' : 'cursor-grab'} p-1 -ml-1 rounded text-white/80 hover:bg-white/10`}
+              className={`${column.isVirtual ? 'cursor-default' : isMoving ? 'cursor-grabbing' : 'cursor-grab'} p-1 -ml-1 rounded text-white/80 hover:bg-white/10 transition-colors`}
             >
               <GripVertical className="w-3.5 h-3.5" />
             </div>
@@ -253,20 +253,19 @@ export const ColumnContainer = ({ column, tickets, onTicketClick, onQuickAdd, st
         {showMenu && (
           <>
             <div
-              className="absolute right-3 top-[44px] w-44 border border-white/10 rounded-xl shadow-[0_18px_36px_rgba(0,0,0,0.22)] z-[80] py-1 overflow-hidden backdrop-blur-xl"
-              style={{ background: `linear-gradient(rgba(15,23,42,0.82), rgba(15,23,42,0.82)), ${activeBoard?.color || '#161b22'}` }}
+              className="absolute right-3 top-[44px] w-44 border border-main rounded-xl shadow-2xl z-[80] py-1 overflow-hidden bg-card backdrop-blur-xl"
             >
               <button 
                 onClick={() => { setIsEditing(true); setShowMenu(false); }}
-                className="w-full text-left px-3 py-2 text-sm text-white hover:bg-white/10 flex items-center gap-2 transition-colors"
+                className="w-full text-left px-3 py-2 text-sm text-main hover:bg-[var(--bg-hover)] flex items-center gap-2 transition-colors font-semibold"
               >
                 <Edit2 className="w-3.5 h-3.5" /> Rename
               </button>
                 <button
                   onClick={() => setShowColorPicker((value) => !value)}
-                  className="w-full text-left px-3 py-2 text-sm text-white hover:bg-white/10 flex items-center gap-2 transition-colors"
+                  className="w-full text-left px-3 py-2 text-sm text-main hover:bg-[var(--bg-hover)] flex items-center gap-2 transition-colors font-semibold"
                 >
-                  <div className="w-3.5 h-3.5 rounded-full border border-white/20" style={{ backgroundColor: column.color || '#ffffff' }} />
+                  <div className="w-3.5 h-3.5 rounded-full border border-main/20" style={{ backgroundColor: column.color || '#ffffff' }} />
                   Color
                 </button>
                 <button
@@ -274,14 +273,14 @@ export const ColumnContainer = ({ column, tickets, onTicketClick, onQuickAdd, st
                     addCopiedColumn(column._id, column.name);
                     setShowMenu(false);
                   }}
-                  className="w-full text-left px-3 py-2 text-sm text-white hover:bg-white/10 flex items-center gap-2 transition-colors"
+                  className="w-full text-left px-3 py-2 text-sm text-main hover:bg-[var(--bg-hover)] flex items-center gap-2 transition-colors font-semibold"
                 >
                   <Copy className="w-3.5 h-3.5" />
                   Copy column
                 </button>
                 <button
                   onClick={() => setShowCopyPicker((value) => !value)}
-                  className="w-full text-left px-3 py-2 text-sm text-white hover:bg-white/10 flex items-center gap-2 transition-colors"
+                  className="w-full text-left px-3 py-2 text-sm text-main hover:bg-[var(--bg-hover)] flex items-center gap-2 transition-colors font-semibold"
                 >
                   <ClipboardPaste className="w-3.5 h-3.5" />
                   Copy to board
@@ -298,7 +297,7 @@ export const ColumnContainer = ({ column, tickets, onTicketClick, onQuickAdd, st
                       clearCopiedColumns();
                       setShowMenu(false);
                     }}
-                    className="w-full text-left px-3 py-2 text-sm text-white hover:bg-white/10 flex items-center gap-2 transition-colors"
+                    className="w-full text-left px-3 py-2 text-sm text-main hover:bg-[var(--bg-hover)] flex items-center gap-2 transition-colors font-semibold"
                   >
                     <ClipboardPaste className="w-3.5 h-3.5" />
                     Paste here ({copiedColumnIds.length})
@@ -306,7 +305,7 @@ export const ColumnContainer = ({ column, tickets, onTicketClick, onQuickAdd, st
                 )}
                 <button 
                   onClick={() => { handleDeleteClick(); setShowMenu(false); }}
-                  className="w-full text-left px-3 py-2 text-sm text-red-500 hover:bg-red-500/10 flex items-center gap-2 transition-colors"
+                  className="w-full text-left px-3 py-2 text-sm text-red-500 hover:bg-red-500/10 flex items-center gap-2 transition-colors font-semibold"
               >
                 <Trash2 className="w-3.5 h-3.5" /> Delete
               </button>
@@ -316,7 +315,7 @@ export const ColumnContainer = ({ column, tickets, onTicketClick, onQuickAdd, st
                   await api.put(`/columns/${column._id}`, { width: null, height: null });
                   setShowMenu(false);
                 }}
-                className="w-full text-left px-3 py-2 text-sm text-white hover:bg-white/10 flex items-center gap-2 transition-colors"
+                className="w-full text-left px-3 py-2 text-sm text-main hover:bg-[var(--bg-hover)] flex items-center gap-2 transition-colors font-semibold"
               >
                 <GripVertical className="w-3.5 h-3.5" /> Reset size
               </button>

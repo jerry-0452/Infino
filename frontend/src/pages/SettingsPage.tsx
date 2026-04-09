@@ -26,6 +26,7 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
+import { cn } from '../utils/cn';
 
 export default function SettingsPage() {
   const { user, logout, updateUser } = useAuthStore();
@@ -175,20 +176,21 @@ export default function SettingsPage() {
                 <button
                   key={tab.id}
                   onClick={() => setActiveTab(tab.id)}
-                  className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all text-sm ${
-                    activeTab === tab.id
-                      ? 'bg-blue-500/10 text-blue-600 font-semibold border border-blue-500/20'
-                      : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-                  }`}
+                  className={cn(
+                  "w-full flex items-center gap-3 px-4 py-2.5 rounded-xl transition-all duration-200 group relative",
+                  activeTab === tab.id 
+                    ? "bg-accent/10 text-accent border border-accent/20" 
+                    : "text-main/70 hover:bg-[var(--bg-hover)] hover:text-main"
+                )}
                 >
-                  <tab.icon className={`w-4 h-4 ${activeTab === tab.id ? 'text-blue-600' : 'text-slate-500 dark:text-slate-400'}`} />
+                  <tab.icon className={`w-4 h-4 ${activeTab === tab.id ? 'text-accent' : 'text-muted'}`} />
                   {tab.label}
                   <ChevronRight className="w-3.5 h-3.5 ml-auto opacity-40" />
                 </button>
               ))}
 
               <div className="pt-4 mt-4 border-t border-main">
-                <button
+                <button 
                   onClick={logout}
                   className="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-red-500 hover:bg-red-500/10 transition-all text-sm"
                 >
@@ -344,18 +346,18 @@ export default function SettingsPage() {
                       { key: 'mentions', label: 'Mentions', desc: 'Get notified when someone mentions you' },
                       { key: 'overdue', label: 'Overdue Reminders', desc: 'Get reminded about overdue tickets (24h before)' },
                     ].map((item) => (
-                      <div key={item.key} className="flex items-center justify-between p-4 bg-slate-900 border border-white/5 rounded-2xl hover:border-blue-500/50 hover:bg-blue-600/10 transition-all group shadow-sm hover:shadow-xl hover:shadow-blue-600/5">
+                      <div key={item.key} className="flex items-center justify-between p-4 bg-input border border-main rounded-2xl hover:border-accent/30 hover:bg-[var(--bg-hover)] transition-all group shadow-sm">
                         <div>
-                          <h4 className="text-sm font-black uppercase tracking-tight text-white group-hover:text-blue-400 transition-colors">{item.label}</h4>
-                          <p className="text-[11px] font-bold text-white/30 mt-1 uppercase tracking-widest">{item.desc}</p>
+                          <h4 className="text-sm font-black uppercase tracking-tight text-main group-hover:text-accent transition-colors">{item.label}</h4>
+                          <p className="text-[11px] font-bold text-muted mt-1 uppercase tracking-widest">{item.desc}</p>
                         </div>
                         <button
                           onClick={() => setNotifications(prev => ({ ...prev, [item.key]: !prev[item.key as keyof typeof prev] }))}
                           className={`w-12 h-7 rounded-full transition-all ${
-                            notifications[item.key as keyof typeof notifications] ? 'bg-blue-600' : 'bg-slate-800'
+                            notifications[item.key as keyof typeof notifications] ? 'bg-accent' : 'bg-muted/20'
                           } relative p-1 shadow-inner`}
                         >
-                          <div className={`w-5 h-5 bg-white rounded-full shadow-2xl transition-all ${
+                          <div className={`w-5 h-5 bg-white rounded-full shadow-lg transition-all ${
                             notifications[item.key as keyof typeof notifications] ? 'translate-x-5' : 'translate-x-0'
                           }`} />
                         </button>

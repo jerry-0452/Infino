@@ -300,43 +300,53 @@ export const getTicketsService = async (filters: any) => {
     .sort({ order: 1, createdAt: -1 })
     .lean();
 
-  // --- SPRINT EXPIRY LOGIC (Auto-Backlog) ---
+  // --- SPRINT EXPIRY LOGIC (Auto-Backlog) --- Optimized
   const now = new Date();
-  const expiredTickets = tickets.filter(t => t.sprintId && t.dueDate && new Date(t.dueDate) < now && !isDoneWorkflowStatus(t.status));
+  const expiredTicketIds = tickets
+    .filter(t => t.sprintId && t.dueDate && new Date(t.dueDate) < now && !isDoneWorkflowStatus(t.status))
+    .map(t => t._id);
   
-  if (expiredTickets.length > 0) {
-    for (const ticket of expiredTickets) {
-      // Find To Do column for this ticket's project
-      let toDoColumn = await TicketColumn.findOne({
-        projectId: ticket.projectId,
-        organizationId: filters.organizationId,
-        name: { $regex: /^to\s*do$/i }
-      });
-      if (!toDoColumn) {
-        toDoColumn = await TicketColumn.findOne({
-          projectId: ticket.projectId,
-          organizationId: filters.organizationId
-        }).sort({ order: 1 });
-      }
+  if (expiredTicketIds.length > 0) {
+    // Run update in background or at least as a single operation to avoid Atlas latency loops
+    Promise.resolve().then(async () => {
+      // Find default columns for affected projects to ensure correct transition
+      const uniqueProjects = [...new Set(tickets.filter(t => expiredTicketIds.includes(t._id)).map(t => t.projectId))];
+      
+      for (const pId of uniqueProjects) {
+        let toDoColumn = await TicketColumn.findOne({
+          projectId: pId,
+          organizationId: filters.organizationId,
+          name: { $regex: /^to\s*do$/i }
+        }).lean();
 
-      await Ticket.updateOne(
-        { _id: ticket._id },
-        { 
-          $set: { 
-            sprintId: null,
-            columnId: toDoColumn?._id || ticket.columnId,
-            backlogReason: 'REMOVED_FROM_SPRINT',
-            backlogSummary: 'Sessional deployment authorized for 24h has expired. Returning to backlog.'
-          }
+        if (!toDoColumn) {
+          toDoColumn = await TicketColumn.findOne({
+            projectId: pId,
+            organizationId: filters.organizationId
+          }).sort({ order: 1 }).lean();
         }
-      );
 
-      // Recursive refresh of the tickets array since we modified some offline
-      // Or just update the local objects for immediate UI consistency
-      ticket.sprintId = null;
-      if (toDoColumn) ticket.columnId = String(toDoColumn._id);
-      ticket.backlogReason = 'REMOVED_FROM_SPRINT';
-    }
+        await Ticket.updateMany(
+          { _id: { $in: expiredTicketIds }, projectId: pId },
+          { 
+            $set: { 
+              sprintId: null,
+              columnId: toDoColumn?._id || undefined,
+              backlogReason: 'REMOVED_FROM_SPRINT',
+              backlogSummary: 'Session authorization expired. Task returned to project pool.'
+            }
+          }
+        );
+      }
+    }).catch(console.error);
+
+    // Update the local list immediately for the response so we don't need to re-fetch
+    tickets.forEach(t => {
+      if (expiredTicketIds.includes(t._id)) {
+        t.sprintId = null;
+        t.backlogReason = 'REMOVED_FROM_SPRINT';
+      }
+    });
   }
   // ------------------------------------------
 

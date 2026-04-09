@@ -170,7 +170,7 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
           onClick={() => editor.chain().focus().toggleBold().run()}
           className={`p-2 rounded-lg transition-colors ${
             editor.isActive('bold')
-              ? 'bg-blue-500/20 text-blue-500'
+              ? 'bg-accent/20 text-accent'
               : 'hover:bg-input text-muted hover:text-main'
           }`}
           title="Bold (Ctrl+B)"
@@ -184,7 +184,7 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
           onClick={() => editor.chain().focus().toggleUnderline().run()}
           className={`p-2 rounded-lg transition-colors ${
             editor.isActive('underline')
-              ? 'bg-blue-500/20 text-blue-500'
+              ? 'bg-accent/20 text-accent'
               : 'hover:bg-input text-muted hover:text-main'
           }`}
           title="Underline (Ctrl+U)"
@@ -214,7 +214,7 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
           onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}
           className={`p-2 rounded-lg transition-colors ${
             editor.isActive('heading', { level: 1 })
-              ? 'bg-blue-500/20 text-blue-500'
+              ? 'bg-accent/20 text-accent'
               : 'hover:bg-input text-muted hover:text-main'
           }`}
           title="Heading 1"
@@ -228,7 +228,7 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
           onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
           className={`p-2 rounded-lg transition-colors ${
             editor.isActive('heading', { level: 2 })
-              ? 'bg-blue-500/20 text-blue-500'
+              ? 'bg-accent/20 text-accent'
               : 'hover:bg-input text-muted hover:text-main'
           }`}
           title="Heading 2"
@@ -329,7 +329,7 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
       </div>
 
       {/* Editor Content */}
-      <div className="border border-main rounded-xl overflow-hidden bg-transparent focus-within:border-blue-500/50 transition-colors">
+      <div className="border border-main rounded-xl overflow-hidden bg-transparent focus-within:border-accent/50 transition-colors">
         <EditorContent editor={editor} />
       </div>
 

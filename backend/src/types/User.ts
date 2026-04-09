@@ -19,6 +19,19 @@ export interface IUser extends Document<string> {
   memberships: IMembership[];
   avatarUrl?: string;
   publicKey?: string;
+  isOnline: boolean;
+  lastActive: Date;
+  preferences: {
+    theme: string;
+    language: string;
+    notifications: boolean;
+    mutedChats: string[];
+  };
+  customStatus: {
+    type: 'NONE' | 'DND' | 'BUSY' | 'LEAVE';
+    message?: string;
+    until?: Date;
+  };
   createdAt: Date;
   updatedAt: Date;
 }

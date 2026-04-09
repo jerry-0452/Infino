@@ -14,7 +14,6 @@ import {
   Check,
   X,
   Users as UsersIcon,
-  Pencil,
   Trash2,
   LogOut,
   Shield,
@@ -23,7 +22,11 @@ import {
   FileText,
   AlertCircle,
   Send,
-  CheckCheck
+  CheckCheck,
+  Copy,
+  Download,
+  Edit2,
+  BellOff
 } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import { useChat } from '../services/useChat';
@@ -103,7 +106,19 @@ export default function ChatPage() {
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages]);
+  }, [messages.length]); // Only scroll to bottom when length changes, not on every update
+
+  const scrollToMessage = (msgId: string) => {
+    if (!msgId) return;
+    const element = document.getElementById(`msg-${msgId}`);
+    if (element) {
+      element.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      element.classList.add('ring-4', 'ring-blue-500/50', 'ring-offset-4', 'scale-[1.02]', 'z-50');
+      setTimeout(() => {
+        element.classList.remove('ring-4', 'ring-blue-500/50', 'ring-offset-4', 'scale-[1.02]', 'z-50');
+      }, 2000);
+    }
+  };
 
   // ─── Get chat display name ────────────────────────────────
   const getChatName = (chat: any) => {
@@ -114,10 +129,15 @@ export default function ChatPage() {
   };
 
   const getChatAvatar = (chat: any) => {
-    if (chat.avatar) return chat.avatar;
+    if (chat.avatar) {
+      const av = chat.avatar;
+      return av.startsWith('http') ? av : `${import.meta.env.VITE_API_URL}${av.startsWith('/') ? '' : '/'}${av}`;
+    }
     if (chat.type === 'DIRECT') {
       const other = chat.members?.find((m: any) => (m._id || m) !== user?._id);
-      return other?.avatarUrl || `https://api.dicebear.com/7.x/initials/svg?seed=${other?.firstName || 'U'}`;
+      const rawAv = other?.avatarUrl;
+      if (rawAv) return rawAv.startsWith('http') ? rawAv : `${import.meta.env.VITE_API_URL}${rawAv.startsWith('/') ? '' : '/'}${rawAv}`;
+      return `https://api.dicebear.com/7.x/initials/svg?seed=${other?.firstName || 'U'}`;
     }
     return `https://api.dicebear.com/7.x/initials/svg?seed=${chat.name || 'G'}`;
   };
@@ -131,6 +151,30 @@ export default function ChatPage() {
     if (lastChar === '@') setShowMentionUI('USER');
     else if (lastChar === '#') setShowMentionUI('TICKET');
     else if (val.endsWith(' ') || val === '') setShowMentionUI('NONE');
+  };
+
+  const copyToClipboard = (text: string) => {
+    navigator.clipboard.writeText(text).then(() => {
+      // Show a small toast or temporary state if needed
+    });
+  };
+
+  const handleDownload = async (url: string, fileName: string) => {
+    try {
+      const response = await fetch(url);
+      const blob = await response.blob();
+      const blobUrl = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = blobUrl;
+      link.download = fileName || 'download';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.URL.revokeObjectURL(blobUrl);
+    } catch (err) {
+      // Fallback: just open in new tab if blob fetch fails
+      window.open(url, '_blank');
+    }
   };
 
   const handleSend = () => {
@@ -152,7 +196,18 @@ export default function ChatPage() {
       if (mentioned) tags.push(mentioned._id);
     }
 
-    sendMessage(selectedChat._id, inputText, 'TEXT', { replyTo: replyTo?._id, tags });
+    const sanitizedReplyToSnippet = replyTo?.type === 'TEXT' 
+      ? replyTo?.message?.substring(0, 100) 
+      : replyTo?.type ? `[${replyTo.type.charAt(0) + replyTo.type.slice(1).toLowerCase()}]` : 'Original message';
+
+    sendMessage(selectedChat._id, inputText, 'TEXT', { 
+      replyTo: replyTo?._id || replyTo?.tempId, 
+      replyToContext: replyTo ? {
+        senderName: replyTo.senderName,
+        message: sanitizedReplyToSnippet
+      } : undefined,
+      tags 
+    });
     setInputText('');
     setReplyTo(null);
     setShowMentionUI('NONE');
@@ -188,11 +243,6 @@ export default function ChatPage() {
     }
   };
 
-  const handleStartEdit = (msg: any) => {
-    setEditingMsg(msg);
-    setInputText(msg.message);
-    inputRef.current?.focus();
-  };
 
   const handleDeleteMsg = async (msgId: string) => {
     await deleteMessage(msgId);
@@ -224,45 +274,45 @@ export default function ChatPage() {
   const isAdmin = selectedChat?.type === 'GROUP' && String(selectedChat?.admin) === String(user?._id);
 
   return (
-    <div className="flex h-screen bg-[#0d0e12] overflow-hidden font-inter text-[#e2e8f0]">
+    <div className="flex h-screen bg-main overflow-hidden font-inter text-main">
       <MainSidebar />
 
       <main className="flex-1 flex overflow-hidden min-w-0">
 
         {/* ─── LEFT SIDEBAR ──────────────────────────────────── */}
         <div className={cn(
-          'w-[340px] flex flex-col bg-[#171821] shrink-0 border-r border-white/5 shadow-2xl',
+          'w-[340px] flex flex-col bg-card shrink-0 border-r border-main shadow-2xl',
           selectedChat ? 'hidden md:flex' : 'flex'
         )}>
           <div className="pt-8 px-5 space-y-5">
             <div className="flex flex-col gap-1.5 mb-2">
-              <h1 className="text-[18px] font-black uppercase tracking-[0.25em] text-white flex items-center gap-3">
+              <h1 className="text-[18px] font-black uppercase tracking-[0.25em] text-main flex items-center gap-3">
                 <span className="w-2 h-7 bg-blue-500 rounded-full" />
                 Messages
               </h1>
-              <p className="text-[9px] font-black uppercase tracking-[0.4em] text-gray-700 ml-5 opacity-40">Team Communication</p>
+              <p className="text-[9px] font-black uppercase tracking-[0.4em] text-muted ml-5 opacity-40">Team Communication</p>
             </div>
 
             <div className="relative group">
-              <Search className="absolute left-5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 group-focus-within:text-blue-500 transition-colors" />
+              <Search className="absolute left-5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted group-focus-within:text-blue-500 transition-colors" />
               <input
                 placeholder="Search team members..."
                 value={userSearch}
                 onChange={e => setUserSearch(e.target.value)}
-                className="w-full h-12 pl-12 pr-4 bg-[#0d0e12] border border-white/10 rounded-2xl text-[13px] placeholder:text-gray-800 outline-none focus:border-blue-500/20 transition-all text-white font-medium shadow-inner"
+                className="w-full h-12 pl-12 pr-4 bg-main border border-main rounded-2xl text-[13px] placeholder:text-muted outline-none focus:border-blue-500/20 transition-all text-main font-medium shadow-inner"
               />
             </div>
 
             {/* Tabs */}
             <div className="flex items-center gap-2 px-1">
-              <div className="flex-1 flex items-center p-1 bg-[#1e1f2b] rounded-xl border border-white/5 h-11 shadow-inner">
+              <div className="flex-1 flex items-center p-1 bg-main border border-main rounded-xl h-11 shadow-inner">
                 {['All', 'Direct', 'Groups'].map(tab => (
                   <button
                     key={tab}
                     onClick={() => setActiveTab(tab as any)}
                     className={cn(
                       'flex-1 h-full text-[10px] font-black uppercase tracking-[0.1em] rounded-lg transition-all',
-                      activeTab === tab ? 'bg-[#3e76f5] text-white shadow-[0_4px_15px_rgba(62,118,245,0.4)]' : 'text-gray-700 hover:text-gray-400'
+                      activeTab === tab ? 'bg-blue-500 text-white shadow-[0_4px_15px_rgba(62,118,245,0.4)]' : 'text-muted hover:text-main'
                     )}
                   >
                     {tab}
@@ -274,25 +324,25 @@ export default function ChatPage() {
             {/* Project Filter */}
             <div className="pt-2 px-1">
               <div className="flex items-center justify-between mb-3 px-3">
-                <h4 className="text-[10px] font-black uppercase tracking-[0.25em] text-gray-700">Project Filter</h4>
+                <h4 className="text-[10px] font-black uppercase tracking-[0.25em] text-muted">Project Filter</h4>
               </div>
               <div className="relative" ref={dropdownRef}>
                 <button
                   onClick={() => setProjectDropdownOpen(!isProjectDropdownOpen)}
-                  className="w-full flex items-center justify-between px-4 h-11 bg-[#1e1f2b] border border-white/10 rounded-xl hover:bg-white/5 transition-all outline-none"
+                  className="w-full flex items-center justify-between px-4 h-11 bg-main border border-main rounded-xl hover:bg-white/5 transition-all outline-none"
                 >
                   <div className="flex items-center gap-3">
                     <Briefcase className="w-3.5 h-3.5 text-blue-500" />
-                    <span className="text-[12px] font-black text-white truncate max-w-[150px] tracking-tight">{selectedProjectName}</span>
+                    <span className="text-[12px] font-black text-main truncate max-w-[150px] tracking-tight">{selectedProjectName}</span>
                   </div>
-                  <ChevronDown className={cn('w-3.5 h-3.5 text-gray-700 transition-transform', isProjectDropdownOpen && 'rotate-180')} />
+                  <ChevronDown className={cn('w-3.5 h-3.5 text-muted transition-transform', isProjectDropdownOpen && 'rotate-180')} />
                 </button>
                 {isProjectDropdownOpen && (
-                  <div className="absolute top-[52px] left-0 right-0 bg-[#1e1f2b] border border-white/10 rounded-2xl shadow-[0_40px_80px_rgba(0,0,0,0.8)] overflow-hidden z-[60]">
-                    <button onClick={() => { setSelectedProjectId('all'); setProjectDropdownOpen(false); }} className="w-full px-5 py-3 text-left text-[11px] font-black uppercase tracking-widest hover:bg-blue-500/10 text-gray-400 hover:text-blue-500">All Projects</button>
-                    <div className="max-h-60 overflow-y-auto custom-scrollbar border-t border-white/5">
+                  <div className="absolute top-[52px] left-0 right-0 bg-card border border-main rounded-2xl shadow-theme overflow-hidden z-[60]">
+                    <button onClick={() => { setSelectedProjectId('all'); setProjectDropdownOpen(false); }} className="w-full px-5 py-3 text-left text-[11px] font-black uppercase tracking-widest hover:bg-blue-500/10 text-muted hover:text-blue-500">All Projects</button>
+                    <div className="max-h-60 overflow-y-auto custom-scrollbar border-t border-main">
                       {projects.map((p: any) => (
-                        <button key={p._id} onClick={() => { setSelectedProjectId(p._id); setProjectDropdownOpen(false); }} className="w-full px-5 py-3 text-left text-[11px] font-black uppercase tracking-widest hover:bg-blue-500/10 text-gray-400 hover:text-blue-500 border-b border-white/5 last:border-0">{p.name}</button>
+                        <button key={p._id} onClick={() => { setSelectedProjectId(p._id); setProjectDropdownOpen(false); }} className="w-full px-5 py-3 text-left text-[11px] font-black uppercase tracking-widest hover:bg-blue-500/10 text-muted hover:text-blue-500 border-b border-main last:border-0">{p.name}</button>
                       ))}
                     </div>
                   </div>
@@ -371,26 +421,26 @@ export default function ChatPage() {
 
         {/* ─── MAIN CHAT AREA ────────────────────────────────── */}
         <div className={cn(
-          'flex-1 flex flex-col bg-[#0d0e12] relative',
-          !selectedChat && 'hidden md:flex items-center justify-center bg-[radial-gradient(circle_at_center,_#1e1f2b_0%,_#0d0e12_100%)]'
+          'flex-1 flex flex-col bg-main relative',
+          !selectedChat && 'hidden md:flex items-center justify-center bg-card shadow-inner'
         )}>
           {selectedChat ? (
             <>
               {/* Header */}
-              <div className="h-[76px] border-b border-white/5 flex items-center justify-between px-8 bg-[#171821] shrink-0 z-20 shadow-2xl">
+              <div className="h-[76px] border-b border-main flex items-center justify-between px-8 bg-card shrink-0 z-20 shadow-sm transition-colors">
                 <div className="flex items-center gap-4">
-                  <button onClick={() => setSelectedChat(null)} className="md:hidden p-2 -ml-2 text-gray-500"><ChevronLeft className="w-6 h-6" /></button>
-                  <div className="w-11 h-11 rounded-xl overflow-hidden border border-white/10 shadow-2xl">
+                  <button onClick={() => setSelectedChat(null)} className="md:hidden p-2 -ml-2 text-muted"><ChevronLeft className="w-6 h-6" /></button>
+                  <div className="w-11 h-11 rounded-xl overflow-hidden border border-main shadow-sm">
                     <img src={getChatAvatar(selectedChat)} alt="" className="w-full h-full object-cover" />
                   </div>
                   <div>
-                    <h2 className="text-[16px] font-black text-white flex items-center gap-2">
+                    <h2 className="text-[16px] font-black text-main flex items-center gap-2">
                       {getChatName(selectedChat)}
                       {selectedChat.type === 'GROUP' && (
-                        <span className="text-[9px] text-gray-600 font-bold ml-1">{selectedChat.members?.length || 0} members</span>
+                        <span className="text-[9px] text-muted font-bold ml-1">{selectedChat.members?.length || 0} members</span>
                       )}
                     </h2>
-                    <p className="text-[10px] text-gray-500 font-bold flex items-center gap-2 mt-0.5">
+                    <p className="text-[10px] text-muted font-bold flex items-center gap-2 mt-0.5">
                       {selectedChat.type === 'GROUP' ? (
                         <>
                           <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />
@@ -401,6 +451,13 @@ export default function ChatPage() {
                         (() => {
                           const other = selectedChat.members?.find((m: any) => (m._id || m) !== user?._id);
                           const presence = onlineStatuses[other?._id || other];
+                          const custom = other?.customStatus;
+                          
+                          if (custom?.type !== 'NONE') {
+                            const icon = custom.type === 'DND' ? '🔴' : custom.type === 'BUSY' ? '🟡' : '🏠';
+                            return <span className="flex items-center gap-1 text-blue-500/80">{icon} {custom.message || custom.type}</span>;
+                          }
+
                           if (presence?.isOnline) {
                             return <><span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" /> Active Now</>;
                           } else if (presence?.lastActive) {
@@ -414,12 +471,12 @@ export default function ChatPage() {
                 </div>
                 <div className="flex items-center gap-3">
                   {selectedChat.type === 'GROUP' && (
-                    <button onClick={() => setShowGroupInfo(!showGroupInfo)} className="flex items-center gap-2 px-5 h-[40px] bg-[#1e1f2b] hover:bg-white/5 border border-white/10 rounded-xl text-[10px] font-black uppercase text-white transition-all active:scale-95">
+                    <button onClick={() => setShowGroupInfo(!showGroupInfo)} className="flex items-center gap-2 px-5 h-[40px] bg-secondary hover:bg-main border border-main rounded-xl text-[10px] font-black uppercase text-main transition-all active:scale-95">
                       <UsersIcon className="w-4 h-4 text-blue-500" /> Info
                     </button>
                   )}
-                  <button onClick={() => setCreateModalOpen(true)} className="flex items-center gap-2 px-5 h-[40px] bg-[#1e1f2b] hover:bg-white/5 border border-white/10 rounded-xl text-[10px] font-black uppercase text-white transition-all active:scale-95">
-                    <Plus className="w-4 h-4 text-blue-500" /> New
+                  <button onClick={() => setCreateModalOpen(true)} className="flex items-center gap-2 px-5 h-[40px] bg-blue-500 hover:bg-blue-600 border border-transparent rounded-xl text-[10px] font-black uppercase text-white transition-all active:scale-95 shadow-md shadow-blue-500/20">
+                    <Plus className="w-4 h-4 text-white" /> New
                   </button>
                 </div>
               </div>
@@ -438,76 +495,92 @@ export default function ChatPage() {
               <div className="flex flex-1 overflow-hidden">
                 {/* Messages Area */}
                 <div className="flex-1 flex flex-col overflow-hidden">
-                  <div className="flex-1 overflow-y-auto custom-scrollbar p-8 space-y-6 flex flex-col-reverse relative">
+                  <div className="flex-1 overflow-y-auto custom-scrollbar p-8 space-y-6 flex flex-col-reverse relative bg-main">
                     <div ref={messagesEndRef} />
                     {messages.map((m) => {
                       const isMe = String(m.senderId) === String(user?._id);
                       const sender = isMe ? user : orgUsers.find(u => u._id === String(m.senderId));
-                      const avatarSrc = sender?.avatarUrl || `https://api.dicebear.com/7.x/initials/svg?seed=${m.senderName}`;
+                      const rawAvatar = sender?.avatarUrl;
+                      const avatarSrc = rawAvatar 
+                        ? (rawAvatar.startsWith('http') ? rawAvatar : `${import.meta.env.VITE_API_URL}${rawAvatar.startsWith('/') ? '' : '/'}${rawAvatar}`)
+                        : `https://api.dicebear.com/7.x/initials/svg?seed=${m.senderName}`;
                       
+                      const replyContext = m.replyToContext || (typeof m.replyTo === 'object' ? { senderName: m.replyTo.senderName, message: m.replyTo.message } : null);
+
                       return (
-                        <div key={m._id || m.tempId} className={cn('flex gap-4 max-w-[80%]', isMe ? 'ml-auto flex-row-reverse' : 'mr-auto')}>
-                          <div className="w-10 h-10 rounded-xl overflow-hidden shrink-0 border border-white/10 bg-[#171821]">
+                        <div key={m._id || m.tempId} id={`msg-${m._id || m.tempId}`} className={cn('flex gap-4 max-w-[80%] transition-all duration-300', isMe ? 'ml-auto flex-row-reverse' : 'mr-auto')}>
+                          <div className="w-10 h-10 rounded-xl overflow-hidden shrink-0 border border-main bg-card shadow-sm">
                             <img src={avatarSrc} alt="" className="w-full h-full object-cover" />
                           </div>
                           <div className={cn('flex flex-col gap-1.5', isMe ? 'items-end' : 'items-start')}>
                             <div className={cn('flex items-center gap-3 px-1', isMe ? 'flex-row-reverse' : '')}>
-                              <p className="text-[12px] font-bold text-white">{m.senderName}</p>
-                              <span className="text-[9px] text-gray-600 font-bold">{new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-                              {m.isEdited && <span className="text-[8px] text-gray-700 italic">(edited)</span>}
+                              <p className="text-[12px] font-bold text-main">{m.senderName}</p>
+                              <span className="text-[9px] text-muted font-bold">{new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                              {m.isEdited && <span className="text-[8px] text-muted italic">(edited)</span>}
                             </div>
 
                             {/* Reply reference */}
-                            {m.replyTo && (
-                              <div className="px-4 py-2 bg-white/5 border-l-2 border-blue-500/40 rounded-lg text-[11px] text-gray-500 max-w-xs truncate">
-                                {typeof m.replyTo === 'object' ? m.replyTo.message : 'Original message'}
-                              </div>
+                            {replyContext && (
+                              <button 
+                                onClick={() => scrollToMessage(m.replyTo?._id || m.replyTo)}
+                                className={cn(
+                                  "px-4 py-2 border-l-2 text-left rounded-lg text-[11px] max-w-xs truncate transition-all active:scale-95",
+                                  isMe ? "bg-white/10 border-white/40 text-white/70" : "bg-blue-500/5 border-blue-500/40 text-muted"
+                                )}
+                              >
+                                <p className="font-black uppercase text-[8px] tracking-widest mb-0.5 opacity-60">
+                                  Replying to {replyContext.senderName}
+                                </p>
+                                {replyContext.message || 'Original message'}
+                              </button>
                             )}
 
                             {/* Message bubble */}
-                            <div className={cn(
-                              'relative px-5 py-3 rounded-[20px] text-[14px] font-medium leading-[1.7] group',
-                              m.isDeleted
-                                ? 'bg-[#1a1b25] text-gray-700 italic border border-white/5'
-                                : isMe
-                                  ? 'bg-[#3e76f5] text-white rounded-tr-sm'
-                                  : 'bg-[#171821] text-[#b4b4c7] border border-white/5 rounded-tl-sm'
-                            )}>
-                              {m.isDeleted ? (
-                                <span className="flex items-center gap-2 text-[13px]"><Trash2 className="w-3.5 h-3.5" /> Message deleted</span>
-                              ) : (
-                                <>
-                                  {/* Media content */}
-                                  {m.mediaUrl && (m.type === 'IMAGE' || m.type === 'GIF') && (
-                                    <img src={m.mediaUrl.startsWith('/') ? `${import.meta.env.VITE_API_URL}${m.mediaUrl}` : m.mediaUrl} alt="" className="max-w-[300px] rounded-xl mb-2 border border-white/10" />
-                                  )}
-                                  {m.mediaUrl && m.type === 'VIDEO' && (
-                                    <video src={m.mediaUrl.startsWith('/') ? `${import.meta.env.VITE_API_URL}${m.mediaUrl}` : m.mediaUrl} controls className="max-w-[300px] rounded-xl mb-2" />
-                                  )}
-                                  {m.mediaUrl && m.type === 'FILE' && (
-                                    <a href={m.mediaUrl.startsWith('/') ? `${import.meta.env.VITE_API_URL}${m.mediaUrl}` : m.mediaUrl} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 text-blue-300 underline mb-1">
-                                      <FileText className="w-4 h-4" /> {m.fileName || m.message}
-                                    </a>
-                                  )}
-                                  {m.type === 'TEXT' && <span className="whitespace-pre-wrap break-words">{m.message}</span>}
+                            <div className="relative group/msg max-w-full">
+                              <div className={cn(
+                                'relative px-5 py-3 rounded-[20px] text-[14px] font-medium leading-[1.7] transition-all shadow-sm border',
+                                m.isDeleted ? 'bg-secondary/50 border-main italic text-muted opacity-60' : 
+                                isMe ? 'bg-blue-600 text-white border-blue-500 shadow-blue-500/20' : 'bg-card border-main text-main'
+                              )}>
+                                {m.isDeleted ? (
+                                  <span className="flex items-center gap-2 opacity-60 text-[12px]"><Trash2 className="w-3.5 h-3.5" /> Message deleted</span>
+                                ) : (
+                                  <>
+                                    {/* Media content */}
+                                    {m.mediaUrl && (m.type === 'IMAGE' || m.type === 'GIF') && (
+                                      <img src={m.mediaUrl.startsWith('/') ? `${import.meta.env.VITE_API_URL}${m.mediaUrl}` : m.mediaUrl} alt="" className="max-w-full md:max-w-[400px] rounded-xl mb-3 border border-main" />
+                                    )}
+                                    {m.mediaUrl && m.type === 'VIDEO' && (
+                                      <video src={m.mediaUrl.startsWith('/') ? `${import.meta.env.VITE_API_URL}${m.mediaUrl}` : m.mediaUrl} controls className="max-w-full md:max-w-[400px] rounded-xl mb-3" />
+                                    )}
+                                    {m.mediaUrl && m.type === 'FILE' && (
+                                      <a href={m.mediaUrl.startsWith('/') ? `${import.meta.env.VITE_API_URL}${m.mediaUrl}` : m.mediaUrl} target="_blank" rel="noopener noreferrer" className={cn("flex items-center gap-2 font-bold underline mb-2 break-all", isMe ? "text-blue-100" : "text-blue-500")}>
+                                        <FileText className="w-4 h-4" /> {m.fileName || m.message}
+                                      </a>
+                                    )}
+                                    {m.type === 'TEXT' && <span className="whitespace-pre-wrap break-words">{m.message}</span>}
 
-                                  {/* Hover actions */}
-                                  {!m.isDeleted && (
                                     <div className={cn(
-                                      'absolute top-0 flex items-center gap-0.5 p-1 bg-[#1e1f2b] border border-white/10 rounded-lg shadow-2xl opacity-0 group-hover:opacity-100 transition-all -translate-y-1/2 z-10',
+                                      'absolute top-0 flex items-center gap-0.5 p-1 bg-card border border-main rounded-xl shadow-theme opacity-0 group-hover/msg:opacity-100 transition-all -translate-y-1/2 z-10',
                                       isMe ? 'right-full mr-3' : 'left-full ml-3'
                                     )}>
-                                      <button onClick={() => setReplyTo(m)} className="p-1.5 text-gray-500 hover:text-blue-500 rounded-md" title="Reply"><Reply className="w-3.5 h-3.5" /></button>
-                                      {isMe && <button onClick={() => handleStartEdit(m)} className="p-1.5 text-gray-500 hover:text-yellow-500 rounded-md" title="Edit"><Pencil className="w-3.5 h-3.5" /></button>}
-                                      {isMe && (
-                                        <button onClick={() => setConfirmDelete(m._id || m.tempId)} className="p-1.5 text-gray-500 hover:text-red-500 rounded-md" title="Delete">
-                                          <Trash2 className="w-3.5 h-3.5" />
+                                      <button onClick={() => setReplyTo(m)} className="p-2 text-muted hover:text-blue-500 hover:bg-main rounded-lg transition-all" title="Reply"><Reply className="w-4 h-4" /></button>
+                                      <button onClick={() => copyToClipboard(m.message || m.mediaUrl)} className="p-2 text-muted hover:text-emerald-500 hover:bg-main rounded-lg transition-all" title="Copy"><Copy className="w-4 h-4" /></button>
+                                      {m.mediaUrl && (
+                                        <button 
+                                          onClick={() => handleDownload(m.mediaUrl.startsWith('/') ? `${import.meta.env.VITE_API_URL}${m.mediaUrl}` : m.mediaUrl, m.fileName || 'file')}
+                                          className="p-2 text-muted hover:text-blue-500 hover:bg-main rounded-lg transition-all" 
+                                          title="Download"
+                                        >
+                                          <Download className="w-4 h-4" />
                                         </button>
                                       )}
+                                      {isMe && <button onClick={() => setEditingMsg(m)} className="p-2 text-muted hover:text-amber-500 hover:bg-main rounded-lg transition-all" title="Edit"><Edit2 className="w-4 h-4" /></button>}
+                                      {isMe && <button onClick={() => setConfirmDelete(m._id)} className="p-2 text-muted hover:text-red-500 hover:bg-main rounded-lg transition-all" title="Delete"><Trash2 className="w-4 h-4" /></button>}
                                     </div>
-                                  )}
-                                </>
-                              )}
+                                  </>
+                                )}
+                              </div>
                             </div>
 
                             {/* Seen Indicator */}
@@ -516,11 +589,11 @@ export default function ChatPage() {
                                 {m.readBy.slice(0, 3).map((readerId: string) => {
                                   const reader = orgUsers.find(u => u._id === readerId);
                                   return reader ? (
-                                    <img key={readerId} src={reader.avatarUrl || `https://api.dicebear.com/7.x/initials/svg?seed=${reader.firstName}`} className="w-3.5 h-3.5 rounded-full border border-[#0d0e12]" title={`Seen by ${reader.firstName}`} alt="" />
+                                    <img key={readerId} src={reader.avatarUrl || `https://api.dicebear.com/7.x/initials/svg?seed=${reader.firstName}`} className="w-3.5 h-3.5 rounded-full border border-main" title={`Seen by ${reader.firstName}`} alt="" />
                                   ) : null;
                                 })}
                                 {selectedChat.type === 'DIRECT' && m.readBy.length > 0 && (
-                                  <span className="text-[9px] text-gray-600 font-bold ml-1 flex items-center gap-0.5"><CheckCheck className="w-3 h-3 text-blue-500" /> Read</span>
+                                  <span className="text-[9px] text-muted font-bold ml-1 flex items-center gap-0.5"><CheckCheck className="w-3 h-3 text-blue-500" /> Read</span>
                                 )}
                               </div>
                             )}
@@ -549,22 +622,22 @@ export default function ChatPage() {
                   </div>
 
                   {/* Input Area */}
-                  <div className="p-6 bg-[#0d0e12] shrink-0 border-t border-white/5">
-                    <div className="bg-[#171821] rounded-2xl border border-white/10 shadow-xl overflow-hidden relative">
+                  <div className="p-6 bg-main shrink-0 border-t border-main">
+                    <div className="bg-card rounded-2xl border border-main shadow-theme overflow-hidden relative">
                       {/* Mention popup */}
                       {showMentionUI !== 'NONE' && selectedChat?.type === 'GROUP' && (
-                        <div className="absolute bottom-full left-4 mb-3 w-72 bg-[#1e1f2b] border border-blue-500/30 rounded-xl shadow-2xl p-2 z-[70]">
-                          <div className="flex items-center justify-between p-2 border-b border-white/5 mb-1">
-                            <p className="text-[10px] font-black text-gray-600 uppercase tracking-widest">{showMentionUI === 'USER' ? 'Mention User' : 'Link Ticket'}</p>
-                            <button onClick={() => setShowMentionUI('NONE')} className="text-gray-700 hover:text-white"><X className="w-3.5 h-3.5" /></button>
+                        <div className="absolute bottom-full left-4 mb-3 w-72 bg-card border border-blue-500/30 rounded-xl shadow-theme p-2 z-[70]">
+                          <div className="flex items-center justify-between p-2 border-b border-main mb-1">
+                            <p className="text-[10px] font-black text-muted uppercase tracking-widest">{showMentionUI === 'USER' ? 'Mention User' : 'Link Ticket'}</p>
+                            <button onClick={() => setShowMentionUI('NONE')} className="text-muted hover:text-main"><X className="w-3.5 h-3.5" /></button>
                           </div>
                           {(selectedChat.members || []).filter((m: any) => (m._id || m) !== user?._id).slice(0, 5).map((m: any) => {
                             const memberData = typeof m === 'object' ? m : orgUsers.find(u => u._id === m);
                             if (!memberData) return null;
                             return (
                               <div key={memberData._id} onClick={() => { setInputText(prev => prev + memberData.firstName + ' '); setShowMentionUI('NONE'); }} className="flex items-center gap-3 p-2 hover:bg-blue-500/10 rounded-lg cursor-pointer transition-all">
-                                <div className="w-8 h-8 rounded-lg bg-blue-500/20 flex items-center justify-center text-blue-500 font-black text-[12px]">{memberData.firstName?.[0]}</div>
-                                <span className="text-[13px] font-bold text-white">{memberData.firstName} {memberData.lastName}</span>
+                                <div className="w-8 h-8 rounded-lg bg-blue-500/10 flex items-center justify-center text-blue-500 font-black text-[12px]">{memberData.firstName?.[0]}</div>
+                                <span className="text-[13px] font-bold text-main">{memberData.firstName} {memberData.lastName}</span>
                               </div>
                             );
                           })}
@@ -573,17 +646,17 @@ export default function ChatPage() {
 
                       {/* Reply/Edit banner */}
                       {(replyTo || editingMsg) && (
-                        <div className="mx-3 mt-3 p-3 bg-blue-500/5 border border-blue-500/10 rounded-xl flex items-center justify-between">
+                        <div className="mx-3 mt-3 p-3 bg-blue-500/5 border border-blue-500/10 rounded-xl flex items-center justify-between animate-in slide-in-from-bottom-2 duration-300">
                           <div className="flex items-center gap-3">
-                            <div className={cn('w-1 h-8 rounded-full', editingMsg ? 'bg-yellow-500' : 'bg-blue-500')} />
+                            <div className={cn('w-1 h-8 rounded-full', editingMsg ? 'bg-amber-500' : 'bg-blue-500')} />
                             <div>
-                              <p className={cn('text-[10px] font-black uppercase tracking-widest mb-0.5', editingMsg ? 'text-yellow-500' : 'text-blue-500')}>
+                              <p className={cn('text-[10px] font-black uppercase tracking-widest mb-0.5', editingMsg ? 'text-amber-500' : 'text-blue-500')}>
                                 {editingMsg ? 'Editing message' : `Replying to ${replyTo.senderName}`}
                               </p>
-                              <p className="text-[11px] text-gray-600 truncate max-w-md italic">"{(editingMsg || replyTo).message}"</p>
+                              <p className="text-[11px] text-muted truncate max-w-md italic">"{(editingMsg || replyTo).message?.substring(0, 80)}..."</p>
                             </div>
                           </div>
-                          <button onClick={() => { setReplyTo(null); setEditingMsg(null); setInputText(''); }} className="p-1.5 text-gray-700 hover:text-white"><X className="w-4 h-4" /></button>
+                          <button onClick={() => { setReplyTo(null); setEditingMsg(null); setInputText(''); }} className="p-1.5 text-muted hover:text-main transition-colors"><X className="w-4 h-4" /></button>
                         </div>
                       )}
 
@@ -593,27 +666,27 @@ export default function ChatPage() {
                         onChange={handleInputChange}
                         onKeyDown={e => e.key === 'Enter' && !e.shiftKey && (e.preventDefault(), handleSend())}
                         placeholder="Type a message..."
-                        className="w-full bg-transparent px-6 py-4 text-[14px] outline-none min-h-[56px] max-h-40 text-white placeholder:text-gray-800 resize-none"
+                        className="w-full bg-transparent px-6 py-4 text-[14px] outline-none min-h-[56px] max-h-40 text-main placeholder:text-muted resize-none transition-colors"
                       />
                       <div className="px-4 pb-4 flex items-center justify-between">
                         <div className="flex items-center gap-0.5">
                           <div className="relative">
-                            <button className="p-2.5 text-gray-600 hover:text-blue-500 rounded-lg transition-all"><ImageIcon className="w-5 h-5" /></button>
+                            <button className="p-2.5 text-muted hover:text-blue-500 rounded-lg transition-all"><ImageIcon className="w-5 h-5" /></button>
                             <input type="file" className="absolute inset-0 opacity-0 cursor-pointer" accept="image/*,image/gif" onChange={e => handleFileUpload(e, 'IMAGE')} />
                           </div>
                           <div className="relative">
-                            <button className="p-2.5 text-gray-600 hover:text-blue-500 rounded-lg transition-all"><Video className="w-5 h-5" /></button>
+                            <button className="p-2.5 text-muted hover:text-blue-500 rounded-lg transition-all"><Video className="w-5 h-5" /></button>
                             <input type="file" className="absolute inset-0 opacity-0 cursor-pointer" accept="video/*" onChange={e => handleFileUpload(e, 'VIDEO')} />
                           </div>
                           <div className="relative">
-                            <button className="p-2.5 text-gray-600 hover:text-blue-500 rounded-lg transition-all"><Paperclip className="w-5 h-5" /></button>
+                            <button className="p-2.5 text-muted hover:text-blue-500 rounded-lg transition-all"><Paperclip className="w-5 h-5" /></button>
                             <input type="file" className="absolute inset-0 opacity-0 cursor-pointer" accept=".pdf,.doc,.docx,.txt" onChange={e => handleFileUpload(e, 'FILE')} />
                           </div>
                           {selectedChat.type === 'GROUP' && (
-                            <button onClick={() => { setInputText(prev => prev + '@'); setShowMentionUI('USER'); }} className="p-2.5 text-gray-600 hover:text-blue-500 rounded-lg transition-all"><AtSign className="w-5 h-5" /></button>
+                            <button onClick={() => { setInputText(prev => prev + '@'); setShowMentionUI('USER'); }} className="p-2.5 text-muted hover:text-blue-500 rounded-lg transition-all"><AtSign className="w-5 h-5" /></button>
                           )}
                         </div>
-                        <button onClick={handleSend} disabled={!inputText.trim()} className="p-3 bg-[#3e76f5] hover:bg-[#3466d6] text-white rounded-xl transition-all active:scale-95 disabled:opacity-30">
+                        <button onClick={handleSend} disabled={!inputText.trim()} className="p-3 bg-blue-500 hover:bg-blue-600 text-white rounded-xl transition-all active:scale-95 disabled:opacity-30 shadow-lg shadow-blue-500/20">
                           <Send className="w-5 h-5" />
                         </button>
                       </div>
@@ -719,33 +792,47 @@ function ChatListItem({ chat, isSelected, onClick, getChatName, getChatAvatar, o
       onContextMenu={(e) => { e.preventDefault(); setShowCtx(true); }}
       className={cn(
         'group px-4 py-3 rounded-2xl flex items-center gap-4 cursor-pointer transition-all border border-transparent mb-0.5 relative',
-        isSelected ? 'bg-[#1e1f3b] border-blue-500/20 shadow-lg' : 'hover:bg-white/5 opacity-80 hover:opacity-100'
+        isSelected ? 'bg-blue-500/5 border-blue-500/20 shadow-sm' : 'hover:bg-main opacity-80 hover:opacity-100'
       )}
     >
-      <div className="w-11 h-11 rounded-xl overflow-hidden shrink-0 border border-white/5 shadow-lg relative">
+      <div className="w-11 h-11 rounded-xl overflow-hidden shrink-0 border border-main shadow-sm relative">
         <img src={avatar} alt="" className="w-full h-full object-cover" />
         {isDirect && (
-          <div className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-[#171821] flex items-center justify-center border-2 border-[#171821]">
-            <div className={cn('w-1.5 h-1.5 rounded-full', isOnline ? 'bg-emerald-500' : 'bg-gray-500')} />
+          <div className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-card flex items-center justify-center border-2 border-card">
+            <div className={cn('w-1.5 h-1.5 rounded-full', isOnline ? 'bg-emerald-500' : 'bg-muted')} />
           </div>
         )}
       </div>
       <div className="flex-1 min-w-0">
         <div className="flex justify-between items-center mb-1">
-          <h3 className="text-[13px] font-black text-white/95 truncate leading-none">{name}</h3>
-          <span className="text-[9px] font-bold text-gray-700 shrink-0">{time ? new Date(time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}</span>
+          <h3 className="text-[13px] font-black text-main truncate leading-none">{name}</h3>
+          <span className="text-[9px] font-bold text-muted shrink-0">{time ? new Date(time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}</span>
         </div>
-        <p className="text-[11px] text-gray-600 font-medium truncate">
-          {chat.type === 'GROUP' && <span className="text-blue-500/50 text-[9px] mr-1.5">{chat.members?.length || 0}m</span>}
-          {chat.lastMessage || 'No messages yet'}
-        </p>
+        <div className="flex items-center gap-1.5 min-w-0">
+          <p className="text-[11px] text-muted font-medium truncate flex-1 leading-relaxed">
+            {chat.type === 'GROUP' && <span className="text-blue-500/50 text-[9px] mr-1.5 font-black uppercase tracking-widest">{chat.members?.length || 0}m</span>}
+            {chat.lastMessage || 'No messages yet'}
+          </p>
+          {chat.lastMessageSenderId === user?._id && chat.lastMessage && (
+            <div className="shrink-0 flex items-center">
+              {chat.lastMessageReadBy?.length > 1 ? (
+                <CheckCheck className="w-3.5 h-3.5 text-blue-500" />
+              ) : (
+                <Check className="w-3.5 h-3.5 text-muted opacity-50" />
+              )}
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Context menu */}
       {showCtx && (
-        <div className="absolute right-2 top-full z-50 bg-[#1e1f2b] border border-white/10 rounded-xl shadow-2xl p-1 min-w-[160px]" onClick={e => e.stopPropagation()} onMouseLeave={() => setShowCtx(false)}>
-          <button onClick={(e) => { e.stopPropagation(); onDeleteChat(); setShowCtx(false); }} className="w-full flex items-center gap-2 px-3 py-2 text-[11px] font-bold text-red-400 hover:bg-red-500/10 rounded-lg transition-all">
+        <div className="absolute right-2 top-full z-50 bg-card border border-main rounded-xl shadow-theme p-1 min-w-[160px]" onClick={e => e.stopPropagation()} onMouseLeave={() => setShowCtx(false)}>
+          <button onClick={(e) => { e.stopPropagation(); onDeleteChat(); setShowCtx(false); }} className="w-full flex items-center gap-2 px-3 py-2 text-[11px] font-bold text-red-500 hover:bg-red-500/10 rounded-lg transition-all">
             <Trash2 className="w-3.5 h-3.5" /> Delete Conversation
+          </button>
+          <button onClick={(e) => { e.stopPropagation(); /* Call mute function */; setShowCtx(false); }} className="w-full flex items-center gap-2 px-3 py-2 text-[11px] font-bold text-main hover:bg-main rounded-lg transition-all">
+            <BellOff className="w-3.5 h-3.5 text-blue-500" /> Mute Notifications
           </button>
         </div>
       )}
@@ -755,13 +842,13 @@ function ChatListItem({ chat, isSelected, onClick, getChatName, getChatAvatar, o
 
 function ConfirmModal({ title, message, onConfirm, onCancel }: { title: string; message: string; onConfirm: () => void; onCancel: () => void }) {
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 backdrop-blur-sm">
-      <div className="w-[400px] bg-[#171821] border border-white/10 rounded-2xl p-8 shadow-2xl">
-        <h3 className="text-[16px] font-black text-white mb-3">{title}</h3>
-        <p className="text-[13px] text-gray-400 mb-8 leading-relaxed">{message}</p>
+    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 backdrop-blur-[2px]">
+      <div className="w-[400px] bg-card border border-main rounded-2xl p-8 shadow-theme animate-in zoom-in-95 duration-200">
+        <h3 className="text-[16px] font-black text-main mb-3">{title}</h3>
+        <p className="text-[13px] text-muted mb-8 leading-relaxed">{message}</p>
         <div className="flex items-center justify-end gap-4">
-          <button onClick={onCancel} className="px-6 py-2.5 text-[12px] font-bold text-gray-500 hover:text-white transition-colors">Cancel</button>
-          <button onClick={onConfirm} className="px-6 py-2.5 bg-red-500 hover:bg-red-600 text-white rounded-xl text-[12px] font-bold transition-all active:scale-95">Confirm</button>
+          <button onClick={onCancel} className="px-6 py-2.5 text-[12px] font-bold text-muted hover:text-main transition-colors">Cancel</button>
+          <button onClick={onConfirm} className="px-6 py-2.5 bg-red-500 hover:bg-red-600 text-white rounded-xl text-[12px] font-bold transition-all active:scale-95 shadow-lg shadow-red-500/20">Confirm</button>
         </div>
       </div>
     </div>
@@ -788,28 +875,34 @@ function GroupInfoPanel({ chat, user, orgUsers, isAdmin, onClose, onExitGroup, o
   };
 
   return (
-    <div className="w-[320px] border-l border-white/5 bg-[#171821] flex flex-col shrink-0 overflow-hidden">
-      <div className="px-6 py-5 border-b border-white/5 flex items-center justify-between">
-        <h3 className="text-[14px] font-black text-white uppercase tracking-wider">Group Info</h3>
-        <button onClick={onClose} className="p-2 text-gray-600 hover:text-white rounded-lg transition-all"><X className="w-5 h-5" /></button>
+    <div className="w-[320px] border-l border-main bg-card flex flex-col shrink-0 overflow-hidden shadow-2xl transition-all">
+      <div className="px-6 py-5 border-b border-main flex items-center justify-between">
+        <h3 className="text-[14px] font-black text-main uppercase tracking-wider">Group Info</h3>
+        <button onClick={onClose} className="p-2 text-muted hover:text-main rounded-lg transition-all"><X className="w-5 h-5" /></button>
       </div>
 
       <div className="flex-1 overflow-y-auto custom-scrollbar p-5 space-y-6">
         {/* Group name */}
         <div className="text-center py-4">
-          <div className="w-16 h-16 rounded-2xl overflow-hidden border border-white/10 mx-auto mb-3">
+          <div className="w-16 h-16 rounded-2xl overflow-hidden border border-main mx-auto mb-3">
             <img src={`https://api.dicebear.com/7.x/initials/svg?seed=${chat.name}`} alt="" className="w-full h-full object-cover" />
           </div>
-          <h4 className="text-[16px] font-black text-white">{chat.name}</h4>
-          <p className="text-[11px] text-gray-600 mt-1">{chat.members?.length || 0} members</p>
+          <h4 className="text-[16px] font-black text-main">{chat.name}</h4>
+          <p className="text-[11px] text-muted mt-1 font-bold uppercase tracking-widest">{chat.members?.length || 0} members</p>
         </div>
 
         {/* Members */}
         <div>
-          <div className="flex items-center justify-between mb-3">
-            <p className="text-[10px] font-black uppercase tracking-widest text-gray-600">Members</p>
+          <div className="flex items-center justify-between mb-3 px-1">
+            <p className="text-[10px] font-black uppercase tracking-widest text-muted opacity-50">Members</p>
             {isAdmin && (
-              <button onClick={() => setShowAddMembers(!showAddMembers)} className="p-1.5 text-blue-500 hover:bg-blue-500/10 rounded-lg transition-all">
+              <button 
+                onClick={() => setShowAddMembers(!showAddMembers)} 
+                className={cn(
+                  "p-1.5 rounded-lg transition-all",
+                  showAddMembers ? "bg-blue-500 text-white shadow-lg shadow-blue-500/20" : "text-blue-500 hover:bg-blue-500/10"
+                )}
+              >
                 <UserPlus className="w-4 h-4" />
               </button>
             )}
@@ -817,30 +910,30 @@ function GroupInfoPanel({ chat, user, orgUsers, isAdmin, onClose, onExitGroup, o
 
           {/* Add members UI */}
           {showAddMembers && (
-            <div className="mb-4 p-3 bg-[#0d0e12] rounded-xl border border-white/5 space-y-3">
+            <div className="mb-4 p-3 bg-main rounded-xl border border-main space-y-3 shadow-inner">
               <input
-                placeholder="Search members to add..."
+                placeholder="Search team..."
                 value={addSearch}
                 onChange={e => setAddSearch(e.target.value)}
-                className="w-full px-3 py-2 bg-[#171821] border border-white/10 rounded-lg text-[12px] text-white outline-none placeholder:text-gray-700"
+                className="w-full px-3 py-2 bg-card border border-main rounded-lg text-[12px] text-main outline-none placeholder:text-muted"
               />
-              <div className="max-h-40 overflow-y-auto space-y-1">
+              <div className="max-h-40 overflow-y-auto space-y-1 custom-scrollbar">
                 {filteredAdd.map((u: any) => (
                   <div
                     key={u._id}
                     onClick={() => setSelectedToAdd(prev => prev.includes(u._id) ? prev.filter(id => id !== u._id) : [...prev, u._id])}
-                    className={cn('flex items-center gap-2 p-2 rounded-lg cursor-pointer transition-all', selectedToAdd.includes(u._id) ? 'bg-blue-500/10' : 'hover:bg-white/5')}
+                    className={cn('flex items-center gap-2 p-2 rounded-lg cursor-pointer transition-all', selectedToAdd.includes(u._id) ? 'bg-blue-500/10' : 'hover:bg-card')}
                   >
-                    <div className={cn('w-4 h-4 rounded border flex items-center justify-center', selectedToAdd.includes(u._id) ? 'bg-blue-500 border-blue-500' : 'border-white/20')}>
+                    <div className={cn('w-4 h-4 rounded border flex items-center justify-center transition-colors', selectedToAdd.includes(u._id) ? 'bg-blue-500 border-blue-500' : 'border-main bg-card')}>
                       {selectedToAdd.includes(u._id) && <Check className="w-3 h-3 text-white" />}
                     </div>
-                    <span className="text-[12px] font-bold text-white">{u.firstName} {u.lastName}</span>
+                    <span className="text-[12px] font-bold text-main">{u.firstName} {u.lastName}</span>
                   </div>
                 ))}
               </div>
               {selectedToAdd.length > 0 && (
-                <button onClick={handleAddSelected} className="w-full py-2 bg-blue-500 text-white rounded-lg text-[11px] font-bold transition-all hover:bg-blue-600">
-                  Add {selectedToAdd.length} member{selectedToAdd.length > 1 ? 's' : ''}
+                <button onClick={handleAddSelected} className="w-full py-2 bg-blue-500 text-white rounded-lg text-[11px] font-black uppercase tracking-widest transition-all hover:bg-blue-600 shadow-lg shadow-blue-500/20 active:scale-95">
+                  Confirm {selectedToAdd.length} Selection
                 </button>
               )}
             </div>
@@ -856,23 +949,32 @@ function GroupInfoPanel({ chat, user, orgUsers, isAdmin, onClose, onExitGroup, o
               const memberIsAdmin = String(chat.admin) === String(memberId);
 
               return (
-                <div key={memberId} className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-white/5 transition-all group">
-                  <div className="w-9 h-9 rounded-lg overflow-hidden border border-white/10 shrink-0">
-                    <img src={member.avatarUrl || `https://api.dicebear.com/7.x/initials/svg?seed=${member.firstName}`} alt="" className="w-full h-full object-cover" />
+                <div key={memberId} className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-main transition-all group">
+                  <div className="w-9 h-9 rounded-lg overflow-hidden border border-main bg-card shrink-0 shadow-sm">
+                    <img 
+                      src={member.avatarUrl 
+                        ? (member.avatarUrl.startsWith('http') ? member.avatarUrl : `${import.meta.env.VITE_API_URL}${member.avatarUrl.startsWith('/') ? '' : '/'}${member.avatarUrl}`)
+                        : `https://api.dicebear.com/7.x/initials/svg?seed=${member.firstName}`
+                      } 
+                      alt="" 
+                      className="w-full h-full object-cover" 
+                    />
                   </div>
                   <div className="flex-1 min-w-0">
-                    <p className="text-[12px] font-bold text-white truncate flex items-center gap-2">
+                    <p className="text-[12px] font-black text-main truncate flex items-center gap-2">
                       {member.firstName} {member.lastName}
-                      {isSelf && <span className="text-[8px] text-gray-600">(You)</span>}
+                      {isSelf && <span className="text-[8px] text-muted">(You)</span>}
                     </p>
                     {memberIsAdmin && (
-                      <span className="text-[9px] text-blue-500 font-bold flex items-center gap-1"><Shield className="w-3 h-3" /> Admin</span>
+                      <span className="text-[9px] text-blue-500 font-bold flex items-center gap-1 mt-0.5"><Shield className="w-3 h-3" /> Admin</span>
                     )}
                   </div>
                   {isAdmin && !isSelf && (
-                    <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                      <button onClick={() => onTransferAdmin(memberId)} className="p-1.5 text-gray-600 hover:text-blue-500 rounded-md" title="Make Admin"><Shield className="w-3.5 h-3.5" /></button>
-                      <button onClick={() => onRemoveMember(memberId)} className="p-1.5 text-gray-600 hover:text-red-500 rounded-md" title="Remove"><UserMinus className="w-3.5 h-3.5" /></button>
+                    <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-all">
+                      {!memberIsAdmin && (
+                        <button onClick={() => onTransferAdmin(memberId)} className="p-1.5 text-muted hover:text-blue-500 rounded-md transition-colors" title="Make Admin"><Shield className="w-3.5 h-3.5" /></button>
+                      )}
+                      <button onClick={() => onRemoveMember(memberId)} className="p-1.5 text-muted hover:text-red-500 rounded-md transition-colors" title="Remove"><UserMinus className="w-3.5 h-3.5" /></button>
                     </div>
                   )}
                 </div>
@@ -882,13 +984,13 @@ function GroupInfoPanel({ chat, user, orgUsers, isAdmin, onClose, onExitGroup, o
         </div>
       </div>
 
-      {/* Actions */}
-      <div className="p-5 border-t border-white/5 space-y-2">
-        <button onClick={onExitGroup} className="w-full flex items-center justify-center gap-2 py-3 bg-orange-500/10 hover:bg-orange-500/20 text-orange-400 rounded-xl text-[11px] font-bold transition-all">
+      {/* Footer Actions */}
+      <div className="p-5 border-t border-main space-y-2 bg-main/50">
+        <button onClick={onExitGroup} className="w-full flex items-center justify-center gap-2 py-3 bg-red-500/5 hover:bg-red-500/10 text-red-500 border border-red-500/10 rounded-xl text-[11px] font-black uppercase tracking-widest transition-all active:scale-95">
           <LogOut className="w-4 h-4" /> Exit Group
         </button>
         {isAdmin && chat.members?.length <= 1 && (
-          <button onClick={onDeleteGroup} className="w-full flex items-center justify-center gap-2 py-3 bg-red-500/10 hover:bg-red-500/20 text-red-400 rounded-xl text-[11px] font-bold transition-all">
+          <button onClick={onDeleteGroup} className="w-full flex items-center justify-center gap-2 py-3 bg-red-500/10 hover:bg-red-500 text-white rounded-xl text-[11px] font-black uppercase tracking-widest transition-all active:scale-95">
             <Trash2 className="w-4 h-4" /> Delete Group
           </button>
         )}

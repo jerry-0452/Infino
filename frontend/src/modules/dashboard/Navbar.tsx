@@ -91,13 +91,13 @@ export const Navbar = ({ onNewTicket }: { onNewTicket?: () => void }) => {
          {!selectedUserId && (
             <form onSubmit={handleSearch} className="flex items-center max-w-sm w-full">
               <div className="relative w-full">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted" />
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted/50" />
                 <input 
                   type="text" 
                   placeholder="Search tickets..." 
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  className="w-full h-9 pl-9 pr-4 text-xs bg-input border border-main rounded-lg focus:outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/5 text-main placeholder-muted transition-all font-semibold"
+                  className="w-full h-9 pl-9 pr-4 text-xs bg-input border border-main rounded-lg focus:outline-none focus:border-accent focus:ring-4 focus:ring-accent/5 text-main placeholder-muted/40 transition-all font-semibold"
                 />
               </div>
             </form>
@@ -108,9 +108,9 @@ export const Navbar = ({ onNewTicket }: { onNewTicket?: () => void }) => {
       <div className="flex items-center gap-3">
         
         {/* Create Button */}
-        <button 
+         <button 
           onClick={onNewTicket} 
-          className="hidden md:flex items-center gap-2 h-9 px-4 bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-lg transition-all hover:shadow-lg hover:shadow-blue-500/20 active:scale-95 text-[11px] font-black uppercase tracking-wider"
+          className="hidden md:flex items-center gap-2 h-9 px-4 bg-accent text-white rounded-lg transition-all hover:shadow-lg hover:shadow-accent/20 active:scale-95 text-[11px] font-black uppercase tracking-wider"
         >
           <Plus className="w-3.5 h-3.5" />
           <span>New Task</span>
@@ -156,18 +156,18 @@ export const Navbar = ({ onNewTicket }: { onNewTicket?: () => void }) => {
 
         {/* Notifications */}
         <div className="relative" ref={notifRef}>
-           <button 
-             onClick={() => setShowNotifications(!showNotifications)}
-             className={cn(
-               "relative p-2 rounded-xl transition-all",
-               showNotifications ? "bg-blue-500/10 text-blue-500 shadow-inner" : "text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-700 dark:hover:text-white"
-             )}
-           >
-             <Bell className="w-4.5 h-4.5" />
-             {unreadCount > 0 && (
-               <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-red-500 rounded-full border-2 border-card shadow-[0_0_8px_rgba(239,68,68,0.5)] animate-pulse" />
-             )}
-           </button>
+            <button 
+              onClick={() => setShowNotifications(!showNotifications)}
+              className={cn(
+                "relative p-2 rounded-xl transition-all",
+                showNotifications ? "bg-accent/10 text-accent shadow-inner" : "text-muted hover:bg-input hover:text-main"
+              )}
+            >
+              <Bell className="w-4.5 h-4.5" />
+              {unreadCount > 0 && (
+                <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-red-500 rounded-full border-2 border-card shadow-[0_0_8px_rgba(239,68,68,0.5)] animate-pulse" />
+              )}
+            </button>
            
            {showNotifications && (
              <div className="absolute right-0 top-full mt-2 z-50">
@@ -180,27 +180,27 @@ export const Navbar = ({ onNewTicket }: { onNewTicket?: () => void }) => {
 
         {/* Theme & Settings Shortcut */}
         <div className="relative" ref={themeRef}>
-          <button
+           <button
             onClick={() => setShowThemePicker(!showThemePicker)}
             className={cn(
               "flex items-center gap-1.5 h-8 px-2.5 rounded-lg border transition-all text-[10px] font-black uppercase tracking-widest",
-              showThemePicker ? "border-blue-500 bg-blue-500/5 text-blue-600" : "bg-input border-main text-muted hover:border-muted"
+              showThemePicker ? "border-accent bg-accent/5 text-accent" : "bg-input border-main text-muted hover:border-muted"
             )}
           >
-            <Palette className="w-3 h-3" />
+            <Palette className="w-3 h-3 text-accent" />
             <span className="hidden lg:inline">{currentTheme.emoji} {currentTheme.label}</span>
           </button>
 
-          {showThemePicker && (
-            <div className="absolute right-0 top-full mt-2 w-48 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl z-50 p-1.5 overflow-hidden">
-              <p className="text-[9px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-[0.2em] px-2.5 py-2">Appearance</p>
+           {showThemePicker && (
+            <div className="absolute right-0 top-full mt-2 w-48 bg-card border border-main rounded-2xl shadow-2xl z-50 p-1.5 overflow-hidden">
+              <p className="text-[9px] font-black text-muted uppercase tracking-[0.2em] px-2.5 py-2">Appearance</p>
               {THEMES.map(t => (
                 <button
                   key={t.id}
                   onClick={() => { setTheme(t.id); setShowThemePicker(false); }}
                   className={cn(
                     "w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-[11px] font-bold transition-all mb-0.5 cursor-pointer",
-                    theme === t.id ? "bg-blue-600 text-white" : "text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+                    theme === t.id ? "bg-accent text-white" : "text-main hover:bg-input"
                   )}
                 >
                   <span className="w-3.5 h-3.5 rounded-full border border-black/10 shrink-0" style={{ backgroundColor: t.bg }} />
@@ -214,14 +214,14 @@ export const Navbar = ({ onNewTicket }: { onNewTicket?: () => void }) => {
 
         {/* Profile Dropdown */}
         <div className="relative" ref={profileRef}>
-          <button 
+           <button 
             onClick={() => setShowProfileMenu(!showProfileMenu)}
             className={cn(
               "flex items-center gap-2 p-1 rounded-xl border transition-all",
-              showProfileMenu ? "border-blue-500 bg-blue-500/5 ring-4 ring-blue-500/5" : "border-transparent hover:bg-slate-100 dark:hover:bg-slate-800"
+              showProfileMenu ? "border-accent bg-accent/5 ring-4 ring-accent/5" : "border-transparent hover:bg-input"
             )}
           >
-            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center text-white font-black text-[11px] shadow-lg shadow-blue-500/20 overflow-hidden relative">
+            <div className="w-8 h-8 rounded-lg bg-accent flex items-center justify-center text-white font-black text-[11px] shadow-lg shadow-accent/20 overflow-hidden relative">
               {user?.avatarUrl ? (
                 <img src={user.avatarUrl} alt="" className="w-full h-full object-cover" />
               ) : (
@@ -233,9 +233,9 @@ export const Navbar = ({ onNewTicket }: { onNewTicket?: () => void }) => {
 
           {showProfileMenu && (
             <div className="absolute right-0 top-full mt-2 w-72 bg-card border border-main rounded-[24px] shadow-2xl z-50 p-1.5 overflow-hidden animate-in fade-in slide-in-from-top-2">
-               <div className="p-4 bg-gradient-to-br from-blue-600/10 to-transparent rounded-[20px] border border-blue-500/10 mb-1">
+               <div className="p-4 bg-accent/5 rounded-[20px] border border-accent/10 mb-1">
                  <div className="flex items-center gap-3 mb-4">
-                   <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center text-white text-xl font-black shadow-xl overflow-hidden shadow-blue-500/20">
+                   <div className="w-12 h-12 rounded-2xl bg-accent flex items-center justify-center text-white text-xl font-black shadow-xl overflow-hidden shadow-accent/20">
                      {user?.avatarUrl ? (
                        <img src={user.avatarUrl} alt="" className="w-full h-full object-cover" />
                      ) : (
@@ -251,9 +251,9 @@ export const Navbar = ({ onNewTicket }: { onNewTicket?: () => void }) => {
                  </div>
 
                  <div className="space-y-1.5">
-                    <div className="flex flex-col bg-slate-100 dark:bg-slate-800 rounded-xl p-2 border border-slate-200 dark:border-slate-700">
-                       <span className="text-[8px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-[0.2em]">Security Access</span>
-                       <span className="text-[10px] font-bold text-slate-800 dark:text-white truncate mt-0.5">{user?.email}</span>
+                    <div className="flex flex-col bg-input rounded-xl p-2 border border-main">
+                       <span className="text-[8px] font-black text-muted uppercase tracking-[0.2em]">Security Access</span>
+                       <span className="text-[10px] font-bold text-main truncate mt-0.5">{user?.email}</span>
                     </div>
                  </div>
                </div>
@@ -261,9 +261,9 @@ export const Navbar = ({ onNewTicket }: { onNewTicket?: () => void }) => {
                <div className="p-1 space-y-1">
                   <button 
                     onClick={() => { navigate('/settings'); setShowProfileMenu(false); }}
-                    className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all"
+                    className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-bold text-main hover:bg-input transition-all"
                   >
-                    <Settings className="w-4 h-4 text-blue-500" />
+                    <Settings className="w-4 h-4 text-accent" />
                     System Settings
                   </button>
                   <button 

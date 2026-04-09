@@ -8,6 +8,8 @@ export interface IChat extends Document {
   members: string[];
   admin?: string;
   lastMessage?: string;
+  lastMessageSenderId?: string; // New
+  lastMessageReadBy: string[];   // New
   lastMessageAt?: Date;
   avatar?: string;
   createdBy: string;
@@ -26,6 +28,8 @@ const ChatSchema: Schema = new Schema({
   members: [{ type: String, ref: 'User', index: true }],
   admin: { type: String, ref: 'User' },
   lastMessage: { type: String },
+  lastMessageSenderId: { type: String, ref: 'User' },
+  lastMessageReadBy: [{ type: String }],
   lastMessageAt: { type: Date },
   avatar: { type: String },
   createdBy: { type: String, ref: 'User', required: true },

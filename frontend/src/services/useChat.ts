@@ -15,11 +15,12 @@ import {
 } from './crypto';
 
 const MAX_WORDS = 10000;
-const TYPING_DEBOUNCE_MS = 500;
-const TYPING_STOP_DELAY_MS = 2000;
+const TYPING_DEBOUNCE_MS = 300;
+const TYPING_STOP_DELAY_MS = 1500;
 
 export const useChat = (chatId?: string) => {
-  const [messages, setMessages] = useState<any[]>([]);
+  const [messagesMap, setMessagesMap] = useState<Record<string, any[]>>({});
+  const messages = chatId ? (messagesMap[chatId] || []) : [];
   const [chats, setChats] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [typingUsers, setTypingUsers] = useState<string[]>([]);
@@ -40,6 +41,15 @@ export const useChat = (chatId?: string) => {
   const publicKeyRef = useRef<string | null>(null);
   const publicKeyCacheRef = useRef<Map<string, string>>(new Map());
   const groupKeyCacheRef = useRef<Map<string, string>>(new Map());
+
+  // Helper to update messages for a specific chat
+  const updateChatMessages = useCallback((cid: string, updater: (prev: any[]) => any[]) => {
+    setMessagesMap(prevMap => {
+      const currentMsgs = prevMap[cid] || [];
+      const updatedMsgs = updater(currentMsgs);
+      return { ...prevMap, [cid]: updatedMsgs };
+    });
+  }, []);
 
   // ─── E2E: Initialize keys on mount ────────────────────────
   useEffect(() => {
@@ -156,26 +166,45 @@ export const useChat = (chatId?: string) => {
   // ─── Fetch Messages (local-first with server merge) ───────
   const fetchMessages = useCallback(async (cid: string) => {
     if (!ownerId) return;
-    setLoading(true);
+    
+    // Check local first
+    const localMsgs = await chatDb.getMessages(cid, ownerId);
+    
+    // Only show full loader if we have NO cached messages for this chat
+    if (localMsgs.length === 0) {
+      setLoading(true);
+    }
+    
     try {
-      const localMsgs = await chatDb.getMessages(cid, ownerId);
-      if (prevChatIdRef.current !== cid) return;
-      setMessages(localMsgs);
+      // Load local into state immediately if it's the current chat
+      updateChatMessages(cid, () => localMsgs);
 
       const res: any = await api.get(`/chats/${cid}/messages?limit=100`);
       if (res.success) {
         const serverMsgs = res.data;
 
-        // Check if we switched away from this chat before the response arrived
-        if (prevChatIdRef.current !== cid) return;
-
-        setMessages(prev => {
-          // If state was cleared, don't merge with empty
+        updateChatMessages(cid, prev => {
           const mergedMap = new Map();
-          prev.forEach(m => m.chatId === cid && mergedMap.set(m._id || m.tempId, m));
-          serverMsgs.forEach((m: any) => mergedMap.set(m._id || m.tempId, m));
+          // Use a set of IDs to track what we've seen
+          const seenIds = new Set();
+          
+          // Server messages are truth, add them first
+          serverMsgs.forEach((m: any) => {
+            const key = m._id || m.tempId;
+            mergedMap.set(key, { ...m, _decrypted: m.senderId === ownerId ? true : m._decrypted });
+            seenIds.add(key);
+          });
+
+          // Add any local messages that haven't been synced yet (e.g. pending/optimistic)
+          prev.forEach(m => {
+            const key = m._id || m.tempId;
+            if (!seenIds.has(key)) {
+              mergedMap.set(key, m);
+            }
+          });
+
           return Array.from(mergedMap.values())
-            .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+            .sort((a: any, b: any) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
         });
 
         await chatDb.saveMessages(serverMsgs, ownerId);
@@ -185,7 +214,7 @@ export const useChat = (chatId?: string) => {
     } finally {
       setLoading(false);
     }
-  }, [ownerId]);
+  }, [ownerId, updateChatMessages]);
 
   // ─── Send Message (with E2E encryption) ───────────────────
   const sendMessage = useCallback(async (cid: string, text: string, type = 'TEXT', extras: any = {}) => {
@@ -254,7 +283,11 @@ export const useChat = (chatId?: string) => {
       fileSize: extras.fileSize,
       tags: extras.tags || [],
       links: extras.links || [],
-      replyTo: extras.replyTo,
+      replyTo: extras.replyTo?._id || extras.replyTo,
+      replyToContext: extras.replyTo ? {
+        senderName: extras.replyTo.senderName,
+        message: extras.replyTo.message?.substring(0, 100)
+      } : undefined,
       isEdited: false,
       isDeleted: false,
       encrypted: !!encryptedPayload.encrypted,
@@ -265,7 +298,7 @@ export const useChat = (chatId?: string) => {
 
     // Optimistic update (show plaintext locally)
     const localMsg = { ...payload, message: text, _decrypted: true };
-    setMessages(prev => [localMsg, ...prev]);
+    updateChatMessages(cid, prev => [localMsg, ...prev]);
     chatDb.saveMessage(localMsg, ownerId);
 
     // FIX #8: Socket emit with ACK + retry on failure
@@ -327,7 +360,7 @@ export const useChat = (chatId?: string) => {
 
       const res: any = await api.patch(`/chats/messages/${messageId}`, editPayload);
       if (res.success) {
-        setMessages(prev => prev.map(m =>
+        updateChatMessages(chatId!, prev => prev.map(m =>
           (m._id === messageId) ? { ...m, message: newText, isEdited: true, _decrypted: true } : m
         ));
         await chatDb.updateMessage(messageId, { message: newText, isEdited: true, _decrypted: true });
@@ -339,14 +372,14 @@ export const useChat = (chatId?: string) => {
     } catch (err) {
       console.error('Edit message failed', err);
     }
-  }, [chatId, socket, user, messages, chats, ownerId, getPublicKey, getGroupAESKey]);
+  }, [chatId, socket, user, messages, chats, ownerId, getPublicKey, getGroupAESKey, updateChatMessages]);
 
   // ─── Delete Message (soft) ────────────────────────────────
   const deleteMessage = useCallback(async (messageId: string) => {
     try {
       const res: any = await api.delete(`/chats/messages/${messageId}`);
       if (res.success) {
-        setMessages(prev => prev.map(m =>
+        updateChatMessages(chatId!, prev => prev.map(m =>
           (m._id === messageId) ? { ...m, isDeleted: true, message: '' } : m
         ));
         await chatDb.updateMessage(messageId, { isDeleted: true, message: '' });
@@ -358,7 +391,7 @@ export const useChat = (chatId?: string) => {
     } catch (err) {
       console.error('Delete message failed', err);
     }
-  }, [chatId, socket, user]);
+  }, [chatId, socket, user, updateChatMessages]);
 
   // ─── Delete Conversation (per-user) ───────────────────────
   const deleteConversation = useCallback(async (cid: string) => {
@@ -369,12 +402,12 @@ export const useChat = (chatId?: string) => {
         await chatDb.deleteMessagesForChat(cid, ownerId);
         await chatDb.removeChat(cid, ownerId);
         setChats(prev => prev.filter(c => c._id !== cid));
-        if (chatId === cid) setMessages([]);
+        updateChatMessages(cid, () => []);
       }
     } catch (err) {
       console.error('Delete conversation failed', err);
     }
-  }, [chatId, ownerId]);
+  }, [ownerId, updateChatMessages]);
 
   // ─── Create Direct Chat ───────────────────────────────────
   const createDirectChat = useCallback(async (targetUserId: string) => {
@@ -445,12 +478,12 @@ export const useChat = (chatId?: string) => {
         // E2E: Clean local group key
         groupKeyCacheRef.current.delete(cid);
         await chatDb.deleteGroupKey(cid, ownerId);
-        if (chatId === cid) setMessages([]);
+        updateChatMessages(cid, () => []);
       }
     } catch (err) {
       console.error('Exit group failed', err);
     }
-  }, [chatId, ownerId, socket, user]);
+  }, [ownerId, socket, user, updateChatMessages]);
 
   // ─── Group: Add Members (+ re-encrypt group key for new members) ──
   const addGroupMembers = useCallback(async (cid: string, memberIds: string[]) => {
@@ -544,12 +577,12 @@ export const useChat = (chatId?: string) => {
         setChats(prev => prev.filter(c => c._id !== cid));
         await chatDb.removeChat(cid, ownerId);
         await chatDb.deleteMessagesForChat(cid, ownerId);
-        if (chatId === cid) setMessages([]);
+        updateChatMessages(cid, () => []);
       }
     } catch (err) {
       console.error('Delete group failed', err);
     }
-  }, [chatId, ownerId]);
+  }, [ownerId, updateChatMessages]);
 
   // ─── Upload File ──────────────────────────────────────────
   const uploadFile = useCallback(async (file: File) => {
@@ -574,7 +607,7 @@ export const useChat = (chatId?: string) => {
   // ─── FIX #7: Typing with debounce ─────────────────────────
   const sendTypingStatus = useCallback((typing: boolean) => {
     if (!chatId || !user) return;
-    socket.emit(typing ? 'chat:typing_start' : 'chat:typing_stop', {
+    socket.emit(typing ? 'typing' : 'stop_typing', {
       chatId,
       userName: user.firstName
     });
@@ -604,11 +637,9 @@ export const useChat = (chatId?: string) => {
   // ─── FIX #8: Re-join rooms + retry pending on reconnect ───
   useEffect(() => {
     const handleReconnect = () => {
-      // Re-join user room
-      if (user?._id) socket.emit('join', user._id);
-      if (orgId) socket.emit('join-org', orgId);
+      socket.emit('user:join', { userId: user?._id, orgId });
       // Re-join current chat room
-      if (chatId) {
+      if (chatId && document.visibilityState === 'visible') {
         socket.emit('chat:join', chatId);
         socket.emit('chat:read', { chatId, userId: user?._id });
         // FIX #6/#13: Sync latest messages from server on reconnect
@@ -636,14 +667,15 @@ export const useChat = (chatId?: string) => {
     // Leave previous chat room
     if (prevChatIdRef.current && prevChatIdRef.current !== chatId) {
       socket.emit('chat:leave', prevChatIdRef.current);
-      setMessages([]);
     }
     prevChatIdRef.current = chatId;
 
     if (chatId) {
       fetchMessages(chatId);
       socket.emit('chat:join', chatId);
-      socket.emit('chat:read', { chatId, userId: user?._id });
+      if (document.visibilityState === 'visible') {
+        socket.emit('chat:read', { chatId, userId: user?._id });
+      }
     }
 
     const handleNewMessage = async (msg: any) => {
@@ -652,24 +684,30 @@ export const useChat = (chatId?: string) => {
       if (msg.encrypted && msg.senderId !== ownerId) {
         decrypted = await decryptMsg(msg);
       } else if (msg.senderId === ownerId) {
-        // Update local object with database _id and encryption keys
-        setMessages(prev => prev.map(m => 
-          (m.tempId === msg.tempId) ? { ...m, _id: msg._id, encrypted: msg.encrypted, iv: msg.iv, encryptedKeys: msg.encryptedKeys } : m
-        ));
-        chatDb.saveMessage({ ...msg, _decrypted: true }, ownerId);
-        return;
+        // Special case: my own message confirmation
+        // Decrypt locally because we already have the plaintext if needed, 
+        // but let's ensure state reflects it's now 'server confirmed'
+        decrypted = { ...msg, _decrypted: true };
       }
 
-      if (decrypted.chatId === chatId) {
-        setMessages(prev => {
-          const filtered = prev.filter(p => !p.tempId || p.tempId !== msg.tempId);
-          if (msg._id && filtered.find(p => p._id === msg._id)) return prev;
-          const newList = [decrypted, ...filtered];
-          return newList.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-        });
-        chatDb.saveMessage(decrypted, ownerId);
-      }
-      if (decrypted.chatId === chatId && decrypted.senderId !== ownerId) {
+      updateChatMessages(msg.chatId, prev => {
+        // Unified deduplication: check if this message (ID or tempId) already exists
+        const exists = prev.some(m => (m._id === msg._id && msg._id) || (m.tempId === msg.tempId && msg.tempId));
+        if (exists) {
+          // If sender, update the optimistic message with the real ID and metadata
+          if (msg.senderId === ownerId) {
+            return prev.map(m => (m.tempId === msg.tempId) ? { ...m, ...decrypted } : m);
+          }
+          return prev;
+        }
+
+        const newList = [decrypted, ...prev];
+        return newList.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+      });
+
+      chatDb.saveMessage(decrypted, ownerId);
+
+      if (msg.chatId === chatId && msg.senderId !== ownerId && document.visibilityState === 'visible') {
         socket.emit('chat:read', { chatId, userId: ownerId });
       }
       // Update chat list
@@ -687,58 +725,50 @@ export const useChat = (chatId?: string) => {
     };
 
     const handleMessageEdited = async (data: any) => {
-      if (data.chatId === chatId && data.senderId !== user?._id) {
-        let plaintext = data.text;
-        // E2E: Decrypt edited message
-        if (data.encrypted && privateKeyRef.current) {
-          try {
-            if (data.encryptedKeys) {
-              const myKey = data.encryptedKeys[ownerId];
-              if (myKey) {
-                plaintext = await decryptMessage(data.text, data.iv, myKey, privateKeyRef.current);
-              }
-            } else if (data.iv) {
-              const groupKey = await getGroupAESKey(chatId!);
-              if (groupKey) {
-                plaintext = await decryptGroupMessage(data.text, data.iv, groupKey);
-              }
+      let plaintext = data.text;
+      // E2E: Decrypt edited message
+      if (data.encrypted && privateKeyRef.current) {
+        try {
+          if (data.encryptedKeys) {
+            const myKey = data.encryptedKeys[ownerId];
+            if (myKey) {
+              plaintext = await decryptMessage(data.text, data.iv, myKey, privateKeyRef.current);
             }
-          } catch (err) {
-            console.error('[E2E] Failed to decrypt edited message');
-            plaintext = '[Encrypted message]';
+          } else if (data.iv) {
+            const groupKey = await getGroupAESKey(data.chatId);
+            if (groupKey) {
+              plaintext = await decryptGroupMessage(data.text, data.iv, groupKey);
+            }
           }
+        } catch (err) {
+          console.error('[E2E] Failed to decrypt edited message');
+          plaintext = '[Encrypted message]';
         }
-        setMessages(prev => prev.map(m =>
-          m._id === data.messageId ? { ...m, message: plaintext, isEdited: true, _decrypted: true } : m
-        ));
-        chatDb.updateMessage(data.messageId, { message: plaintext, isEdited: true });
       }
+      updateChatMessages(data.chatId, prev => prev.map(m =>
+        m._id === data.messageId ? { ...m, message: plaintext, isEdited: true, _decrypted: true } : m
+      ));
+      chatDb.updateMessage(data.messageId, { message: plaintext, isEdited: true });
     };
 
     const handleMessageDeleted = (data: any) => {
-      if (data.chatId === chatId && data.senderId !== user?._id) {
-        setMessages(prev => prev.map(m =>
-          m._id === data.messageId ? { ...m, isDeleted: true, message: '' } : m
-        ));
-        chatDb.updateMessage(data.messageId, { isDeleted: true, message: '' });
-      }
+      updateChatMessages(data.chatId, prev => prev.map(m =>
+        m._id === data.messageId ? { ...m, isDeleted: true, message: '' } : m
+      ));
+      chatDb.updateMessage(data.messageId, { isDeleted: true, message: '' });
     };
 
-    const handleMembersChanged = (data: any) => {
-      if (data.chatId === chatId) {
-        fetchChats();
-      }
+    const handleMembersChanged = (_data: any) => {
+      fetchChats();
     };
 
     const handleMessagesRead = (data: any) => {
-      if (data.chatId === chatId) {
-        setMessages(prev => prev.map(m => {
-          if (m.senderId !== data.userId && !m.readBy?.includes(data.userId)) {
-            return { ...m, readBy: [...(m.readBy || []), data.userId] };
-          }
-          return m;
-        }));
-      }
+      updateChatMessages(data.chatId, prev => prev.map(m => {
+        if (m.senderId !== data.userId && !m.readBy?.includes(data.userId)) {
+          return { ...m, readBy: [...(m.readBy || []), data.userId] };
+        }
+        return m;
+      }));
     };
 
     const handleUserStatus = (data: any) => {
@@ -747,6 +777,28 @@ export const useChat = (chatId?: string) => {
         [data.userId]: { isOnline: data.isOnline, lastActive: data.lastActive }
       }));
     };
+
+    // ─── Visibility & Presence Logic ──────────────────────
+    const updatePresence = () => {
+      const isVisible = document.visibilityState === 'visible';
+      socket.emit('user:activity', { 
+        userId: user?._id, 
+        orgId, 
+        isOnline: isVisible 
+      });
+
+      // If we just became visible and have an active chat, mark as read
+      if (isVisible && chatId) {
+        socket.emit('chat:read', { chatId, userId: user?._id });
+      }
+    };
+
+    document.addEventListener('visibilitychange', updatePresence);
+    window.addEventListener('focus', updatePresence);
+    window.addEventListener('blur', updatePresence);
+
+    // Set initial presence
+    updatePresence();
 
     const handleChatError = (data: any) => {
       setError(data.message);
@@ -772,10 +824,13 @@ export const useChat = (chatId?: string) => {
       socket.off('chat:messages_read', handleMessagesRead);
       socket.off('user:status_change', handleUserStatus);
       socket.off('chat:error', handleChatError);
+      document.removeEventListener('visibilitychange', updatePresence);
+      window.removeEventListener('focus', updatePresence);
+      window.removeEventListener('blur', updatePresence);
       if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
       if (typingDebounceRef.current) clearTimeout(typingDebounceRef.current);
     };
-  }, [chatId, fetchMessages, fetchChats, socket, ownerId, user?.firstName, user?._id, decryptMsg, getGroupAESKey]);
+  }, [chatId, socket, ownerId, user?._id, orgId, fetchMessages, fetchChats, updateChatMessages, decryptMsg, getGroupAESKey]);
 
   return {
     messages,

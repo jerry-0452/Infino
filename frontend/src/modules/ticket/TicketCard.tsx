@@ -10,10 +10,10 @@ interface Props {
 }
 
 const PRIORITY_STYLES: Record<string, string> = {
-  LOW: 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400',
-  MEDIUM: 'bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400',
-  HIGH: 'bg-orange-50 dark:bg-orange-900/30 text-orange-600 dark:text-orange-400',
-  CRITICAL: 'bg-red-50 dark:bg-red-900/30 text-red-600 dark:text-red-400',
+  LOW: 'bg-secondary text-muted border border-main',
+  MEDIUM: 'bg-blue-600/10 text-blue-500 border border-blue-500/20',
+  HIGH: 'bg-orange-600/10 text-orange-500 border border-orange-500/20',
+  CRITICAL: 'bg-red-600/10 text-red-500 border border-red-500/20',
 };
 
 export const TicketCard = ({ ticket, onClick }: Props) => {

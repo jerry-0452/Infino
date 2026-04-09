@@ -41,13 +41,13 @@ function cn(...inputs: ClassValue[]) {
 // Helper to get priority theme for listing
 const getPriorityTheme = (p: string, priorities: any[]) => {
   const meta = priorities.find(m => m.name === p);
-  if (!meta) return { bg: 'bg-slate-100 dark:bg-slate-800', text: 'text-slate-600 dark:text-slate-400', dot: 'bg-slate-500' };
+  if (!meta) return { bg: 'bg-input', text: 'text-muted', dot: 'bg-border' };
   
   const color = meta.color || 'bg-blue-500';
   const base = color.split('-')[1] || 'blue';
   return {
-    bg: `bg-${base}-50 dark:bg-${base}-900/20`,
-    text: `text-${base}-600 dark:text-${base}-400`,
+    bg: `bg-${base}-500/10`,
+    text: `text-${base}-500`,
     dot: color
   };
 };
@@ -89,22 +89,32 @@ export default function TicketsPage() {
     init();
   }, [fetchProjects, fetchMetadata]);
 
-  // Auto-select first project only if literally null (first time ever)
+  // Auto-select first project if none selected
   useEffect(() => {
-    if (projects.length > 0 && localStorage.getItem('infino-last-project') === null) {
+    if (projects.length > 0 && !filterProject) {
       const firstProject = projects[0]._id;
       setFilterProject(firstProject);
-      fetchBoards(firstProject);
+      fetchSprints(firstProject);
       localStorage.setItem('infino-last-project', firstProject);
     }
-  }, [projects, fetchBoards]);
+  }, [projects, filterProject]);
 
-  // Auto-select first board when project is selected or boards are loaded
+  const fetchSprints = (pId: string) => {
+    getProjectSprints(pId).then(res => {
+      if (res.success) setProjectSprints(res.data);
+    });
+  };
+
   useEffect(() => {
-    if (filterProject && boards.length > 0 && !filterBoard) {
+    if (filterProject && boards.length > 0) {
+      const storedBoard = localStorage.getItem('infino-last-board');
       const projectBoards = boards.filter(b => b.projectId === filterProject);
-      if (projectBoards.length > 0) {
-        setFilterBoard(projectBoards[0]._id);
+      const boardExists = projectBoards.some(b => b._id === storedBoard);
+
+      if (!filterBoard || !boardExists) {
+        const firstBoard = projectBoards[0]?._id || '';
+        setFilterBoard(firstBoard);
+        if (firstBoard) localStorage.setItem('infino-last-board', firstBoard);
       }
     }
   }, [filterProject, boards, filterBoard]);
@@ -124,9 +134,7 @@ export default function TicketsPage() {
       fetchColumns(filterProject, filterBoard);
     }
     if (filterProject) {
-      getProjectSprints(filterProject).then(res => {
-        if (res.success) setProjectSprints(res.data);
-      });
+      fetchSprints(filterProject);
     } else {
       setProjectSprints([]);
       setFilterSprint('');
@@ -190,7 +198,7 @@ export default function TicketsPage() {
 
 
     const base = [
-      { label: 'Total Tasks', val: total, icon: Target, color: 'text-slate-600 dark:text-slate-400' },
+      { label: 'Total Tasks', val: total, icon: Target, color: 'text-accent' },
       { label: 'Overdue', val: overdue, icon: AlertTriangle, color: 'text-red-600' },
       { label: 'Critical / High', val: critical, icon: Flame, color: 'text-orange-600' },
     ];
@@ -199,13 +207,13 @@ export default function TicketsPage() {
       if (columns.length > 0) {
         columns.forEach(col => {
           const count = tickets.filter(t => (t.status || 'To Do').toUpperCase() === col.name.toUpperCase()).length;
-          base.push({ label: col.name, val: count, icon: ShieldCheck, color: 'text-blue-600' });
+          base.push({ label: col.name, val: count, icon: ShieldCheck, color: 'text-accent' });
         });
       }
     } else {
       const ongoing = tickets.filter(t => (t.status || '').toUpperCase() === 'IN PROGRESS').length;
       const done = tickets.filter(t => (t.status || '').toUpperCase() === 'DONE').length;
-      base.push({ label: 'In Progress', val: ongoing, icon: Activity, color: 'text-blue-600' });
+      base.push({ label: 'In Progress', val: ongoing, icon: Activity, color: 'text-sky-500' });
       base.push({ label: 'Completed', val: done, icon: ShieldCheck, color: 'text-emerald-600' });
     }
 
@@ -264,7 +272,7 @@ export default function TicketsPage() {
             </div>
             <button
                onClick={() => setTicketModal(true)}
-               className="h-9 px-4 bg-blue-600 text-white rounded-md text-sm font-semibold hover:bg-blue-700 transition flex items-center gap-2"
+               className="h-9 px-4 bg-accent text-white rounded-md text-sm font-semibold hover:opacity-90 transition flex items-center gap-2 shadow-lg shadow-accent/20"
             >
                <Plus className="w-4 h-4" /> 
                New Ticket
@@ -275,7 +283,7 @@ export default function TicketsPage() {
           {filterProject && filterBoard ? (
             <section className="flex flex-wrap gap-4 animate-in fade-in slide-in-from-bottom-2 duration-500">
                {statsList.map((s, i) => (
-                  <div key={i} className="bg-card border border-main p-4 rounded-lg flex items-center gap-4 min-w-[180px] flex-1 hover:border-[#005bc4] transition-all group">
+                  <div key={i} className="bg-card border border-main p-4 rounded-lg flex items-center gap-4 min-w-[180px] flex-1 hover:border-accent transition-all group">
                      <div className={`w-10 h-10 rounded-full flex items-center justify-center bg-input border border-main transition-transform group-hover:scale-110 ${s.color}`}>
                         <s.icon className="w-5 h-5" />
                      </div>
@@ -288,14 +296,14 @@ export default function TicketsPage() {
             </section>
           ) : filterUsers.length > 0 ? (
             <section className="flex flex-wrap gap-4 animate-in fade-in slide-in-from-bottom-2 duration-500">
-               {[
-                 { label: 'Total Assigned', val: tickets.length, icon: Target, color: 'text-blue-600' },
+                {[
+                 { label: 'Total Assigned', val: tickets.length, icon: Target, color: 'text-accent' },
                  { label: 'Overdue', val: tickets.filter(t => t.dueDate && isPast(new Date(t.dueDate)) && !isToday(new Date(t.dueDate)) && t.status !== 'DONE').length, icon: AlertTriangle, color: 'text-red-600' },
                  { label: 'Critical / High', val: tickets.filter(t => t.priority === 'CRITICAL' || t.priority === 'HIGH' || t.priority === 'FIRST').length, icon: Flame, color: 'text-orange-600' },
-                 { label: 'In Progress', val: tickets.filter(t => (t.status || '').toUpperCase() === 'IN PROGRESS').length, icon: Activity, color: 'text-blue-500' },
+                 { label: 'In Progress', val: tickets.filter(t => (t.status || '').toUpperCase() === 'IN PROGRESS').length, icon: Activity, color: 'text-sky-500' },
                  { label: 'Completed', val: tickets.filter(t => (t.status || '').toUpperCase() === 'DONE').length, icon: ShieldCheck, color: 'text-emerald-500' },
                ].map((s, i) => (
-                  <div key={i} className="bg-card border border-main p-4 rounded-lg flex items-center gap-4 min-w-[180px] flex-1 hover:border-blue-500 transition-all group">
+                  <div key={i} className="bg-card border border-main p-4 rounded-lg flex items-center gap-4 min-w-[180px] flex-1 hover:border-accent transition-all group">
                      <div className={`w-10 h-10 rounded-full flex items-center justify-center bg-input border border-main transition-transform group-hover:scale-110 ${s.color}`}>
                         <s.icon className="w-5 h-5" />
                      </div>
@@ -307,8 +315,8 @@ export default function TicketsPage() {
                ))}
             </section>
           ) : (
-            <section className="py-12 border border-main border-dashed rounded-xl flex flex-col items-center justify-center text-center bg-card/30">
-               <Activity className="w-8 h-8 text-blue-400 mb-3 opacity-50" />
+            <section className="py-12 border border-main border-dashed rounded-xl flex flex-col items-center justify-center text-center bg-input">
+               <Activity className="w-8 h-8 text-accent mb-3 opacity-50" />
                <p className="text-sm font-bold text-main">Select Project & Board for Dynamic Stats</p>
                <p className="text-xs text-muted mt-1">Status distributions will automatically populate here.</p>
             </section>
@@ -318,9 +326,9 @@ export default function TicketsPage() {
            <section className="bg-card border border-main rounded-lg p-2.5 flex flex-col items-stretch gap-4">
               <div className="flex flex-col lg:flex-row border-b border-main pb-4 mb-2 lg:items-center gap-4">
                 <div className="relative flex-1 w-full shrink-0">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted/40" />
                     <input
-                      className="w-full pl-9 pr-4 h-9 bg-input border border-main rounded-md text-sm text-main focus:outline-none focus:border-blue-500 transition-colors placeholder:text-muted"
+                      className="w-full pl-9 pr-4 h-9 bg-main border border-main rounded-md text-sm text-main focus:outline-none focus:border-accent transition-all placeholder:text-muted/30"
                       placeholder="Search tickets..."
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
@@ -531,9 +539,9 @@ export default function TicketsPage() {
                     ))}
                   </div>
                 ) : (
-                 <div className="bg-slate-900 border border-white/5 rounded-3xl overflow-hidden animate-in slide-in-from-bottom-4 duration-500 shadow-2xl">
+                 <div className="bg-card border border-main rounded-3xl overflow-hidden animate-in slide-in-from-bottom-4 duration-500 shadow-xl">
                    <table className="w-full text-left">
-                     <thead className="bg-slate-800 border-b border-white/5 text-[11px] font-black uppercase tracking-widest text-white/40">
+                     <thead className="bg-input border-b border-main text-[11px] font-black uppercase tracking-widest text-muted">
                        <tr>
                          <th className="px-6 py-5">Status</th>
                          <th className="px-6 py-5">Title</th>
@@ -542,20 +550,20 @@ export default function TicketsPage() {
                          <th className="px-6 py-4 text-right">Action</th>
                        </tr>
                      </thead>
-                     <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
+                     <tbody className="divide-y divide-main">
                        {enrichedTickets.map((ticket) => {
                          const tp = getPriorityTheme(ticket.priority, priorities);
                          return (
                            <tr
                              key={ticket._id}
-                             className="hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer transition-all group"
+                             className="hover:bg-[var(--bg-hover)] cursor-pointer transition-all group"
                              onClick={() => setSelectedTicketId({ id: ticket._id })}
                            >
                              <td className="px-6 py-4">
-                               <span className="text-[10px] font-black uppercase tracking-tighter px-2 py-1 bg-slate-200 dark:bg-slate-700 border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 rounded-full">{ticket.status}</span>
+                               <span className="text-[10px] font-black uppercase tracking-tighter px-2 py-1 bg-input border border-main text-main rounded-full">{ticket.status}</span>
                              </td>
                              <td className="px-6 py-4">
-                               <span className="text-sm font-bold text-slate-800 dark:text-white">{ticket.title}</span>
+                               <span className="text-sm font-bold text-main">{ticket.title}</span>
                              </td>
                              <td className="px-6 py-4">
                                <div className="flex items-center gap-2">
@@ -564,12 +572,12 @@ export default function TicketsPage() {
                                </div>
                              </td>
                              <td className="px-6 py-4">
-                               <span className="text-[10px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-widest">{(ticket as any).scope || 'General'}</span>
+                               <span className="text-[10px] font-black text-muted uppercase tracking-widest">{(ticket as any).scope || 'General'}</span>
                              </td>
                              <td className="px-6 py-4 text-right">
                                <button
                                  onClick={(e) => { e.stopPropagation(); setDeleteTargetId(ticket._id); }}
-                                 className="p-2 text-slate-400 hover:text-red-500 hover:bg-red-500/10 rounded-lg transition-all"
+                                 className="p-2 text-muted hover:text-red-500 hover:bg-red-500/10 rounded-lg transition-all"
                                >
                                  <Trash2 className="w-4 h-4" />
                                </button>

@@ -110,9 +110,9 @@ export default function DashboardOverview() {
     const highPriorityCount = tickets.filter(t => t.priority === 'CRITICAL' || t.priority === 'HIGH' || t.priority === 'FIRST').length;
 
     const cards = [
-      { label: 'Total Tasks', val: tickets.length, icon: ListTodo, color: 'text-slate-600', bg: 'bg-slate-50 dark:bg-slate-900/20' },
-      { label: 'Overdue', val: overdueCount, icon: Clock, color: 'text-red-500', bg: 'bg-red-50 dark:bg-red-950/20' },
-      { label: 'High Priority', val: highPriorityCount, icon: Activity, color: 'text-orange-600', bg: 'bg-orange-50 dark:bg-orange-950/20' },
+      { label: 'Total Tasks', val: tickets.length, icon: ListTodo, color: 'text-accent', bg: 'bg-accent/10' },
+      { label: 'Overdue', val: overdueCount, icon: Clock, color: 'text-red-500', bg: 'bg-red-500/10' },
+      { label: 'High Priority', val: highPriorityCount, icon: Activity, color: 'text-orange-600', bg: 'bg-orange-500/10' },
     ];
 
     // Status cards
@@ -121,13 +121,13 @@ export default function DashboardOverview() {
         columns.forEach(col => {
           const count = tickets.filter(t => (t.status || 'To Do').toUpperCase() === col.name.toUpperCase()).length;
           let icon = CircleDashed;
-          let color = 'text-blue-600';
-          let bg = 'bg-blue-50 dark:bg-blue-900/20';
+          let color = 'text-accent';
+          let bg = 'bg-accent/10';
           const name = col.name.toUpperCase();
-          if (/DONE|FINISH|COMPLET/i.test(name)) { icon = CheckCircle2; color = 'text-emerald-500'; bg = 'bg-emerald-50 dark:bg-emerald-950/20'; }
-          if (/PROGRESS|ACTIVE|DOING/i.test(name)) { icon = Activity; color = 'text-sky-500'; bg = 'bg-sky-50 dark:bg-sky-950/20'; }
-          if (/TODO|BACKLOG|OPEN/i.test(name)) { icon = ListTodo; color = 'text-slate-500'; bg = 'bg-slate-50 dark:bg-slate-900/20'; }
-          if (/PENDING|HOLD/i.test(name)) { icon = Clock; color = 'text-amber-500'; bg = 'bg-amber-50 dark:bg-amber-950/20'; }
+          if (/DONE|FINISH|COMPLET/i.test(name)) { icon = CheckCircle2; color = 'text-emerald-500'; bg = 'bg-emerald-500/10'; }
+          if (/PROGRESS|ACTIVE|DOING/i.test(name)) { icon = Activity; color = 'text-sky-500'; bg = 'bg-sky-500/10'; }
+          if (/TODO|BACKLOG|OPEN/i.test(name)) { icon = ListTodo; color = 'text-muted'; bg = 'bg-muted/10'; }
+          if (/PENDING|HOLD/i.test(name)) { icon = Clock; color = 'text-amber-500'; bg = 'bg-amber-500/10'; }
           
           cards.push({ label: col.name, val: count, icon, color, bg });
         });
@@ -138,9 +138,9 @@ export default function DashboardOverview() {
       const done = tickets.filter(t => (t.status || '').toUpperCase() === 'DONE').length;
       const todo = tickets.filter(t => (t.status || '').toUpperCase() === 'TO DO' || !t.status).length;
       
-      cards.push({ label: 'To Do', val: todo, icon: ListTodo, color: 'text-slate-500', bg: 'bg-slate-50 dark:bg-slate-900/20' });
-      cards.push({ label: 'In Progress', val: ongoing, icon: Activity, color: 'text-sky-500', bg: 'bg-sky-50 dark:bg-sky-950/20' });
-      cards.push({ label: 'Completed', val: done, icon: CheckCircle2, color: 'text-emerald-500', bg: 'bg-emerald-50 dark:bg-emerald-950/20' });
+      cards.push({ label: 'To Do', val: todo, icon: ListTodo, color: 'text-muted', bg: 'bg-muted/10' });
+      cards.push({ label: 'In Progress', val: ongoing, icon: Activity, color: 'text-sky-500', bg: 'bg-sky-500/10' });
+      cards.push({ label: 'Completed', val: done, icon: CheckCircle2, color: 'text-emerald-500', bg: 'bg-emerald-500/10' });
     }
 
     return cards;
@@ -166,7 +166,7 @@ export default function DashboardOverview() {
                <div className="flex items-center gap-3">
                   <button
                      onClick={() => setProjectModal(true)}
-                     className="h-9 px-4 bg-slate-200 dark:bg-slate-700 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-white rounded-md text-sm font-semibold hover:bg-slate-300 dark:hover:bg-slate-600 transition flex items-center gap-2"
+                     className="h-9 px-4 bg-input border border-main text-main rounded-md text-sm font-semibold hover:bg-main transition flex items-center gap-2"
                   >
                      <Plus className="w-4 h-4" /> 
                      New Project
@@ -174,7 +174,7 @@ export default function DashboardOverview() {
                   <button
                      onClick={() => setTicketModal(true)}
                      disabled={projects.length === 0}
-                     className="h-9 px-4 bg-blue-600 text-white rounded-md text-sm font-semibold hover:bg-blue-700 transition flex items-center gap-2 disabled:opacity-50"
+                     className="h-9 px-4 bg-accent text-white rounded-md text-sm font-semibold hover:opacity-90 transition flex items-center gap-2 disabled:opacity-50"
                   >
                      <Plus className="w-4 h-4" /> 
                      New Task
@@ -182,7 +182,7 @@ export default function DashboardOverview() {
                </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-4 bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-700">
+            <div className="flex flex-wrap items-center gap-4 bg-card p-4 rounded-2xl border border-main">
                <div className="flex items-center gap-2 text-xs font-bold text-muted uppercase tracking-wider mr-2">
                   <Layout className="w-4 h-4" />
                   Context:
@@ -212,9 +212,9 @@ export default function DashboardOverview() {
                )}
 
                <div className="relative flex-1 min-w-[300px]">
-                  <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                  <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-muted/50" />
                   <input
-                    className="w-full pl-11 pr-4 h-11 bg-input border border-main rounded-xl text-sm text-main focus:outline-none focus:border-blue-500 transition-all placeholder:text-slate-400"
+                    className="w-full pl-11 pr-4 h-11 bg-input border border-main rounded-xl text-sm text-main focus:outline-none focus:border-accent transition-all placeholder:text-muted/40"
                     placeholder="Search tickets..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
@@ -227,7 +227,7 @@ export default function DashboardOverview() {
           {selectedProjectId && selectedBoardId ? (
             <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5 gap-4">
                {stats.map((stat) => (
-                 <div key={stat.label} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-5 rounded-2xl flex items-center justify-between hover:border-blue-500/50 hover:shadow-lg transition-all group">
+                 <div key={stat.label} className="bg-card border border-main p-5 rounded-2xl flex items-center justify-between hover:border-accent/50 hover:shadow-lg transition-all group">
                     <div className="min-w-0 flex-1">
                        <p className="text-[10px] font-black text-muted uppercase tracking-[0.15em] mb-1 opacity-70 group-hover:opacity-100 transition-opacity truncate">{stat.label}</p>
                        <p className="text-3xl font-black text-main tabular-nums leading-none tracking-tighter">{stat.val}</p>
@@ -252,8 +252,8 @@ export default function DashboardOverview() {
                )}
             </section>
           ) : (
-            <section className="py-20 border-2 border-dashed border-slate-300 dark:border-slate-700 rounded-3xl flex flex-col items-center justify-center text-center px-6 bg-slate-50 dark:bg-slate-900/50">
-               <div className="w-20 h-20 bg-blue-50 dark:bg-blue-900/20 rounded-3xl flex items-center justify-center text-blue-600 mb-6">
+            <section className="py-20 border-2 border-dashed border-main rounded-3xl flex flex-col items-center justify-center text-center px-6 bg-input">
+               <div className="w-20 h-20 bg-accent/10 rounded-3xl flex items-center justify-center text-accent mb-6 shadow-xl shadow-accent/5">
                   <Layout className="w-10 h-10" />
                </div>
                <h3 className="text-xl font-bold text-main">Select a Board to View Insights</h3>
@@ -263,12 +263,12 @@ export default function DashboardOverview() {
                {!projects.length ? (
                  <button 
                    onClick={() => setProjectModal(true)}
-                   className="mt-6 h-10 px-6 bg-blue-600 text-white rounded-xl text-sm font-bold hover:bg-blue-700 transition-all shadow-lg shadow-blue-500/20"
+                   className="mt-6 h-10 px-6 bg-accent text-white rounded-xl text-sm font-bold hover:opacity-90 transition-all shadow-lg shadow-accent/20"
                  >
                    Create Your First Project
                  </button>
                ) : (
-                 <div className="mt-6 flex items-center gap-2 text-xs font-bold text-blue-600 uppercase tracking-widest">
+                 <div className="mt-6 flex items-center gap-2 text-xs font-bold text-accent uppercase tracking-widest">
                     Use the selectors above to get started <Plus className="w-3 h-3" />
                  </div>
                )}
@@ -276,7 +276,7 @@ export default function DashboardOverview() {
           )}
 
           {projects.length > 0 && (
-            <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl p-7 shadow-sm transition-colors">
+            <section className="bg-card border border-main rounded-2xl p-7 shadow-sm transition-colors">
               <div className="flex items-center justify-between mb-8">
                 <div className="flex items-center gap-3">
                   <div className="w-10 h-10 bg-[var(--accent)]/10 rounded-xl flex items-center justify-center">
@@ -294,8 +294,8 @@ export default function DashboardOverview() {
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-                <div className="group rounded-2xl bg-slate-100 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 p-6 transition-all hover:bg-white dark:hover:bg-slate-800 hover:shadow-lg hover:-translate-y-1">
-                  <p className="text-[10px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-[0.15em] mb-4">Total Ecosystem</p>
+                <div className="group rounded-2xl bg-input border border-main p-6 transition-all hover:bg-card hover:shadow-lg hover:-translate-y-1">
+                  <p className="text-[10px] font-black text-muted uppercase tracking-[0.15em] mb-4">Total Ecosystem</p>
                   <div className="flex items-end justify-between">
                     <div>
                       <span className="text-4xl font-black text-main leading-none tracking-tighter">{projects.length}</span>
@@ -303,29 +303,29 @@ export default function DashboardOverview() {
                     </div>
                     <div className="text-right">
                       <p className="text-[10px] font-bold text-emerald-500 uppercase">{projects.filter(p => !p.status || p.status === 'ACTIVE').length} Operational</p>
-                      <p className="text-[10px] font-bold text-slate-400 uppercase">{projects.filter(p => p.status === 'CLOSED').length} Archived</p>
+                      <p className="text-[10px] font-bold text-muted uppercase">{projects.filter(p => p.status === 'CLOSED').length} Archived</p>
                     </div>
                   </div>
                 </div>
 
-                <div className="group rounded-2xl bg-slate-100 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 p-6 transition-all hover:bg-white dark:hover:bg-slate-800 hover:shadow-lg hover:-translate-y-1">
-                  <p className="text-[10px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-[0.15em] mb-4">Total Tickets</p>
+                <div className="group rounded-2xl bg-input border border-main p-6 transition-all hover:bg-[var(--bg-hover)] hover:shadow-lg hover:-translate-y-1">
+                  <p className="text-[10px] font-black text-muted uppercase tracking-[0.15em] mb-4">Total Tickets</p>
                   <div className="flex items-end justify-between">
                     <div>
                       <span className="text-4xl font-black text-main leading-none tracking-tighter">{tickets.length}</span>
                       <span className="ml-2 text-xs font-bold text-muted">Tasks</span>
                     </div>
-                    <div className="w-12 h-1.5 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden mb-2">
+                    <div className="w-12 h-1.5 bg-border rounded-full overflow-hidden mb-2">
                       <div 
-                        className="h-full bg-blue-500 transition-all duration-1000" 
+                        className="h-full bg-accent transition-all duration-1000" 
                         style={{ width: `${Math.min(100, (tickets.filter(t => t.status === 'DONE').length / (tickets.length || 1)) * 100)}%` }} 
                       />
                     </div>
                   </div>
                 </div>
 
-                <div className="group rounded-2xl bg-slate-100 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 p-6 transition-all hover:bg-white dark:hover:bg-slate-800 hover:shadow-lg hover:-translate-y-1 md:col-span-2">
-                  <p className="text-[10px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-[0.15em] mb-4">Execution Status</p>
+                <div className="group rounded-2xl bg-input border border-main p-6 transition-all hover:bg-card hover:shadow-lg hover:-translate-y-1 md:col-span-2">
+                  <p className="text-[10px] font-black text-muted uppercase tracking-[0.15em] mb-4">Execution Status</p>
                   <div className="grid grid-cols-2 gap-4 mt-2">
                     <div className="flex items-start gap-3">
                       <div className="w-8 h-8 rounded-lg bg-sky-50 dark:bg-sky-950/20 flex items-center justify-center text-sky-500">

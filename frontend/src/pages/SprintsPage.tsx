@@ -231,7 +231,7 @@ export default function SprintsPage() {
           {/* Active Sprint Section OR No Active Sprint Layout */}
           {!sprint ? (
             <div className="w-full bg-card border border-main rounded-[2.5rem] p-12 flex flex-col items-center justify-center text-center space-y-8 animate-in fade-in zoom-in duration-700">
-               <div className="w-24 h-24 bg-slate-900 border-2 border-dashed border-white/5 rounded-[2.5rem] flex items-center justify-center text-blue-500 shadow-[0_0_50px_rgba(59,130,246,0.1)]">
+               <div className="w-24 h-24 bg-card border-2 border-dashed border-main rounded-[2.5rem] flex items-center justify-center text-blue-500 shadow-[0_0_50px_rgba(59,130,246,0.1)]">
                   <Timer className="w-10 h-10 animate-pulse" />
                </div>
                <div className="space-y-4">
@@ -344,7 +344,7 @@ export default function SprintsPage() {
                            {members.slice(0, 5).map((m: any, i: number) => (
                               <div key={i} className="w-8 h-8 rounded-full border-2 border-indigo-700 bg-white/20 backdrop-blur-md flex items-center justify-center text-[10px] font-black uppercase shadow-lg group relative cursor-pointer" title={m.firstName}>
                                  {m.firstName?.[0]}
-                                 <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 p-2 bg-slate-900 border border-main rounded-lg text-white text-[9px] opacity-0 group-hover:opacity-100 pointer-events-none transition-all white-space-nowrap">
+                              <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 p-2 bg-card border border-main rounded-lg text-main text-[9px] opacity-0 group-hover:opacity-100 pointer-events-none transition-all white-space-nowrap">
                                     {m.firstName} {m.lastName}
                                  </div>
                               </div>
@@ -441,7 +441,7 @@ export default function SprintsPage() {
                    ))}
                 </div>
               ) : (
-                <div className="bg-slate-900 border-2 border-white/5 rounded-[2.5rem] overflow-hidden shadow-2xl shadow-black/40">
+                <div className="bg-card border border-main rounded-[2.5rem] overflow-hidden shadow-2xl shadow-black/5">
                    <table className="w-full text-left border-collapse">
                       <thead className="bg-blue-600/10 border-b-2 border-blue-600/20 text-[11px] font-black uppercase tracking-[0.2em] text-blue-500">
                          <tr>

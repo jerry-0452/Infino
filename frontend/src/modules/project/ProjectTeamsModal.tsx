@@ -166,8 +166,8 @@ export const ProjectTeamsModal = ({ isOpen, onClose, projectId, projectName }: P
       <div className="relative w-full max-w-4xl max-h-[90vh] rounded-[32px] bg-card border border-main shadow-2xl flex flex-col overflow-hidden animate-in zoom-in-95 duration-200">
         
         {/* Header & Navigation */}
-        <div className="bg-slate-900 border-b border-white/5 relative overflow-hidden">
-          <div className="absolute inset-0 bg-gradient-to-tr from-blue-600/10 via-transparent to-indigo-600/5 pointer-events-none" />
+        <div className="bg-card border-b border-main relative overflow-hidden">
+          <div className="absolute inset-0 bg-gradient-to-tr from-accent/10 via-transparent to-accent/5 pointer-events-none" />
           
           <div className="px-10 pt-10 pb-6 relative z-10">
             <div className="flex items-center justify-between">
@@ -176,8 +176,8 @@ export const ProjectTeamsModal = ({ isOpen, onClose, projectId, projectName }: P
                   <ShieldCheck className="w-10 h-10" />
                 </div>
                 <div className="space-y-1">
-                  <h2 className="text-3xl font-black text-white tracking-widest uppercase mb-1">{projectName}</h2>
-                  <div className="flex items-center gap-3 px-4 py-1.5 bg-blue-600 rounded-full w-fit shadow-xl shadow-blue-600/30 border border-blue-500/40">
+                  <h2 className="text-3xl font-black text-main tracking-widest uppercase mb-1">{projectName}</h2>
+                  <div className="flex items-center gap-3 px-4 py-1.5 bg-accent rounded-full w-fit shadow-xl shadow-accent/30 border border-accent/40">
                      <div className="w-2.5 h-2.5 rounded-full bg-white animate-pulse" />
                      <p className="text-[12px] font-[1000] text-white uppercase tracking-[0.2em]">Sector Control Protocol</p>
                   </div>
@@ -185,22 +185,22 @@ export const ProjectTeamsModal = ({ isOpen, onClose, projectId, projectName }: P
               </div>
               <button 
                 onClick={onClose}
-                className="w-12 h-12 bg-white/5 hover:bg-red-500/10 border border-white/10 rounded-2xl flex items-center justify-center text-white/40 hover:text-red-500 transition-all duration-300"
+                className="w-12 h-12 bg-input hover:bg-red-500/10 border border-main rounded-2xl flex items-center justify-center text-muted hover:text-red-500 transition-all duration-300"
               >
                 <X className="w-6 h-6" />
               </button>
             </div>
 
-            <div className="flex items-center gap-2 mt-10 p-1.5 bg-white/5 border border-white/10 rounded-2xl w-fit shadow-inner">
+            <div className="flex items-center gap-2 mt-10 p-1.5 bg-input border border-main rounded-2xl w-fit shadow-inner">
               <button 
                 onClick={() => setActiveTab('MEMBERS')}
-                className={`px-8 py-3 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${activeTab === 'MEMBERS' ? 'bg-blue-600 text-white shadow-2xl shadow-blue-600/40 border border-blue-400/20' : 'text-white/50 hover:text-white hover:bg-white/5'}`}
+                className={`px-8 py-3 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${activeTab === 'MEMBERS' ? 'bg-accent text-white shadow-2xl shadow-accent/40 border border-white/10' : 'text-muted hover:text-main hover:bg-card'}`}
               >
                 Project Team ({members.length})
               </button>
               <button 
                 onClick={() => setActiveTab('ADD')}
-                className={`px-8 py-3 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${activeTab === 'ADD' ? 'bg-blue-600 text-white shadow-2xl shadow-blue-600/40 border border-blue-400/20' : 'text-white/50 hover:text-white hover:bg-white/5'}`}
+                className={`px-8 py-3 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${activeTab === 'ADD' ? 'bg-accent text-white shadow-2xl shadow-accent/40 border border-white/10' : 'text-muted hover:text-main hover:bg-card'}`}
               >
                 Add Members
               </button>
@@ -238,7 +238,7 @@ export const ProjectTeamsModal = ({ isOpen, onClose, projectId, projectName }: P
                   : member.permissions || {};
                 
                 return (
-                  <div key={mId} className="group rounded-[28px] bg-slate-900 border border-white/5 p-8 transition-all hover:border-blue-500/30 hover:shadow-2xl hover:shadow-blue-500/5">
+                  <div key={mId} className="group rounded-[28px] bg-card border border-main p-8 transition-all hover:border-accent/30 hover:shadow-2xl hover:shadow-accent/5">
                     <div className="flex flex-col lg:flex-row gap-8">
                       
                       {/* Member Info */}
@@ -458,11 +458,11 @@ const PermissionToggle = ({ label, icon: Icon, active, onClick, loading, theme =
     <button 
       onClick={onClick}
       disabled={loading || disabled}
-      className={`relative group flex items-center justify-between p-4 rounded-[22px] border transition-all h-16 ${disabled ? 'opacity-90' : 'hover:scale-[1.02] active:scale-95 shadow-xl shadow-black/20'} ${active ? activeStyles[theme] : 'bg-slate-900 border-white/5 text-white/50 hover:border-blue-500/50 hover:bg-slate-800 hover:text-blue-400 focus:ring-2 focus:ring-blue-600/20 outline-none'}`}
+      className={`relative group flex items-center justify-between p-4 rounded-[22px] border transition-all h-16 ${disabled ? 'opacity-90' : 'hover:scale-[1.02] active:scale-95 shadow-xl shadow-black/5'} ${active ? activeStyles[theme] : 'bg-input border-main text-muted hover:border-accent/50 hover:bg-[var(--bg-hover)] hover:text-main focus:ring-2 focus:ring-accent/20 outline-none'}`}
     >
       <div className="flex items-center gap-3.5 min-w-0">
-        <Icon className={`w-5 h-5 shrink-0 transition-transform duration-300 ${active ? 'scale-110 text-white' : 'text-white/20 group-hover:text-blue-400 group-hover:scale-110'}`} />
-        <span className={`text-[12px] font-black uppercase tracking-[0.12em] truncate ${active ? 'text-white' : 'group-hover:text-white'}`}>
+        <Icon className={`w-5 h-5 shrink-0 transition-transform duration-300 ${active ? 'scale-110 text-white' : 'text-muted/20 group-hover:text-accent group-hover:scale-110'}`} />
+        <span className={`text-[12px] font-black uppercase tracking-[0.12em] truncate ${active ? 'text-white' : 'group-hover:text-main'}`}>
           {label}
         </span>
       </div>
@@ -472,7 +472,7 @@ const PermissionToggle = ({ label, icon: Icon, active, onClick, loading, theme =
       ) : active ? (
         <ToggleRight className="w-8 h-8 text-white transition-all drop-shadow-md" />
       ) : (
-        <ToggleLeft className="w-8 h-8 text-white/10 group-hover:text-blue-400/40 transition-colors" />
+        <ToggleLeft className="w-8 h-8 text-muted/10 group-hover:text-accent/40 transition-colors" />
       )}
     </button>
   );

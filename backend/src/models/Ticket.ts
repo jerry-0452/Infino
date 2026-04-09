@@ -98,4 +98,7 @@ TicketSchema.index(
   }
 );
 
+TicketSchema.index({ organizationId: 1, isDeleted: 1, order: 1, createdAt: -1 });
+TicketSchema.index({ projectId: 1, boardId: 1 });
+
 export const Ticket = mongoose.model<ITicket>('Ticket', TicketSchema);
