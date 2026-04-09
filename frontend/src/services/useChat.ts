@@ -35,12 +35,17 @@ export const useChat = (chatId?: string) => {
   const typingTimeoutRef = useRef<any>(null);
   const typingDebounceRef = useRef<any>(null);
   const isTypingRef = useRef(false);
-  const prevChatIdRef = useRef<string | undefined>(undefined);
   const pendingMessagesRef = useRef<any[]>([]);
   const privateKeyRef = useRef<string | null>(null);
   const publicKeyRef = useRef<string | null>(null);
   const publicKeyCacheRef = useRef<Map<string, string>>(new Map());
   const groupKeyCacheRef = useRef<Map<string, string>>(new Map());
+  const chatsRef = useRef<any[]>([]);
+
+  // Keep chatsRef in sync with state for use in callbacks without triggering re-runs
+  useEffect(() => {
+    chatsRef.current = chats;
+  }, [chats]);
 
   // Helper to update messages for a specific chat
   const updateChatMessages = useCallback((cid: string, updater: (prev: any[]) => any[]) => {
@@ -129,7 +134,7 @@ export const useChat = (chatId?: string) => {
           return { ...msg, message: plaintext, _decrypted: true };
         }
       }
-      const chat = chats.find(c => c._id === msg.chatId);
+      const chat = chatsRef.current.find(c => c._id === msg.chatId);
       if (chat?.type === 'GROUP') {
         const groupKey = await getGroupAESKey(msg.chatId);
         if (groupKey) {
@@ -141,7 +146,7 @@ export const useChat = (chatId?: string) => {
       console.error('[E2E] Decrypt failed for message', msg._id || msg.tempId);
     }
     return { ...msg, message: '[Encrypted message]', _decryptFailed: true };
-  }, [ownerId, chats, getGroupAESKey]);
+  }, [ownerId, getGroupAESKey]);
 
   // ─── Fetch Chats (local-first, then server merge) ─────────
   const fetchChats = useCallback(async () => {
@@ -755,22 +760,27 @@ export const useChat = (chatId?: string) => {
     return () => { socket.off('connect', handleReconnect); };
   }, [socket, user?._id, orgId, chatId, fetchMessages, fetchChats]);
 
-  // ─── Chat room lifecycle & real-time listeners ────────────
   useEffect(() => {
-    // Leave previous chat room
-    if (prevChatIdRef.current && prevChatIdRef.current !== chatId) {
-      socket.emit('chat:leave', prevChatIdRef.current);
-    }
-    prevChatIdRef.current = chatId;
-
     if (chatId) {
       fetchMessages(chatId);
       socket.emit('chat:join', chatId);
       if (document.visibilityState === 'visible') {
-        socket.emit('chat:read', { chatId, userId: user?._id });
+        socket.emit('chat:read', { chatId, userId: ownerId });
       }
       setChats(prev => prev.map(c => c._id === chatId ? { ...c, unreadCount: 0 } : c));
     }
+    
+    // Cleanup room membership when chatId changes
+    return () => {
+      if (chatId) {
+        socket.emit('chat:leave', chatId);
+      }
+    };
+  }, [chatId, socket, ownerId, fetchMessages]); // MINIMAL dependencies
+
+  // ─── Socket Event Listeners ───────────────────────────
+  useEffect(() => {
+    if (!socket || !ownerId) return;
 
     const handleNewMessage = async (msg: any) => {
       // E2E: Decrypt incoming message
@@ -928,7 +938,6 @@ export const useChat = (chatId?: string) => {
     socket.on('user:status_change', handleUserStatus);
     socket.on('chat:error', handleChatError);
 
-    // FIX #14: Clean up typing timers on unmount
     return () => {
       socket.off('chat:message', handleNewMessage);
       socket.off('chat:typing_update', handleTypingUpdate);
@@ -944,7 +953,7 @@ export const useChat = (chatId?: string) => {
       if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
       if (typingDebounceRef.current) clearTimeout(typingDebounceRef.current);
     };
-  }, [chatId, socket, ownerId, user?._id, orgId, fetchMessages, fetchChats, updateChatMessages, decryptMsg, getGroupAESKey]);
+  }, [socket, ownerId, decryptMsg, fetchChats, getGroupAESKey, updateChatMessages]); // Remove frequently changing state Deps
 
   return {
     messages,

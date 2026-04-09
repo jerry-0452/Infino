@@ -8,6 +8,7 @@ import { createServer } from 'http';
 import path from 'path';
 import { connectDB } from './database';
 import { errorHandler } from './middlewares/error';
+import rateLimit from 'express-rate-limit';
 import routes from './routes';
 import { initSocket } from './socket';
 import './workers/emailWorker';
@@ -26,6 +27,20 @@ app.use(cors({
   methods: '*',
   allowedHeaders: '*'
 }));
+
+// ─── Rate Limiting: Prevent Request Floods ───
+const limiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 1000, // Limit each IP to 1000 requests per windowMs
+  message: {
+    success: false,
+    message: 'Too many requests from this IP, please try again later.'
+  },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+app.use('/api', limiter);
 
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));

@@ -125,7 +125,6 @@ export default function ChatPage() {
   const [showMentionUI, setShowMentionUI] = useState<'NONE' | 'USER' | 'TICKET'>('NONE');
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [confirmDeleteChat, setConfirmDeleteChat] = useState<string | null>(null);
-  const theme = (user?.preferences as any)?.theme || 'light';
 
   const onEmojiClick = (emojiData: any) => {
     editor?.chain().focus().insertContent(emojiData.emoji).run();
@@ -879,7 +878,7 @@ export default function ChatPage() {
                               <div className="bg-card border border-main rounded-2xl overflow-hidden shadow-[0_20px_50px_rgba(0,0,0,0.5)] dark:shadow-[0_20px_50px_rgba(0,0,0,0.8)] glassmorphism ring-1 ring-white/5">
                                   <EmojiPicker 
                                     onEmojiClick={onEmojiClick}
-                                    theme={theme === 'dark' || theme === 'nord' || theme === 'dracula' ? EmojiTheme.DARK : EmojiTheme.LIGHT}
+                                    theme={EmojiTheme.DARK}
                                     lazyLoadEmojis={true}
                                     searchPlaceHolder="Search emojis"
                                     width={300}
