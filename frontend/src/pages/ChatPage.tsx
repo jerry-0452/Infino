@@ -122,6 +122,7 @@ export default function ChatPage() {
 
   // ─── Get chat display name ────────────────────────────────
   const getChatName = (chat: any) => {
+    if (!chat) return 'Chat';
     if (chat.type === 'GROUP') return chat.name || 'Group';
     const other = chat.members?.find((m: any) => (m._id || m) !== user?._id);
     if (other?.firstName) return `${other.firstName} ${other.lastName}`;
@@ -129,6 +130,7 @@ export default function ChatPage() {
   };
 
   const getChatAvatar = (chat: any) => {
+    if (!chat) return `https://api.dicebear.com/7.x/initials/svg?seed=U`;
     if (chat.avatar) {
       const av = chat.avatar;
       return av.startsWith('http') ? av : `${import.meta.env.VITE_API_URL}${av.startsWith('/') ? '' : '/'}${av}`;
@@ -260,7 +262,8 @@ export default function ChatPage() {
     ? 'All Projects'
     : projects.find((p: any) => p._id === selectedProjectId)?.name || 'All Projects';
 
-  const filteredChats = chats.filter(c => {
+  const filteredChats = (chats || []).filter(c => {
+    if (!c) return false;
     const matchesTab = activeTab === 'All' || (activeTab === 'Direct' && c.type === 'DIRECT') || (activeTab === 'Groups' && c.type === 'GROUP');
     const matchesProject = selectedProjectId === 'all' || c.projectId === selectedProjectId;
     return matchesTab && matchesProject;
@@ -436,12 +439,12 @@ export default function ChatPage() {
                   <div>
                     <h2 className="text-[16px] font-black text-main flex items-center gap-2">
                       {getChatName(selectedChat)}
-                      {selectedChat.type === 'GROUP' && (
+                      {selectedChat?.type === 'GROUP' && (
                         <span className="text-[9px] text-muted font-bold ml-1">{selectedChat.members?.length || 0} members</span>
                       )}
                     </h2>
                     <p className="text-[10px] text-muted font-bold flex items-center gap-2 mt-0.5">
-                      {selectedChat.type === 'GROUP' ? (
+                      {selectedChat?.type === 'GROUP' ? (
                         <>
                           <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />
                           Group Chat
@@ -470,7 +473,7 @@ export default function ChatPage() {
                   </div>
                 </div>
                 <div className="flex items-center gap-3">
-                  {selectedChat.type === 'GROUP' && (
+                  {selectedChat?.type === 'GROUP' && (
                     <button onClick={() => setShowGroupInfo(!showGroupInfo)} className="flex items-center gap-2 px-5 h-[40px] bg-secondary hover:bg-main border border-main rounded-xl text-[10px] font-black uppercase text-main transition-all active:scale-95">
                       <UsersIcon className="w-4 h-4 text-blue-500" /> Info
                     </button>
@@ -778,6 +781,7 @@ function ChatSection({ title, children, canAdd, onClickAdd }: any) {
 
 function ChatListItem({ chat, isSelected, onClick, getChatName, getChatAvatar, onDeleteChat, user, onlineStatuses }: any) {
   const [showCtx, setShowCtx] = useState(false);
+  if (!chat) return null;
   const name = getChatName(chat);
   const avatar = getChatAvatar(chat);
   const time = chat.lastMessageAt || chat.updatedAt;
