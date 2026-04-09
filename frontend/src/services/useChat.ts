@@ -401,13 +401,15 @@ export const useChat = (chatId?: string) => {
         await chatDb.markChatDeleted(cid, ownerId);
         await chatDb.deleteMessagesForChat(cid, ownerId);
         await chatDb.removeChat(cid, ownerId);
-        setChats(prev => prev.filter(c => c._id !== cid));
+        setChats(prev => prev.filter(c => String(c._id) !== String(cid)));
         updateChatMessages(cid, () => []);
+        // Re-fetch to be absolutely sure
+        await fetchChats();
       }
     } catch (err) {
       console.error('Delete conversation failed', err);
     }
-  }, [ownerId, updateChatMessages]);
+  }, [ownerId, updateChatMessages, fetchChats]);
 
   // ─── Create Direct Chat ───────────────────────────────────
   const createDirectChat = useCallback(async (targetUserId: string) => {

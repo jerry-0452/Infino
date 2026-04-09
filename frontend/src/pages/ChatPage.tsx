@@ -440,7 +440,7 @@ export default function ChatPage() {
                     <h2 className="text-[16px] font-black text-main flex items-center gap-2">
                       {getChatName(selectedChat)}
                       {selectedChat?.type === 'GROUP' && (
-                        <span className="text-[9px] text-muted font-bold ml-1">{selectedChat.members?.length || 0} members</span>
+                        <span className="text-[9px] text-muted font-bold ml-1">{selectedChat?.members?.length || 0} members</span>
                       )}
                     </h2>
                     <p className="text-[10px] text-muted font-bold flex items-center gap-2 mt-0.5">
@@ -456,7 +456,7 @@ export default function ChatPage() {
                           const presence = onlineStatuses[other?._id || other];
                           const custom = other?.customStatus;
                           
-                          if (custom?.type !== 'NONE') {
+                          if (custom && custom.type !== 'NONE') {
                             const icon = custom.type === 'DND' ? '🔴' : custom.type === 'BUSY' ? '🟡' : '🏠';
                             return <span className="flex items-center gap-1 text-blue-500/80">{icon} {custom.message || custom.type}</span>;
                           }
@@ -889,10 +889,10 @@ function GroupInfoPanel({ chat, user, orgUsers, isAdmin, onClose, onExitGroup, o
         {/* Group name */}
         <div className="text-center py-4">
           <div className="w-16 h-16 rounded-2xl overflow-hidden border border-main mx-auto mb-3">
-            <img src={`https://api.dicebear.com/7.x/initials/svg?seed=${chat.name}`} alt="" className="w-full h-full object-cover" />
+            <img src={`https://api.dicebear.com/7.x/initials/svg?seed=${chat?.name || 'G'}`} alt="" className="w-full h-full object-cover" />
           </div>
-          <h4 className="text-[16px] font-black text-main">{chat.name}</h4>
-          <p className="text-[11px] text-muted mt-1 font-bold uppercase tracking-widest">{chat.members?.length || 0} members</p>
+          <h4 className="text-[16px] font-black text-main">{chat?.name}</h4>
+          <p className="text-[11px] text-muted mt-1 font-bold uppercase tracking-widest">{chat?.members?.length || 0} members</p>
         </div>
 
         {/* Members */}
@@ -945,12 +945,12 @@ function GroupInfoPanel({ chat, user, orgUsers, isAdmin, onClose, onExitGroup, o
 
           {/* Member list */}
           <div className="space-y-1">
-            {(chat.members || []).map((m: any) => {
-              const member = typeof m === 'object' ? m : orgUsers.find((u: any) => u._id === m);
+            {(chat?.members || []).map((m: any) => {
+              const member = typeof m === 'object' ? m : (orgUsers || []).find((u: any) => u._id === m);
               if (!member) return null;
               const memberId = member._id || m;
               const isSelf = String(memberId) === String(user?._id);
-              const memberIsAdmin = String(chat.admin) === String(memberId);
+              const memberIsAdmin = String(chat?.admin) === String(memberId);
 
               return (
                 <div key={memberId} className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-main transition-all group">
