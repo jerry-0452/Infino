@@ -163,7 +163,7 @@ export const Navbar = ({ onNewTicket }: { onNewTicket?: () => void }) => {
                 showNotifications ? "bg-accent/10 text-accent shadow-inner" : "text-muted hover:bg-input hover:text-main"
               )}
             >
-              <Bell className="w-4.5 h-4.5" />
+              <Bell key={unreadCount} className={cn("w-4.5 h-4.5", unreadCount > 0 && "animate-bell-ring")} />
               {unreadCount > 0 && (
                 <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-red-500 rounded-full border-2 border-card shadow-[0_0_8px_rgba(239,68,68,0.5)] animate-pulse" />
               )}

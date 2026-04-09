@@ -72,6 +72,14 @@ export const useNotificationSocket = () => {
       
       console.log('--- Socket Notification Received ---', data);
       addToast(data);
+
+      // System notification if tab is hidden
+      if (document.visibilityState !== 'visible' && Notification.permission === 'granted') {
+        new Notification(data.title || 'Infino Alert', {
+          body: data.message || 'New notification received.',
+          icon: '/logo.png'
+        });
+      }
       
       // Play notification sound
       try {

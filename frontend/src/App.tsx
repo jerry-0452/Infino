@@ -94,6 +94,13 @@ export default function App() {
     document.documentElement.setAttribute('data-theme', theme);
   }, [theme]);
 
+  // Request Notification Permissions
+  useEffect(() => {
+    if ('Notification' in window && Notification.permission === 'default') {
+      Notification.requestPermission();
+    }
+  }, []);
+
   // Fetch only if we don't have a valid org object (check for .name)
   useEffect(() => {
     if (token && (!currentOrg || typeof currentOrg === 'string')) {
@@ -118,8 +125,11 @@ export default function App() {
       // Don't notify if message is from self
       if (msg.senderId === user?._id) return;
       
-      // Don't notify if user is already on the chat page
-      if (window.location.hash.includes('/chats')) return;
+      // Don't notify if user is already on the chat page and the tab is visible
+      const isChatPage = window.location.hash.includes('/chats');
+      const isVisible = document.visibilityState === 'visible';
+      
+      if (isChatPage && isVisible) return;
       
       const { addToast } = useToastStore.getState();
       addToast({
@@ -127,6 +137,14 @@ export default function App() {
         message: msg.message || 'Sent an attachment',
         type: 'info'
       });
+
+      // Show Browser Notification if tab is hidden
+      if (!isVisible && Notification.permission === 'granted') {
+        new Notification(`New Message from ${msg.senderName}`, {
+          body: msg.message || 'Sent an attachment',
+          icon: '/logo.png', // Fallback icon
+        });
+      }
     };
 
     socket.on('chat:message', handleGlobalMessage);

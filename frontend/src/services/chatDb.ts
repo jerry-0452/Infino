@@ -101,9 +101,26 @@ export class ChatDB {
     });
   }
 
+  async getAllPendingMessages(ownerId: string): Promise<any[]> {
+    await this.init();
+    return new Promise<any[]>((resolve) => {
+      const transaction = this.db!.transaction(['messages'], 'readonly');
+      const store = transaction.objectStore('messages');
+      const index = store.index('ownerId');
+      const request = index.getAll(ownerId);
+
+      request.onsuccess = () => {
+        const pending = (request.result || []).filter((m: any) => m.status === 'pending');
+        resolve(pending);
+      };
+
+      request.onerror = () => resolve([]);
+    });
+  }
+
   async updateMessage(localId: string, updates: Partial<any>) {
     await this.init();
-    return new Promise<void>((resolve) => {
+    return new Promise<void>((resolve, reject) => {
       const transaction = this.db!.transaction(['messages'], 'readwrite');
       const store = transaction.objectStore('messages');
       const getReq = store.get(localId);
@@ -113,7 +130,18 @@ export class ChatDB {
         }
         resolve();
       };
-      getReq.onerror = () => resolve();
+      getReq.onerror = (e: any) => reject(e.target.error);
+    });
+  }
+
+  async deleteMessage(localId: string) {
+    await this.init();
+    return new Promise<void>((resolve, reject) => {
+      const transaction = this.db!.transaction(['messages'], 'readwrite');
+      const store = transaction.objectStore('messages');
+      const request = store.delete(localId);
+      request.onsuccess = () => resolve();
+      request.onerror = (e: any) => reject(e.target.error);
     });
   }
 

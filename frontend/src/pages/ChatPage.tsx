@@ -26,8 +26,19 @@ import {
   Copy,
   Download,
   Edit2,
-  BellOff
+  BellOff,
+  Type,
+  Baseline,
+  Strikethrough,
+  Heading1,
+  Heading2
 } from 'lucide-react';
+import { useEditor, EditorContent } from '@tiptap/react';
+import StarterKit from '@tiptap/starter-kit';
+import Color from '@tiptap/extension-color';
+import { TextStyle } from '@tiptap/extension-text-style';
+import Underline from '@tiptap/extension-underline';
+import Highlight from '@tiptap/extension-highlight';
 import { formatDistanceToNow } from 'date-fns';
 import { useChat } from '../services/useChat';
 import { useAuthStore } from '../store/authStore';
@@ -77,11 +88,52 @@ export default function ChatPage() {
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [confirmDeleteChat, setConfirmDeleteChat] = useState<string | null>(null);
 
+  // ─── TipTap Setup ──────────────────────────────────────────
+  const editor = useEditor({
+    extensions: [
+      StarterKit,
+      TextStyle,
+      Color,
+      Underline,
+      Highlight.configure({ multicolor: true }),
+    ],
+    content: '',
+    editorProps: {
+      attributes: {
+        class: 'outline-none px-6 py-4 text-[14px] min-h-[56px] max-h-40 overflow-y-auto text-main placeholder:text-muted whitespace-pre-wrap break-words prose dark:prose-invert max-w-none',
+      },
+      handleKeyDown: (_, event) => {
+        if (event.key === 'Enter' && !event.shiftKey) {
+          event.preventDefault();
+          handleSend();
+          return true;
+        }
+        return false;
+      },
+    },
+    onUpdate: ({ editor }) => {
+      setInputText(editor.getHTML());
+      handleKeyPress();
+    },
+  });
+
+  // Keep inputText in sync if needed (e.g. when editing or clearing)
+  useEffect(() => {
+    if (editor && inputText === '') {
+      editor.commands.setContent('');
+    }
+  }, [inputText, editor]);
+
+  useEffect(() => {
+    if (editor && editingMsg) {
+      editor.commands.setContent(editingMsg.message || '');
+    }
+  }, [editingMsg, editor]);
+
   const [orgUsers, setOrgUsers] = useState<any[]>([]);
   const [userSearch, setUserSearch] = useState('');
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLTextAreaElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   const orgId = typeof currentOrg === 'string' ? currentOrg : (currentOrg as any)?._id;
@@ -144,17 +196,6 @@ export default function ChatPage() {
     return `https://api.dicebear.com/7.x/initials/svg?seed=${chat.name || 'G'}`;
   };
 
-  // ─── Input handlers ───────────────────────────────────────
-  const handleInputChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    const val = e.target.value;
-    setInputText(val);
-    handleKeyPress();
-    const lastChar = val.slice(-1);
-    if (lastChar === '@') setShowMentionUI('USER');
-    else if (lastChar === '#') setShowMentionUI('TICKET');
-    else if (val.endsWith(' ') || val === '') setShowMentionUI('NONE');
-  };
-
   const copyToClipboard = (text: string) => {
     navigator.clipboard.writeText(text).then(() => {
       // Show a small toast or temporary state if needed
@@ -179,13 +220,14 @@ export default function ChatPage() {
     }
   };
 
-  const handleSend = () => {
-    if (!inputText.trim() || !selectedChat) return;
+  const handleSend = async () => {
+    const content = editor?.getHTML() || '';
+    // Strip empty tags if it's just <p></p>
+    if (content === '<p></p>' || !content.trim()) return;
 
     if (editingMsg) {
-      editMessage(editingMsg._id, inputText);
+      await editMessage(editingMsg._id, content);
       setEditingMsg(null);
-      setInputText('');
       return;
     }
 
@@ -518,7 +560,16 @@ export default function ChatPage() {
                           <div className={cn('flex flex-col gap-1.5', isMe ? 'items-end' : 'items-start')}>
                             <div className={cn('flex items-center gap-3 px-1', isMe ? 'flex-row-reverse' : '')}>
                               <p className="text-[12px] font-bold text-main">{m.senderName}</p>
-                              <span className="text-[9px] text-muted font-bold">{new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                              <div className="flex items-center gap-1.5 font-bold text-muted">
+                                <span className="text-[9px]">{new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                                {isMe && (
+                                  <span className="flex items-center">
+                                    {m.status === 'pending' && <span className="w-1 h-1 rounded-full bg-blue-500 animate-pulse" title="Sending..." />}
+                                    {m.status === 'sent' && <span title="Sent"><Check className="w-3 h-3 text-blue-400" /></span>}
+                                    {m.status === 'error' && <span title="Failed to send"><AlertCircle className="w-3 h-3 text-red-500" /></span>}
+                                  </span>
+                                )}
+                              </div>
                               {m.isEdited && <span className="text-[8px] text-muted italic">(edited)</span>}
                             </div>
 
@@ -561,7 +612,12 @@ export default function ChatPage() {
                                         <FileText className="w-4 h-4" /> {m.fileName || m.message}
                                       </a>
                                     )}
-                                    {m.type === 'TEXT' && <span className="whitespace-pre-wrap break-words">{m.message}</span>}
+                                    {m.type === 'TEXT' && (
+                                      <div 
+                                        className="whitespace-pre-wrap break-words rich-text-content" 
+                                        dangerouslySetInnerHTML={{ __html: m.message }} 
+                                      />
+                                    )}
 
                                     <div className={cn(
                                       'absolute top-0 flex items-center gap-0.5 p-1 bg-card border border-main rounded-xl shadow-theme opacity-0 group-hover/msg:opacity-100 transition-all -translate-y-1/2 z-10',
@@ -578,7 +634,7 @@ export default function ChatPage() {
                                           <Download className="w-4 h-4" />
                                         </button>
                                       )}
-                                      {isMe && <button onClick={() => setEditingMsg(m)} className="p-2 text-muted hover:text-amber-500 hover:bg-main rounded-lg transition-all" title="Edit"><Edit2 className="w-4 h-4" /></button>}
+                                      {isMe && m.type === 'TEXT' && <button onClick={() => setEditingMsg(m)} className="p-2 text-muted hover:text-amber-500 hover:bg-main rounded-lg transition-all" title="Edit"><Edit2 className="w-4 h-4" /></button>}
                                       {isMe && <button onClick={() => setConfirmDelete(m._id)} className="p-2 text-muted hover:text-red-500 hover:bg-main rounded-lg transition-all" title="Delete"><Trash2 className="w-4 h-4" /></button>}
                                     </div>
                                   </>
@@ -663,14 +719,58 @@ export default function ChatPage() {
                         </div>
                       )}
 
-                      <textarea
-                        ref={inputRef}
-                        value={inputText}
-                        onChange={handleInputChange}
-                        onKeyDown={e => e.key === 'Enter' && !e.shiftKey && (e.preventDefault(), handleSend())}
-                        placeholder="Type a message..."
-                        className="w-full bg-transparent px-6 py-4 text-[14px] outline-none min-h-[56px] max-h-40 text-main placeholder:text-muted resize-none transition-colors"
-                      />
+                      {/* Rich Text Toolbar */}
+                      <div className="flex items-center gap-1.5 px-4 pt-3 border-b border-main/30 pb-2">
+                        <button 
+                          onClick={() => editor?.chain().focus().toggleBold().run()} 
+                          className={cn("p-1.5 rounded-lg transition-all", editor?.isActive('bold') ? "bg-blue-500 text-white shadow-lg" : "text-muted hover:text-main hover:bg-main")}
+                          title="Bold"
+                        >
+                          <Baseline className="w-3.5 h-3.5" />
+                        </button>
+                        <button 
+                          onClick={() => editor?.chain().focus().toggleStrike().run()} 
+                          className={cn("p-1.5 rounded-lg transition-all", editor?.isActive('strike') ? "bg-blue-500 text-white shadow-lg" : "text-muted hover:text-main hover:bg-main")}
+                          title="Strikethrough"
+                        >
+                          <Strikethrough className="w-3.5 h-3.5" />
+                        </button>
+                        <button 
+                          onClick={() => editor?.chain().focus().toggleHeading({ level: 1 }).run()} 
+                          className={cn("p-1.5 rounded-lg transition-all", editor?.isActive('heading', { level: 1 }) ? "bg-blue-500 text-white shadow-lg" : "text-muted hover:text-main hover:bg-main")}
+                          title="Heading Large"
+                        >
+                          <Heading1 className="w-3.5 h-3.5" />
+                        </button>
+                        <button 
+                          onClick={() => editor?.chain().focus().toggleHeading({ level: 2 }).run()} 
+                          className={cn("p-1.5 rounded-lg transition-all", editor?.isActive('heading', { level: 2 }) ? "bg-blue-500 text-white shadow-lg" : "text-muted hover:text-main hover:bg-main")}
+                          title="Heading Medium"
+                        >
+                          <Heading2 className="w-3.5 h-3.5" />
+                        </button>
+                        <button 
+                          onClick={() => editor?.chain().focus().toggleUnderline().run()} 
+                          className={cn("p-1.5 rounded-lg transition-all", editor?.isActive('underline') ? "bg-blue-500 text-white shadow-lg" : "text-muted hover:text-main hover:bg-main")}
+                          title="Underline"
+                        >
+                          <Type className="w-3.5 h-3.5" />
+                        </button>
+                        <button 
+                          onClick={() => editor?.chain().focus().toggleHighlight().run()} 
+                          className={cn("p-1.5 rounded-lg transition-all", editor?.isActive('highlight') ? "bg-blue-500 text-white shadow-lg" : "text-muted hover:text-main hover:bg-main")}
+                          title="Highlight"
+                        >
+                          <Edit2 className="w-3.5 h-3.5 scale-75" />
+                        </button>
+                        <div className="w-[1px] h-4 bg-main/50 mx-1" />
+                        {/* More colors */}
+                        <button onClick={() => editor?.chain().focus().setColor('#f59e0b').run()} className="w-4 h-4 rounded-full bg-amber-500 border border-main" title="Orange" />
+                        <button onClick={() => editor?.chain().focus().setColor('#8b5cf6').run()} className="w-4 h-4 rounded-full bg-purple-500 border border-main" title="Purple" />
+                        <button onClick={() => editor?.chain().focus().unsetColor().run()} className="p-1 px-2 text-[8px] font-black uppercase text-muted hover:text-main bg-main rounded" title="Reset Color">Reset</button>
+                      </div>
+
+                      <EditorContent editor={editor} />
                       <div className="px-4 pb-4 flex items-center justify-between">
                         <div className="flex items-center gap-0.5">
                           <div className="relative">

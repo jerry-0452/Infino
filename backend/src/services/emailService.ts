@@ -110,3 +110,12 @@ export const scheduleUnreadMessageReminder = async (recipient: any, senderName: 
     { delay: 30 * 60 * 1000, jobId, removeOnComplete: true }
   );
 };
+
+export const cancelUnreadMessageReminder = async (userId: string, chatId: string): Promise<void> => {
+  const jobId = `unread_${userId}_${chatId}`;
+  const job = await emailQueue.getJob(jobId);
+  if (job) {
+    await job.remove();
+    console.log(`❌ Cancelled unread message reminder for user ${userId} in chat ${chatId}`);
+  }
+};

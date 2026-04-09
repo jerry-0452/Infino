@@ -177,7 +177,19 @@ export const useChat = (chatId?: string) => {
     
     try {
       // Load local into state immediately if it's the current chat
-      updateChatMessages(cid, () => localMsgs);
+      // MERGE with current state to avoid overwriting optimistic messages
+      updateChatMessages(cid, prev => {
+        const mergedMap = new Map();
+        // Existing state messages (might have optimistic ones)
+        prev.forEach(m => mergedMap.set(m._id || m.tempId, m));
+        // Local DB messages
+        localMsgs.forEach(m => {
+          const key = m._id || m.tempId;
+          if (!mergedMap.has(key)) mergedMap.set(key, m);
+        });
+        return Array.from(mergedMap.values())
+          .sort((a: any, b: any) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+      });
 
       const res: any = await api.get(`/chats/${cid}/messages?limit=100`);
       if (res.success) {
@@ -296,26 +308,44 @@ export const useChat = (chatId?: string) => {
       createdAt: new Date().toISOString()
     };
 
-    // Optimistic update (show plaintext locally)
-    const localMsg = { ...payload, message: text, _decrypted: true };
+    // Optimistic update (show status locally)
+    const localMsg = { 
+      ...payload, 
+      message: text, 
+      _decrypted: true, 
+      status: 'pending' // WhatsApp-style: pending -> sent -> delivered -> read
+    };
     updateChatMessages(cid, prev => [localMsg, ...prev]);
-    chatDb.saveMessage(localMsg, ownerId);
+    await chatDb.saveMessage(localMsg, ownerId);
 
     // FIX #8: Socket emit with ACK + retry on failure
-    const emitWithRetry = (attempt = 0) => {
-      if (!socket.connected && attempt < 3) {
-        pendingMessagesRef.current.push(payload);
+    const emitWithRetry = (msgPayload: any) => {
+      if (!socket.connected) {
+        if (!pendingMessagesRef.current.some(p => p.tempId === msgPayload.tempId)) {
+          pendingMessagesRef.current.push(msgPayload);
+        }
         return;
       }
-      socket.emit('chat:send', payload, (ack: any) => {
-        if (ack?.error) {
+
+      socket.emit('chat:send', msgPayload, async (ack: any) => {
+        if (ack?.success) {
+          // Update status in state
+          updateChatMessages(cid, prev => prev.map(m => 
+            (m.tempId === msgPayload.tempId) ? { ...m, _id: ack._id, status: 'sent' } : m
+          ));
+          // Update status in DB
+          await chatDb.updateMessage(msgPayload.tempId, { _id: ack._id, status: 'sent' });
+          pendingMessagesRef.current = pendingMessagesRef.current.filter(p => p.tempId !== msgPayload.tempId);
+        } else if (ack?.error) {
           setError(ack.error === 'rate_limited' ? 'Too many messages. Please wait.' : ack.error);
+          updateChatMessages(cid, prev => prev.map(m => 
+            (m.tempId === msgPayload.tempId) ? { ...m, status: 'error' } : m
+          ));
         }
-        pendingMessagesRef.current = pendingMessagesRef.current.filter(p => p.tempId !== payload.tempId);
       });
     };
-    emitWithRetry();
-  }, [user, socket, ownerId, chats, getPublicKey, getGroupAESKey]);
+    emitWithRetry(payload);
+  }, [user, socket, ownerId, chats, getPublicKey, getGroupAESKey, updateChatMessages]);
 
   // ─── Edit Message (re-encrypts if encrypted) ──────────────
   const editMessage = useCallback(async (messageId: string, newText: string) => {
@@ -636,28 +666,55 @@ export const useChat = (chatId?: string) => {
     fetchChats();
   }, [fetchChats]);
 
-  // ─── FIX #8: Re-join rooms + retry pending on reconnect ───
-  useEffect(() => {
-    const handleReconnect = () => {
-      socket.emit('user:join', { userId: user?._id, orgId });
-      // Re-join current chat room
-      if (chatId && document.visibilityState === 'visible') {
-        socket.emit('chat:join', chatId);
-        socket.emit('chat:read', { chatId, userId: user?._id });
-        // FIX #6/#13: Sync latest messages from server on reconnect
-        fetchMessages(chatId);
+  // ─── Automatic Retry Mechanism ──────────────────────────
+  const retryPendingMessages = useCallback(async () => {
+    if (!socket.connected || !ownerId) return;
+    
+    // 1. Check in-memory pending
+    const memoryPending = [...pendingMessagesRef.current];
+    
+    // 2. Fetch pending from DB (cross-session)
+    const dbPending = await chatDb.getAllPendingMessages(ownerId);
+    
+    const allPending = [...memoryPending];
+    dbPending.forEach(dbMsg => {
+      if (!allPending.some(p => p.tempId === dbMsg.tempId)) {
+        allPending.push(dbMsg);
       }
-      fetchChats();
-      // Retry pending messages
-      const pending = [...pendingMessagesRef.current];
-      pendingMessagesRef.current = [];
-      pending.forEach(payload => {
-        socket.emit('chat:send', payload, (ack: any) => {
-          if (ack?.error) {
-            setError(ack.error === 'rate_limited' ? 'Too many messages. Please wait.' : ack.error);
+    });
+
+    if (allPending.length > 0) {
+      allPending.forEach(msg => {
+        socket.emit('chat:send', msg, async (ack: any) => {
+          if (ack?.success) {
+            updateChatMessages(msg.chatId, prev => prev.map(m => 
+              (m.tempId === msg.tempId) ? { ...m, _id: ack._id, status: 'sent' } : m
+            ));
+            await chatDb.updateMessage(msg.tempId, { _id: ack._id, status: 'sent' });
+            pendingMessagesRef.current = pendingMessagesRef.current.filter(p => p.tempId !== msg.tempId);
           }
         });
       });
+    }
+  }, [socket.connected, ownerId, updateChatMessages]);
+
+  useEffect(() => {
+    if (socket.connected) {
+      retryPendingMessages();
+      const timer = setInterval(retryPendingMessages, 10000);
+      return () => clearInterval(timer);
+    }
+  }, [socket.connected, retryPendingMessages]);
+
+  useEffect(() => {
+    const handleReconnect = () => {
+      socket.emit('user:join', { userId: user?._id, orgId });
+      if (chatId && document.visibilityState === 'visible') {
+        socket.emit('chat:join', chatId);
+        socket.emit('chat:read', { chatId, userId: user?._id });
+        fetchMessages(chatId);
+      }
+      fetchChats();
     };
 
     socket.on('connect', handleReconnect);
@@ -707,7 +764,11 @@ export const useChat = (chatId?: string) => {
         return newList.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
       });
 
-      chatDb.saveMessage(decrypted, ownerId);
+      // If we have a tempId and now got a real _id, remove the tempId entry from DB
+      if (msg.tempId && msg._id && msg.senderId === ownerId) {
+        await chatDb.deleteMessage(msg.tempId);
+      }
+      await chatDb.saveMessage(decrypted, ownerId);
 
       if (msg.chatId === chatId && msg.senderId !== ownerId && document.visibilityState === 'visible') {
         socket.emit('chat:read', { chatId, userId: ownerId });

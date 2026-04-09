@@ -166,6 +166,11 @@ export const initSocket = (server: HttpServer) => {
       await Chat.findByIdAndUpdate(chatId, {
         $addToSet: { lastMessageReadBy: userId }
       });
+
+      // FIX: Cancel email reminder if user reads the message
+      const { cancelUnreadMessageReminder } = require('./services/emailService');
+      cancelUnreadMessageReminder(userId, chatId).catch(console.error);
+
       io.to(`chat:${chatId}`).emit('chat:messages_read', { chatId, userId });
     });
 
