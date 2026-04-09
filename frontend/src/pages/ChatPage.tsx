@@ -40,7 +40,6 @@ import { useEditor, EditorContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Color from '@tiptap/extension-color';
 import { TextStyle } from '@tiptap/extension-text-style';
-import Underline from '@tiptap/extension-underline';
 import Highlight from '@tiptap/extension-highlight';
 import { formatDistanceToNow } from 'date-fns';
 import { useChat } from '../services/useChat';
@@ -106,7 +105,7 @@ export default function ChatPage() {
       StarterKit,
       TextStyle,
       Color,
-      Underline,
+      // Underline, // Removed to fix "Duplicate extension names found" warning
       Highlight.configure({ multicolor: true }),
     ],
     content: '',
@@ -147,6 +146,7 @@ export default function ChatPage() {
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const emojiRef = useRef<HTMLDivElement>(null);
 
   const orgId = typeof currentOrg === 'string' ? currentOrg : (currentOrg as any)?._id;
 
@@ -162,6 +162,9 @@ export default function ChatPage() {
     function handleClickOutside(event: MouseEvent) {
       if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
         setProjectDropdownOpen(false);
+      }
+      if (emojiRef.current && !emojiRef.current.contains(event.target as Node)) {
+        setShowEmoji(false);
       }
     }
     document.addEventListener('mousedown', handleClickOutside);
@@ -342,7 +345,7 @@ export default function ChatPage() {
   const filteredChats = (chats || []).filter(c => {
     if (!c) return false;
     const matchesTab = activeTab === 'All' || (activeTab === 'Direct' && c.type === 'DIRECT') || (activeTab === 'Groups' && c.type === 'GROUP');
-    const matchesProject = selectedProjectId === 'all' || c.projectId === selectedProjectId;
+    const matchesProject = selectedProjectId === 'all' || c.type === 'DIRECT' || c.projectId === selectedProjectId;
     return matchesTab && matchesProject;
   });
 
@@ -820,21 +823,27 @@ export default function ChatPage() {
 
                         <div className="w-[1px] h-4 bg-main/50 mx-1" />
                         
-                        <div className="relative">
+                        <div className="relative" ref={emojiRef}>
                           <button 
                             onClick={() => setShowEmoji(!showEmoji)} 
-                            className={cn("p-1.5 rounded-lg transition-all", showEmoji ? "bg-amber-500 text-white shadow-lg" : "text-muted hover:text-main hover:bg-main")}
+                            className={cn("p-1.5 rounded-lg transition-all", showEmoji ? "bg-amber-500 text-white shadow-lg shadow-amber-500/30 grow rotate-12" : "text-muted hover:text-main hover:bg-main")}
                             title="Emojis"
                           >
                             <Smile className="w-4 h-4" />
                           </button>
                           {showEmoji && (
-                            <div className="absolute bottom-full left-0 mb-3 z-[100] shadow-2xl animate-in fade-in zoom-in-95 duration-200">
-                              <EmojiPicker 
-                                onEmojiClick={onEmojiClick}
-                                theme={theme === 'dark' || theme === 'nord' || theme === 'dracula' ? EmojiTheme.DARK : EmojiTheme.LIGHT}
-                                lazyLoadEmojis={true}
-                              />
+                            <div className="absolute bottom-full left-0 mb-4 z-[100] shadow-2xl animate-in fade-in slide-in-from-bottom-2 zoom-in-95 duration-200">
+                              <div className="p-1 bg-card border border-main rounded-2xl overflow-hidden glassmorphism shadow-[0_20px_50px_rgba(0,0,0,0.5)]">
+                                <EmojiPicker 
+                                  onEmojiClick={onEmojiClick}
+                                  theme={theme === 'dark' || theme === 'nord' || theme === 'dracula' ? EmojiTheme.DARK : EmojiTheme.LIGHT}
+                                  lazyLoadEmojis={true}
+                                  searchPlaceHolder="How are you feeling?"
+                                  width={320}
+                                  height={400}
+                                  previewConfig={{ showPreview: false }}
+                                />
+                              </div>
                             </div>
                           )}
                         </div>

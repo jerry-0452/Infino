@@ -1,7 +1,7 @@
 export class ChatDB {
   private db: IDBDatabase | null = null;
   private dbName = 'infino_chat_db';
-  private version = 4;
+  private version = 5;
 
   async init() {
     if (this.db) return;
@@ -12,37 +12,51 @@ export class ChatDB {
         const db = event.target.result;
 
         // Messages store
+        let messageStore;
         if (!db.objectStoreNames.contains('messages')) {
-          const store = db.createObjectStore('messages', { keyPath: 'localId' });
-          store.createIndex('chatId', 'chatId', { unique: false });
-          store.createIndex('ownerId', 'ownerId', { unique: false });
-          store.createIndex('createdAt', 'createdAt', { unique: false });
-          store.createIndex('chatId_ownerId', ['chatId', 'ownerId'], { unique: false });
+          messageStore = db.createObjectStore('messages', { keyPath: 'localId' });
+        } else {
+          messageStore = event.target.transaction.objectStore('messages');
         }
+
+        if (!messageStore.indexNames.contains('chatId')) messageStore.createIndex('chatId', 'chatId', { unique: false });
+        if (!messageStore.indexNames.contains('ownerId')) messageStore.createIndex('ownerId', 'ownerId', { unique: false });
+        if (!messageStore.indexNames.contains('createdAt')) messageStore.createIndex('createdAt', 'createdAt', { unique: false });
+        if (!messageStore.indexNames.contains('chatId_ownerId')) messageStore.createIndex('chatId_ownerId', ['chatId', 'ownerId'], { unique: false });
 
         // Chats store
+        let chatStore;
         if (!db.objectStoreNames.contains('chats')) {
-          const store = db.createObjectStore('chats', { keyPath: 'localKey' });
-          store.createIndex('ownerId', 'ownerId', { unique: false });
-          store.createIndex('chatId', '_id', { unique: false });
+          chatStore = db.createObjectStore('chats', { keyPath: 'localKey' });
+        } else {
+          chatStore = event.target.transaction.objectStore('chats');
         }
 
-        // Deleted chats store (per-user tracking)
+        if (!chatStore.indexNames.contains('ownerId')) chatStore.createIndex('ownerId', 'ownerId', { unique: false });
+        if (!chatStore.indexNames.contains('chatId')) chatStore.createIndex('chatId', '_id', { unique: false });
+
+        // Deleted chats store
+        let deletedStore;
         if (!db.objectStoreNames.contains('deletedChats')) {
-          const store = db.createObjectStore('deletedChats', { keyPath: 'key' });
-          store.createIndex('ownerId', 'ownerId', { unique: false });
+          deletedStore = db.createObjectStore('deletedChats', { keyPath: 'key' });
+        } else {
+          deletedStore = event.target.transaction.objectStore('deletedChats');
         }
+        if (!deletedStore.indexNames.contains('ownerId')) deletedStore.createIndex('ownerId', 'ownerId', { unique: false });
 
-        // E2E: Private key store (one per user, never leaves client)
+        // E2E: Private key store
         if (!db.objectStoreNames.contains('keyStore')) {
           db.createObjectStore('keyStore', { keyPath: 'userId' });
         }
 
-        // E2E: Encrypted group AES keys (per user per chat)
+        // E2E: Encrypted group AES keys
+        let groupKeysStore;
         if (!db.objectStoreNames.contains('groupKeys')) {
-          const store = db.createObjectStore('groupKeys', { keyPath: 'key' });
-          store.createIndex('ownerId', 'ownerId', { unique: false });
+          groupKeysStore = db.createObjectStore('groupKeys', { keyPath: 'key' });
+        } else {
+          groupKeysStore = event.target.transaction.objectStore('groupKeys');
         }
+        if (!groupKeysStore.indexNames.contains('ownerId')) groupKeysStore.createIndex('ownerId', 'ownerId', { unique: false });
       };
 
       request.onsuccess = (event: any) => {

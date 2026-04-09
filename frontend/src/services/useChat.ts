@@ -231,9 +231,21 @@ export const useChat = (chatId?: string) => {
 
   // ─── Send Message (with E2E encryption) ───────────────────
   const sendMessage = useCallback(async (cid: string, text: string, type = 'TEXT', extras: any = {}) => {
+    // Avoid storing redundant HTML tags for simple text messages
+    let processedMessage = text;
     if (type === 'TEXT') {
-      if (!text.trim()) return;
-      const wordCount = text.split(/\s+/).filter(Boolean).length;
+      const trimmed = text.trim();
+      // If it's a simple single paragraph like <p>text</p>, extract the text
+      if (trimmed.startsWith('<p>') && trimmed.endsWith('</p>') && !trimmed.substring(3, trimmed.length-4).includes('<')) {
+        processedMessage = trimmed.substring(3, trimmed.length-4);
+      } else if (!text.includes('<')) {
+        processedMessage = trimmed;
+      }
+    }
+
+    if (type === 'TEXT') {
+      if (!processedMessage.trim()) return;
+      const wordCount = processedMessage.split(/\s+/).filter(Boolean).length;
       if (wordCount > MAX_WORDS) {
         setError(`Message exceeds ${MAX_WORDS} word limit`);
         return;
@@ -247,7 +259,7 @@ export const useChat = (chatId?: string) => {
     const currentChat = chats.find(c => c._id === cid);
     let encryptedPayload: any = {};
 
-    // E2E: Encrypt text messages
+    // E2E: Encrypt text messages (use original HTML for E2E to preserve formatting if any)
     if (type === 'TEXT' && text && privateKeyRef.current && publicKeyRef.current && currentChat) {
       try {
         if (currentChat.type === 'DIRECT') {
@@ -288,7 +300,7 @@ export const useChat = (chatId?: string) => {
       chatId: cid,
       senderId: user?._id,
       senderName: `${user?.firstName} ${user?.lastName}`,
-      message: encryptedPayload.encrypted ? encryptedPayload.message : text,
+      message: encryptedPayload.encrypted ? encryptedPayload.message : processedMessage,
       type,
       tempId,
       mediaUrl: extras.mediaUrl,
@@ -709,7 +721,10 @@ export const useChat = (chatId?: string) => {
 
   useEffect(() => {
     const handleReconnect = () => {
-      socket.emit('user:join', { userId: user?._id, orgId });
+      if (user?._id) {
+        socket.emit('join', user._id);
+        if (orgId) socket.emit('join-org', orgId);
+      }
       if (chatId && document.visibilityState === 'visible') {
         socket.emit('chat:join', chatId);
         socket.emit('chat:read', { chatId, userId: user?._id });
@@ -718,6 +733,7 @@ export const useChat = (chatId?: string) => {
       fetchChats();
     };
 
+    if (socket.connected) handleReconnect();
     socket.on('connect', handleReconnect);
     return () => { socket.off('connect', handleReconnect); };
   }, [socket, user?._id, orgId, chatId, fetchMessages, fetchChats]);
@@ -775,11 +791,16 @@ export const useChat = (chatId?: string) => {
         socket.emit('chat:read', { chatId, userId: ownerId });
       }
       // Update chat list
-      setChats(prev => prev.map(c =>
-        c._id === msg.chatId
-          ? { ...c, lastMessage: decrypted.encrypted && !decrypted._decrypted ? 'Encrypted message' : (msg.type === 'TEXT' ? decrypted.message : `Sent ${msg.type.toLowerCase()}`), lastMessageAt: msg.createdAt, updatedAt: msg.createdAt }
-          : c
-      ));
+      // Update chat list and persist it
+      setChats(prev => {
+        const updated = prev.map(c =>
+          c._id === msg.chatId
+            ? { ...c, lastMessage: decrypted.encrypted && !decrypted._decrypted ? 'Encrypted message' : (msg.type === 'TEXT' ? decrypted.message : `Sent ${msg.type.toLowerCase()}`), lastMessageAt: msg.createdAt, updatedAt: msg.createdAt }
+            : c
+        );
+        chatDb.saveChats(updated, ownerId);
+        return updated;
+      });
     };
 
     const handleTypingUpdate = (data: any) => {
