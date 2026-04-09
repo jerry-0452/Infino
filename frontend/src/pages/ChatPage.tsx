@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
 import {
   Image as ImageIcon,
   Video,
@@ -49,6 +50,8 @@ import { CreateChatModal } from '../modules/chat/CreateChatModal';
 import { Sidebar as MainSidebar } from '../modules/dashboard/Sidebar';
 
 export default function ChatPage() {
+  const navigate = useNavigate();
+  const { id: urlChatId } = useParams();
   const { user, currentOrg } = useAuthStore();
   const { projects } = useProjectStore();
   const [selectedChat, setSelectedChat] = useState<any>(null);
@@ -155,6 +158,29 @@ export default function ChatPage() {
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
+
+  // Sync selectedChat with URL
+  useEffect(() => {
+    if (urlChatId && chats.length > 0) {
+      const found = chats.find((c: any) => c._id === urlChatId);
+      if (found && (!selectedChat || selectedChat._id !== urlChatId)) {
+        setSelectedChat(found);
+      }
+    } else if (!urlChatId) {
+      setSelectedChat(null);
+    }
+  }, [urlChatId, chats]);
+
+  // Update URL when chat is selected manually
+  const selectChat = (chat: any) => {
+    if (chat?._id) {
+      navigate(`/chats/${chat._id}`);
+      setSelectedChat(chat);
+    } else {
+      navigate('/chats');
+      setSelectedChat(null);
+    }
+  };
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -282,7 +308,7 @@ export default function ChatPage() {
   const startDirectMessage = async (targetUserId: string) => {
     const chat = await createDirectChat(targetUserId);
     if (chat) {
-      setSelectedChat(chat);
+      selectChat(chat);
       setUserSearch('');
     }
   };
@@ -429,7 +455,7 @@ export default function ChatPage() {
                     key={chat._id}
                     chat={chat}
                     isSelected={selectedChat?._id === chat._id}
-                    onClick={() => { setSelectedChat(chat); setShowGroupInfo(false); }}
+                    onClick={() => selectChat(chat)}
                     getChatName={getChatName}
                     getChatAvatar={getChatAvatar}
                     onDeleteChat={() => setConfirmDeleteChat(chat._id)}
@@ -451,7 +477,7 @@ export default function ChatPage() {
                     key={chat._id}
                     chat={chat}
                     isSelected={selectedChat?._id === chat._id}
-                    onClick={() => { setSelectedChat(chat); setShowGroupInfo(false); }}
+                    onClick={() => selectChat(chat)}
                     getChatName={getChatName}
                     getChatAvatar={getChatAvatar}
                     onDeleteChat={() => setConfirmDeleteChat(chat._id)}
@@ -474,7 +500,7 @@ export default function ChatPage() {
               {/* Header */}
               <div className="h-[76px] border-b border-main flex items-center justify-between px-8 bg-card shrink-0 z-20 shadow-sm transition-colors">
                 <div className="flex items-center gap-4">
-                  <button onClick={() => setSelectedChat(null)} className="md:hidden p-2 -ml-2 text-muted"><ChevronLeft className="w-6 h-6" /></button>
+                  <button onClick={() => selectChat(null)} className="md:hidden p-2 -ml-2 text-muted"><ChevronLeft className="w-6 h-6" /></button>
                   <div className="w-11 h-11 rounded-xl overflow-hidden border border-main shadow-sm">
                     <img src={getChatAvatar(selectedChat)} alt="" className="w-full h-full object-cover" />
                   </div>
@@ -561,7 +587,15 @@ export default function ChatPage() {
                             <div className={cn('flex items-center gap-3 px-1', isMe ? 'flex-row-reverse' : '')}>
                               <p className="text-[12px] font-bold text-main">{m.senderName}</p>
                               <div className="flex items-center gap-1.5 font-bold text-muted">
-                                <span className="text-[9px]">{new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                                <span className="text-[9px]">
+                                  {m.createdAt ? (() => {
+                                    try {
+                                      return new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                                    } catch(e) {
+                                      return '--:--';
+                                    }
+                                  })() : '--:--'}
+                                </span>
                                 {isMe && (
                                   <span className="flex items-center">
                                     {m.status === 'pending' && <span className="w-1 h-1 rounded-full bg-blue-500 animate-pulse" title="Sending..." />}
@@ -865,6 +899,16 @@ export default function ChatPage() {
   );
 }
 
+const stripHtml = (html: string) => {
+  if (!html) return '';
+  try {
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    return (doc.body.textContent || doc.body.innerText || '').trim();
+  } catch (e) {
+    return html.replace(/<[^>]*>/g, '').trim();
+  }
+};
+
 // ─── Sub-components ─────────────────────────────────────────
 
 function ChatSection({ title, children, canAdd, onClickAdd }: any) {
@@ -915,7 +959,7 @@ function ChatListItem({ chat, isSelected, onClick, getChatName, getChatAvatar, o
         <div className="flex items-center gap-1.5 min-w-0">
           <p className="text-[11px] text-muted font-medium truncate flex-1 leading-relaxed">
             {chat.type === 'GROUP' && <span className="text-blue-500/50 text-[9px] mr-1.5 font-black uppercase tracking-widest">{chat.members?.length || 0}m</span>}
-            {chat.lastMessage || 'No messages yet'}
+            {chat.lastMessage ? stripHtml(chat.lastMessage) : 'No messages yet'}
           </p>
           {chat.lastMessageSenderId === user?._id && chat.lastMessage && (
             <div className="shrink-0 flex items-center">

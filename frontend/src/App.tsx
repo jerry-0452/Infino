@@ -62,6 +62,7 @@ const AppRoutes = () => (
       <Route path="/sprints/plan" element={<AuthGuard><SprintPlanningPage /></AuthGuard>} />
       <Route path="/sprints/edit/:id" element={<AuthGuard><SprintPlanningPage /></AuthGuard>} />
       <Route path="/chats" element={<AuthGuard><ChatPage /></AuthGuard>} />
+      <Route path="/chats/:id" element={<AuthGuard><ChatPage /></AuthGuard>} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   </Suspense>

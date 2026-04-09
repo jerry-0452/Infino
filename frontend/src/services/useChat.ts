@@ -147,10 +147,14 @@ export const useChat = (chatId?: string) => {
   const fetchChats = useCallback(async () => {
     if (!ownerId) return;
     try {
+      // 1. Load from Local DB immediately
       const localChats = await chatDb.getChats(ownerId);
       const deletedIds = await chatDb.getDeletedChatIds(ownerId);
       const filtered = localChats.filter(c => !deletedIds.includes(c._id));
       if (filtered.length > 0) setChats(filtered);
+
+      // 2. Only fetch from server if we have a valid orgId
+      if (!orgId) return;
 
       const res: any = await api.get(`/chats?organizationId=${orgId}`);
       if (res.success) {
@@ -191,6 +195,8 @@ export const useChat = (chatId?: string) => {
           .sort((a: any, b: any) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
       });
 
+      if (!orgId) return;
+
       const res: any = await api.get(`/chats/${cid}/messages?limit=100`);
       if (res.success) {
         const serverMsgs = res.data;
@@ -226,7 +232,7 @@ export const useChat = (chatId?: string) => {
     } finally {
       setLoading(false);
     }
-  }, [ownerId, updateChatMessages]);
+  }, [ownerId, orgId, updateChatMessages]);
 
   // ─── Send Message (with E2E encryption) ───────────────────
   const sendMessage = useCallback(async (cid: string, text: string, type = 'TEXT', extras: any = {}) => {
