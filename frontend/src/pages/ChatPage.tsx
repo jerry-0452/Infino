@@ -35,12 +35,14 @@ import {
   Heading2,
   Smile
 } from 'lucide-react';
-import EmojiPicker, { Theme as EmojiTheme } from 'emoji-picker-react';
+import EmojiPicker, { Theme as EmojiTheme, EmojiStyle } from 'emoji-picker-react';
 import { useEditor, EditorContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Color from '@tiptap/extension-color';
 import { TextStyle } from '@tiptap/extension-text-style';
 import Highlight from '@tiptap/extension-highlight';
+import Placeholder from '@tiptap/extension-placeholder';
+import { usePermissions } from '../hooks/usePermissions';
 import { formatDistanceToNow } from 'date-fns';
 import { useChat } from '../services/useChat';
 import { useAuthStore } from '../store/authStore';
@@ -50,11 +52,23 @@ import api from '../services/api';
 import { CreateChatModal } from '../modules/chat/CreateChatModal';
 import { Sidebar as MainSidebar } from '../modules/dashboard/Sidebar';
 
+const resolveAvatar = (url?: string, seed?: string) => {
+  if (!url) {
+    if (!seed) return `https://api.dicebear.com/7.x/initials/svg?seed=U`;
+    return `https://api.dicebear.com/7.x/initials/svg?seed=${seed}`;
+  }
+  // Handle Base64 and absolute URLs
+  if (url.startsWith('data:') || url.startsWith('http')) return url;
+  // Prefix relative paths with API URL
+  return `${import.meta.env.VITE_API_URL}${url.startsWith('/') ? '' : '/'}${url}`;
+};
+
 export default function ChatPage() {
   const navigate = useNavigate();
   const { id: urlChatId } = useParams();
   const { user, currentOrg } = useAuthStore();
   const { projects } = useProjectStore();
+  const { isAdmin: isOrgAdmin, canModify } = usePermissions();
   const [selectedChat, setSelectedChat] = useState<any>(null);
   const [isCreateModalOpen, setCreateModalOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<'All' | 'Direct' | 'Groups'>('All');
@@ -62,6 +76,25 @@ export default function ChatPage() {
   const [selectedProjectId, setSelectedProjectId] = useState<string>('all');
   const [showGroupInfo, setShowGroupInfo] = useState(false);
   const [showEmoji, setShowEmoji] = useState(false);
+  const [mutedChatIds, setMutedChatIds] = useState<string[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(`muted_chats_${user?._id}`) || '[]');
+    } catch {
+      return [];
+    }
+  });
+
+  useEffect(() => {
+    if (user?._id) {
+      localStorage.setItem(`muted_chats_${user._id}`, JSON.stringify(mutedChatIds));
+    }
+  }, [mutedChatIds, user?._id]);
+
+  const toggleMute = (chatId: string) => {
+    setMutedChatIds(prev => 
+      prev.includes(chatId) ? prev.filter(id => id !== chatId) : [...prev, chatId]
+    );
+  };
 
   const {
     messages,
@@ -107,6 +140,10 @@ export default function ChatPage() {
       Color,
       // Underline, // Removed to fix "Duplicate extension names found" warning
       Highlight.configure({ multicolor: true }),
+      Placeholder.configure({
+        placeholder: 'Write Your Message',
+        emptyEditorClass: 'is-editor-empty',
+      }),
     ],
     content: '',
     editorProps: {
@@ -220,18 +257,13 @@ export default function ChatPage() {
   };
 
   const getChatAvatar = (chat: any) => {
-    if (!chat) return `https://api.dicebear.com/7.x/initials/svg?seed=U`;
-    if (chat.avatar) {
-      const av = chat.avatar;
-      return av.startsWith('http') ? av : `${import.meta.env.VITE_API_URL}${av.startsWith('/') ? '' : '/'}${av}`;
-    }
+    if (!chat) return resolveAvatar();
+    if (chat.avatar) return resolveAvatar(chat.avatar);
     if (chat.type === 'DIRECT') {
       const other = chat.members?.find((m: any) => (m._id || m) !== user?._id);
-      const rawAv = other?.avatarUrl;
-      if (rawAv) return rawAv.startsWith('http') ? rawAv : `${import.meta.env.VITE_API_URL}${rawAv.startsWith('/') ? '' : '/'}${rawAv}`;
-      return `https://api.dicebear.com/7.x/initials/svg?seed=${other?.firstName || 'U'}`;
+      return resolveAvatar(other?.avatarUrl, other?.firstName || 'U');
     }
-    return `https://api.dicebear.com/7.x/initials/svg?seed=${chat.name || 'G'}`;
+    return resolveAvatar(undefined, chat.name || 'G');
   };
 
   const copyToClipboard = (text: string) => {
@@ -342,19 +374,26 @@ export default function ChatPage() {
     ? 'All Projects'
     : projects.find((p: any) => p._id === selectedProjectId)?.name || 'All Projects';
 
-  const filteredChats = (chats || []).filter(c => {
-    if (!c) return false;
-    const matchesTab = activeTab === 'All' || (activeTab === 'Direct' && c.type === 'DIRECT') || (activeTab === 'Groups' && c.type === 'GROUP');
-    const matchesProject = selectedProjectId === 'all' || c.type === 'DIRECT' || c.projectId === selectedProjectId;
-    return matchesTab && matchesProject;
-  });
+  const filteredChats = (chats || [])
+    .filter(c => {
+      if (!c) return false;
+      const matchesTab = activeTab === 'All' || (activeTab === 'Direct' && c.type === 'DIRECT') || (activeTab === 'Groups' && c.type === 'GROUP');
+      const matchesProject = selectedProjectId === 'all' || c.type === 'DIRECT' || c.projectId === selectedProjectId;
+      return matchesTab && matchesProject;
+    })
+    .sort((a, b) => {
+      const timeA = new Date(a.lastMessageAt || a.updatedAt || 0).getTime();
+      const timeB = new Date(b.lastMessageAt || b.updatedAt || 0).getTime();
+      return timeB - timeA;
+    });
 
   const filteredUsers = orgUsers.filter(u =>
     `${u.firstName} ${u.lastName}`.toLowerCase().includes(userSearch.toLowerCase()) ||
     u.email.toLowerCase().includes(userSearch.toLowerCase())
   );
 
-  const isAdmin = selectedChat?.type === 'GROUP' && String(selectedChat?.admin) === String(user?._id);
+  const isGroupAdmin = selectedChat?.type === 'GROUP' && String(selectedChat?.admin) === String(user?._id);
+  const canManageGroup = isOrgAdmin || isGroupAdmin;
 
   return (
     <div className="flex h-screen bg-main overflow-hidden font-inter text-main">
@@ -467,7 +506,9 @@ export default function ChatPage() {
                     key={chat._id}
                     chat={chat}
                     isSelected={selectedChat?._id === chat._id}
+                    isMuted={mutedChatIds.includes(chat._id)}
                     onClick={() => selectChat(chat)}
+                    toggleMute={() => toggleMute(chat._id)}
                     getChatName={getChatName}
                     getChatAvatar={getChatAvatar}
                     onDeleteChat={() => setConfirmDeleteChat(chat._id)}
@@ -482,14 +523,16 @@ export default function ChatPage() {
             </ChatSection>
 
             {/* Group Chats */}
-            <ChatSection title="Groups" canAdd onClickAdd={() => setCreateModalOpen(true)}>
+            <ChatSection title="Groups" canAdd={canModify} onClickAdd={() => setCreateModalOpen(true)}>
               <div className="space-y-1">
                 {filteredChats.filter(c => c.type === 'GROUP').map(chat => (
                   <ChatListItem
                     key={chat._id}
                     chat={chat}
                     isSelected={selectedChat?._id === chat._id}
+                    isMuted={mutedChatIds.includes(chat._id)}
                     onClick={() => selectChat(chat)}
+                    toggleMute={() => toggleMute(chat._id)}
                     getChatName={getChatName}
                     getChatAvatar={getChatAvatar}
                     onDeleteChat={() => setConfirmDeleteChat(chat._id)}
@@ -528,7 +571,7 @@ export default function ChatPage() {
                         <>
                           <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />
                           Group Chat
-                          {isAdmin && <span className="text-blue-500 ml-1">· Admin</span>}
+                          {isGroupAdmin && <span className="text-blue-500 ml-1">· Admin</span>}
                         </>
                       ) : (
                         (() => {
@@ -582,11 +625,8 @@ export default function ChatPage() {
                     <div ref={messagesEndRef} />
                     {messages.map((m) => {
                       const isMe = String(m.senderId) === String(user?._id);
-                      const sender = isMe ? user : orgUsers.find(u => u._id === String(m.senderId));
-                      const rawAvatar = sender?.avatarUrl;
-                      const avatarSrc = rawAvatar 
-                        ? (rawAvatar.startsWith('http') ? rawAvatar : `${import.meta.env.VITE_API_URL}${rawAvatar.startsWith('/') ? '' : '/'}${rawAvatar}`)
-                        : `https://api.dicebear.com/7.x/initials/svg?seed=${m.senderName}`;
+                      const sender = isMe ? user : orgUsers.find(u => String(u._id) === String(m.senderId));
+                      const avatarSrc = resolveAvatar(sender?.avatarUrl, m.senderName);
                       
                       const replyContext = m.replyToContext || (typeof m.replyTo === 'object' ? { senderName: m.replyTo.senderName, message: m.replyTo.message } : null);
 
@@ -694,7 +734,7 @@ export default function ChatPage() {
                                 {m.readBy.slice(0, 3).map((readerId: string) => {
                                   const reader = orgUsers.find(u => u._id === readerId);
                                   return reader ? (
-                                    <img key={readerId} src={reader.avatarUrl || `https://api.dicebear.com/7.x/initials/svg?seed=${reader.firstName}`} className="w-3.5 h-3.5 rounded-full border border-main" title={`Seen by ${reader.firstName}`} alt="" />
+                                    <img key={readerId} src={resolveAvatar(reader.avatarUrl, reader.firstName)} className="w-3.5 h-3.5 rounded-full border border-main" title={`Seen by ${reader.firstName}`} alt="" />
                                   ) : null;
                                 })}
                                 {selectedChat?.type === 'DIRECT' && m.readBy?.length > 0 && (
@@ -728,7 +768,7 @@ export default function ChatPage() {
 
                   {/* Input Area */}
                   <div className="p-6 bg-main shrink-0 border-t border-main">
-                    <div className="bg-card rounded-2xl border border-main shadow-theme overflow-hidden relative">
+                    <div className="bg-card rounded-2xl border border-main shadow-theme relative">
                       {/* Mention popup */}
                       {showMentionUI !== 'NONE' && selectedChat?.type === 'GROUP' && (
                         <div className="absolute bottom-full left-4 mb-3 w-72 bg-card border border-blue-500/30 rounded-xl shadow-theme p-2 z-[70]">
@@ -826,23 +866,29 @@ export default function ChatPage() {
                         <div className="relative" ref={emojiRef}>
                           <button 
                             onClick={() => setShowEmoji(!showEmoji)} 
-                            className={cn("p-1.5 rounded-lg transition-all", showEmoji ? "bg-amber-500 text-white shadow-lg shadow-amber-500/30 grow rotate-12" : "text-muted hover:text-main hover:bg-main")}
+                            className={cn(
+                              "p-1.5 rounded-lg transition-all transform active:scale-90", 
+                              showEmoji ? "bg-amber-500 text-white shadow-lg shadow-amber-500/40 scale-110 -rotate-6" : "text-muted hover:text-main hover:bg-main"
+                            )}
                             title="Emojis"
                           >
                             <Smile className="w-4 h-4" />
                           </button>
                           {showEmoji && (
-                            <div className="absolute bottom-full left-0 mb-4 z-[100] shadow-2xl animate-in fade-in slide-in-from-bottom-2 zoom-in-95 duration-200">
-                              <div className="p-1 bg-card border border-main rounded-2xl overflow-hidden glassmorphism shadow-[0_20px_50px_rgba(0,0,0,0.5)]">
-                                <EmojiPicker 
-                                  onEmojiClick={onEmojiClick}
-                                  theme={theme === 'dark' || theme === 'nord' || theme === 'dracula' ? EmojiTheme.DARK : EmojiTheme.LIGHT}
-                                  lazyLoadEmojis={true}
-                                  searchPlaceHolder="How are you feeling?"
-                                  width={320}
-                                  height={400}
-                                  previewConfig={{ showPreview: false }}
-                                />
+                            <div className="absolute bottom-full left-0 mb-4 z-[99999] animate-in fade-in slide-in-from-bottom-2 zoom-in-95 duration-300">
+                              <div className="bg-card border border-main rounded-2xl overflow-hidden shadow-[0_20px_50px_rgba(0,0,0,0.5)] dark:shadow-[0_20px_50px_rgba(0,0,0,0.8)] glassmorphism ring-1 ring-white/5">
+                                  <EmojiPicker 
+                                    onEmojiClick={onEmojiClick}
+                                    theme={theme === 'dark' || theme === 'nord' || theme === 'dracula' ? EmojiTheme.DARK : EmojiTheme.LIGHT}
+                                    lazyLoadEmojis={true}
+                                    searchPlaceHolder="Search emojis"
+                                    width={300}
+                                    height={380}
+                                    emojiStyle={EmojiStyle.NATIVE}
+                                    previewConfig={{ showPreview: false }}
+                                    skinTonesDisabled={false}
+                                    searchDisabled={false}
+                                  />
                               </div>
                             </div>
                           )}
@@ -882,7 +928,7 @@ export default function ChatPage() {
                     chat={selectedChat}
                     user={user}
                     orgUsers={orgUsers}
-                    isAdmin={isAdmin}
+                    isAdmin={canManageGroup}
                     onClose={() => setShowGroupInfo(false)}
                     onExitGroup={async () => { if (!selectedChat) return; await exitGroup(selectedChat._id); setSelectedChat(null); setShowGroupInfo(false); }}
                     onDeleteGroup={async () => { if (!selectedChat) return; await deleteGroup(selectedChat._id); setSelectedChat(null); setShowGroupInfo(false); }}
@@ -904,9 +950,11 @@ export default function ChatPage() {
                   Search for a team member to start a direct conversation, or create a group chat.
                 </p>
               </div>
-              <button onClick={() => setCreateModalOpen(true)} className="h-14 px-12 bg-[#3e76f5] hover:bg-blue-600 text-white rounded-2xl text-[11px] font-black uppercase tracking-[0.3em] shadow-lg transition-all flex items-center gap-3 mx-auto">
-                <Plus className="w-4 h-4" /> New Group
-              </button>
+                {canModify && (
+                  <button onClick={() => setCreateModalOpen(true)} className="h-14 px-12 bg-[#3e76f5] hover:bg-blue-600 text-white rounded-2xl text-[11px] font-black uppercase tracking-[0.3em] shadow-lg transition-all flex items-center gap-3 mx-auto">
+                    <Plus className="w-4 h-4" /> New Group
+                  </button>
+                )}
             </div>
           )}
         </div>
@@ -961,14 +1009,14 @@ function ChatSection({ title, children, canAdd, onClickAdd }: any) {
     <div className="group">
       <div className="flex items-center justify-between mb-4 px-5">
         <h4 className="text-[10px] font-black uppercase tracking-[0.2em] text-gray-700 group-hover:text-blue-500/60 transition-colors">{title}</h4>
-        {canAdd && <Plus className="w-4 h-4 text-gray-800 hover:text-blue-500 cursor-pointer transition-all active:rotate-90 duration-300" onClick={onClickAdd} />}
+        {canAdd && <Plus className="w-5 h-5 text-blue-500 hover:text-white hover:bg-blue-500 p-0.5 rounded-lg cursor-pointer transition-all active:scale-90 hover:shadow-lg shadow-blue-500/40" onClick={onClickAdd} />}
       </div>
       <div className="space-y-0.5">{children}</div>
     </div>
   );
 }
 
-function ChatListItem({ chat, isSelected, onClick, getChatName, getChatAvatar, onDeleteChat, user, onlineStatuses }: any) {
+function ChatListItem({ chat, isSelected, isMuted, onClick, toggleMute, getChatName, getChatAvatar, onDeleteChat, user, onlineStatuses }: any) {
   const [showCtx, setShowCtx] = useState(false);
   if (!chat) return null;
   const name = getChatName(chat);
@@ -998,7 +1046,15 @@ function ChatListItem({ chat, isSelected, onClick, getChatName, getChatAvatar, o
       </div>
       <div className="flex-1 min-w-0">
         <div className="flex justify-between items-center mb-1">
-          <h3 className="text-[13px] font-black text-main truncate leading-none">{name}</h3>
+          <div className="flex items-center gap-2 min-w-0">
+            <h3 className="text-[13px] font-black text-main truncate leading-none">{name}</h3>
+            {isMuted && <BellOff className="w-3 h-3 text-muted shrink-0" />}
+            {chat.unreadCount > 0 && (
+              <div className="flex items-center justify-center min-w-[18px] h-[18px] rounded-full bg-blue-500 text-[9px] font-black text-white px-1 shadow-lg shadow-blue-500/20">
+                {chat.unreadCount > 10 ? '10+' : chat.unreadCount}
+              </div>
+            )}
+          </div>
           <span className="text-[9px] font-bold text-muted shrink-0">{time ? new Date(time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}</span>
         </div>
         <div className="flex items-center gap-1.5 min-w-0">
@@ -1006,26 +1062,28 @@ function ChatListItem({ chat, isSelected, onClick, getChatName, getChatAvatar, o
             {chat.type === 'GROUP' && <span className="text-blue-500/50 text-[9px] mr-1.5 font-black uppercase tracking-widest">{chat.members?.length || 0}m</span>}
             {chat.lastMessage ? stripHtml(chat.lastMessage) : 'No messages yet'}
           </p>
-          {chat.lastMessageSenderId === user?._id && chat.lastMessage && (
-            <div className="shrink-0 flex items-center">
-              {chat.lastMessageReadBy?.length > 1 ? (
-                <CheckCheck className="w-3.5 h-3.5 text-blue-500" />
-              ) : (
-                <Check className="w-3.5 h-3.5 text-muted opacity-50" />
-              )}
-            </div>
-          )}
+          <div className="flex items-center gap-2 shrink-0">
+            {chat.lastMessageSenderId === user?._id && chat.lastMessage && !chat.unreadCount && (
+              <div className="flex items-center">
+                {chat.lastMessageReadBy?.length > 1 ? (
+                  <CheckCheck className="w-3.5 h-3.5 text-blue-500" />
+                ) : (
+                  <Check className="w-3.5 h-3.5 text-muted opacity-50" />
+                )}
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
       {/* Context menu */}
       {showCtx && (
         <div className="absolute right-2 top-full z-50 bg-card border border-main rounded-xl shadow-theme p-1 min-w-[160px]" onClick={e => e.stopPropagation()} onMouseLeave={() => setShowCtx(false)}>
-          <button onClick={(e) => { e.stopPropagation(); onDeleteChat(); setShowCtx(false); }} className="w-full flex items-center gap-2 px-3 py-2 text-[11px] font-bold text-red-500 hover:bg-red-500/10 rounded-lg transition-all">
-            <Trash2 className="w-3.5 h-3.5" /> Delete Conversation
+          <button onClick={(e) => { e.stopPropagation(); onDeleteChat(); setShowCtx(false); }} className="w-full flex items-center gap-2 px-3 py-2 text-[11px] font-bold text-red-500 hover:bg-red-500/10 rounded-lg transition-all border-b border-main/50">
+            <Trash2 className="w-3.5 h-3.5" /> Delete Chat
           </button>
-          <button onClick={(e) => { e.stopPropagation(); /* Call mute function */; setShowCtx(false); }} className="w-full flex items-center gap-2 px-3 py-2 text-[11px] font-bold text-main hover:bg-main rounded-lg transition-all">
-            <BellOff className="w-3.5 h-3.5 text-blue-500" /> Mute Notifications
+          <button onClick={(e) => { e.stopPropagation(); toggleMute(); setShowCtx(false); }} className="w-full flex items-center gap-2 px-3 py-2 text-[11px] font-bold text-main hover:bg-blue-500/10 rounded-lg transition-all">
+            <BellOff className="w-3.5 h-3.5 text-blue-500" /> {isMuted ? 'Unmute Notifications' : 'Mute Notifications'}
           </button>
         </div>
       )}
@@ -1078,7 +1136,7 @@ function GroupInfoPanel({ chat, user, orgUsers, isAdmin, onClose, onExitGroup, o
         {/* Group name */}
         <div className="text-center py-4">
           <div className="w-16 h-16 rounded-2xl overflow-hidden border border-main mx-auto mb-3">
-            <img src={`https://api.dicebear.com/7.x/initials/svg?seed=${chat?.name || 'G'}`} alt="" className="w-full h-full object-cover" />
+            <img src={resolveAvatar(chat?.avatarUrl, chat?.name)} alt="" className="w-full h-full object-cover" />
           </div>
           <h4 className="text-[16px] font-black text-main">{chat?.name}</h4>
           <p className="text-[11px] text-muted mt-1 font-bold uppercase tracking-widest">{chat?.members?.length || 0} members</p>
@@ -1145,10 +1203,7 @@ function GroupInfoPanel({ chat, user, orgUsers, isAdmin, onClose, onExitGroup, o
                 <div key={memberId} className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-main transition-all group">
                   <div className="w-9 h-9 rounded-lg overflow-hidden border border-main bg-card shrink-0 shadow-sm">
                     <img 
-                      src={member.avatarUrl 
-                        ? (member.avatarUrl.startsWith('http') ? member.avatarUrl : `${import.meta.env.VITE_API_URL}${member.avatarUrl.startsWith('/') ? '' : '/'}${member.avatarUrl}`)
-                        : `https://api.dicebear.com/7.x/initials/svg?seed=${member.firstName}`
-                      } 
+                      src={resolveAvatar(member.avatarUrl, member.firstName)} 
                       alt="" 
                       className="w-full h-full object-cover" 
                     />

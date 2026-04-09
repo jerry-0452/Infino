@@ -158,7 +158,13 @@ export const useChat = (chatId?: string) => {
 
       const res: any = await api.get(`/chats?organizationId=${orgId}`);
       if (res.success) {
-        const serverChats = (res.data || []).filter((c: any) => c && !deletedIds.includes(c._id));
+        const serverChats = (res.data || [])
+          .filter((c: any) => c && !deletedIds.includes(c._id))
+          .sort((a: any, b: any) => {
+            const tA = new Date(a.lastMessageAt || a.updatedAt || 0).getTime();
+            const tB = new Date(b.lastMessageAt || b.updatedAt || 0).getTime();
+            return tB - tA;
+          });
         setChats(serverChats);
         await chatDb.saveChats(res.data || [], ownerId);
       }
@@ -330,6 +336,17 @@ export const useChat = (chatId?: string) => {
     };
     updateChatMessages(cid, prev => [localMsg, ...prev]);
     await chatDb.saveMessage(localMsg, ownerId);
+
+    // Update chat list optimistically to move this chat to the top
+    setChats(prev => prev.map(c => 
+      c._id === cid 
+        ? { ...c, lastMessage: processedMessage, lastMessageAt: payload.createdAt, updatedAt: payload.createdAt } 
+        : c
+    ).sort((a, b) => {
+      const tA = new Date(a.lastMessageAt || a.updatedAt || 0).getTime();
+      const tB = new Date(b.lastMessageAt || b.updatedAt || 0).getTime();
+      return tB - tA;
+    }));
 
     // FIX #8: Socket emit with ACK + retry on failure
     const emitWithRetry = (msgPayload: any) => {
@@ -752,6 +769,7 @@ export const useChat = (chatId?: string) => {
       if (document.visibilityState === 'visible') {
         socket.emit('chat:read', { chatId, userId: user?._id });
       }
+      setChats(prev => prev.map(c => c._id === chatId ? { ...c, unreadCount: 0 } : c));
     }
 
     const handleNewMessage = async (msg: any) => {
@@ -793,11 +811,22 @@ export const useChat = (chatId?: string) => {
       // Update chat list
       // Update chat list and persist it
       setChats(prev => {
+        const isCurrentlyOpen = msg.chatId === chatId;
         const updated = prev.map(c =>
           c._id === msg.chatId
-            ? { ...c, lastMessage: decrypted.encrypted && !decrypted._decrypted ? 'Encrypted message' : (msg.type === 'TEXT' ? decrypted.message : `Sent ${msg.type.toLowerCase()}`), lastMessageAt: msg.createdAt, updatedAt: msg.createdAt }
+            ? { 
+                ...c, 
+                lastMessage: decrypted.encrypted && !decrypted._decrypted ? 'Encrypted message' : (msg.type === 'TEXT' ? decrypted.message : `Sent ${msg.type.toLowerCase()}`), 
+                lastMessageAt: msg.createdAt, 
+                updatedAt: msg.createdAt,
+                unreadCount: isCurrentlyOpen ? 0 : (c.unreadCount || 0) + 1
+              }
             : c
-        );
+        ).sort((a, b) => {
+          const tA = new Date(a.lastMessageAt || a.updatedAt || 0).getTime();
+          const tB = new Date(b.lastMessageAt || b.updatedAt || 0).getTime();
+          return tB - tA;
+        });
         chatDb.saveChats(updated, ownerId);
         return updated;
       });

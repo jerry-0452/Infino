@@ -6,6 +6,7 @@ import { useAuthStore } from '../store/authStore';
 import { getMembers, removeMember, updateMemberRole } from '../services/organization.service';
 import { sendInvite } from '../services/invite.service';
 import { getSocket } from '../services/socket';
+import { usePermissions } from '../hooks/usePermissions';
 import type { TeamEntry } from '../types';
 import {
   Users,
@@ -47,6 +48,8 @@ export default function TeamsPage() {
   const [showRemoveConfirm, setShowRemoveConfirm] = useState(false);
   const [removeTargetUserId, setRemoveTargetUserId] = useState<string | null>(null);
   const [isRemoving, setIsRemoving] = useState(false);
+  
+  const { isAdmin, canInvite } = usePermissions();
 
   const fetchTeamEntries = async (q?: string) => {
     setLoading(true);
@@ -88,7 +91,18 @@ export default function TeamsPage() {
 
   const handleInvite = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!inviteEmail.trim() || !inviteDesignation.trim()) return;
+    if (!canInvite || !inviteEmail.trim() || !inviteDesignation.trim()) return;
+
+    // Validation: cannot invite someone who is already in the list (or has a pending invite)
+    const normalizedEmail = inviteEmail.trim().toLowerCase();
+    const existingEntry = entries.find(entry => entry.email.toLowerCase() === normalizedEmail);
+    if (existingEntry) {
+      setInviteError(existingEntry.status === 'PENDING' 
+        ? 'An invitation is already pending for this email address.' 
+        : 'This user is already a member of the organization.'
+      );
+      return;
+    }
 
     setInviting(true);
     setInviteError('');
@@ -212,8 +226,15 @@ export default function TeamsPage() {
   const activeCount = entries.filter((entry) => entry.status === 'ACTIVE').length;
   const pendingCount = entries.filter((entry) => entry.status === 'PENDING').length;
 
-  const currentOrgId = typeof currentOrg === 'string' ? currentOrg : currentOrg?._id;
-  const isAdmin = user?.memberships?.find(m => m.organizationId === currentOrgId)?.role === 'ADMIN';
+
+  const resolveAvatar = (url?: string, seed?: string) => {
+    if (!url) {
+      if (!seed) return `https://api.dicebear.com/7.x/initials/svg?seed=U`;
+      return `https://api.dicebear.com/7.x/initials/svg?seed=${seed}`;
+    }
+    if (url.startsWith('data:') || url.startsWith('http')) return url;
+    return `${import.meta.env.VITE_API_URL}${url.startsWith('/') ? '' : '/'}${url}`;
+  };
 
   return (
     <div className="flex h-screen w-full overflow-hidden bg-main text-main font-inter transition-colors">
@@ -259,15 +280,17 @@ export default function TeamsPage() {
               </div>
             </div>
 
-            <button
-              onClick={() => {
-                setShowInvite(!showInvite);
-                setActiveTab('INVITES');
-              }}
-              className="h-10 px-5 bg-[var(--accent)] text-white rounded-xl text-sm font-bold hover:opacity-90 transition shadow-lg shadow-blue-600/20 flex items-center gap-2"
-            >
-              <UserPlus className="w-4 h-4" /> Invite Member
-            </button>
+            {isAdmin && (
+              <button
+                onClick={() => {
+                  setShowInvite(!showInvite);
+                  setActiveTab('INVITES');
+                }}
+                className="h-10 px-5 bg-[var(--accent)] text-white rounded-xl text-sm font-bold hover:opacity-90 transition shadow-lg shadow-blue-600/20 flex items-center gap-2"
+              >
+                <UserPlus className="w-4 h-4" /> Invite Member
+              </button>
+            )}
           </div>
 
           {showInvite && (
@@ -395,18 +418,14 @@ export default function TeamsPage() {
               <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-3">
                 {filteredEntries.map((entry) => {
                   const displayName = `${entry.firstName} ${entry.lastName}`.trim() || entry.email;
-                  const initials = entry.firstName && entry.lastName
-                    ? `${entry.firstName[0]}${entry.lastName[0]}`
-                    : entry.email.slice(0, 2).toUpperCase();
-
                   return (
                     <div
                       key={entry._id}
                       className="bg-card border border-main rounded-xl p-4 hover:border-[var(--accent)]/40 hover:shadow-sm transition-all group"
                     >
                       <div className="flex items-start gap-3">
-                        <div className={`w-10 h-10 rounded-xl flex items-center justify-center text-white font-bold text-sm shrink-0 ${entry.status === 'PENDING' ? 'bg-amber-500' : 'bg-accent'}`}>
-                          {initials}
+                        <div className={`w-10 h-10 rounded-xl overflow-hidden flex items-center justify-center text-white font-bold text-sm shrink-0 border border-main bg-card`}>
+                          <img src={resolveAvatar(entry.avatarUrl, entry.firstName)} alt="" className="w-full h-full object-cover" />
                         </div>
 
                         <div className="min-w-0 flex-1">

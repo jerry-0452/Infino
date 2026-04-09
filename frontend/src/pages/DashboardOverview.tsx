@@ -308,7 +308,7 @@ export default function DashboardOverview() {
                   </div>
                 </div>
 
-                <div className="group rounded-2xl bg-input border border-main p-6 transition-all hover:bg-[var(--bg-hover)] hover:shadow-lg hover:-translate-y-1">
+                <div className="group rounded-2xl bg-input border border-main p-6 transition-all hover:bg-card hover:shadow-lg hover:-translate-y-1">
                   <p className="text-[10px] font-black text-muted uppercase tracking-[0.15em] mb-4">Total Tickets</p>
                   <div className="flex items-end justify-between">
                     <div>

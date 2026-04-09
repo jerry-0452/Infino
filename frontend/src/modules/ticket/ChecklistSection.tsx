@@ -101,6 +101,7 @@ interface ChecklistSectionProps {
   appendChecklistSubpoint: (val: string) => string;
   members: any[];
   onReorderChecklist?: (orderedIds: string[]) => void;
+  canModify?: boolean;
 }
 
 // Sortable checklist item wrapper
@@ -123,6 +124,7 @@ const SortableChecklistItem = ({
   insertFormatting,
   textareaRef,
   appendChecklistSubpoint,
+  canModify,
 }: any) => {
   const {
     attributes,
@@ -153,14 +155,16 @@ const SortableChecklistItem = ({
       )}
     >
       {/* Drag handle */}
-      <div
-        {...attributes}
-        {...listeners}
-        className="mt-1 cursor-grab active:cursor-grabbing p-0.5 rounded hover:bg-input text-muted/40 hover:text-muted transition-colors touch-none"
-        title="Drag to reorder"
-      >
-        <GripVertical className="w-4 h-4" />
-      </div>
+      {canModify && (
+        <div
+          {...attributes}
+          {...listeners}
+          className="mt-1 cursor-grab active:cursor-grabbing p-0.5 rounded hover:bg-input text-muted/40 hover:text-muted transition-colors touch-none"
+          title="Drag to reorder"
+        >
+          <GripVertical className="w-4 h-4" />
+        </div>
+      )}
 
       {/* Serial number */}
       <div className="mt-1 w-6 h-6 rounded-lg bg-input border border-main flex items-center justify-center shrink-0">
@@ -168,9 +172,11 @@ const SortableChecklistItem = ({
       </div>
 
       <button
+        disabled={!canModify}
         onClick={() => handleToggleChecklist(item._id, item.isDone)}
         className={cn(
           "mt-0.5 w-6 h-6 rounded-lg border-2 flex items-center justify-center transition-all shadow-sm shrink-0",
+          !canModify && "cursor-not-allowed opacity-80",
           item.isDone
             ? "bg-blue-600 border-blue-600 scale-110"
             : isAssignedToMe
@@ -247,8 +253,8 @@ const SortableChecklistItem = ({
         ) : (
           <div className="space-y-1.5">
             <div
-              onClick={() => { setEditingChecklistItem(item._id); setEditChecklistValue(item.title); }}
-              className={cn("text-sm font-bold cursor-text transition-all whitespace-pre-wrap leading-relaxed", item.isDone ? "text-muted line-through opacity-50" : isAssignedToMe ? "text-blue-600" : "text-main")}
+              onClick={() => { if (canModify) { setEditingChecklistItem(item._id); setEditChecklistValue(item.title); } }}
+              className={cn("text-sm font-bold transition-all whitespace-pre-wrap leading-relaxed", canModify ? "cursor-text" : "cursor-default", item.isDone ? "text-muted line-through opacity-50" : isAssignedToMe ? "text-blue-600" : "text-main")}
             >
               {item.title.split('\n').map((line: string, idx: number) => {
                 const isSubPoint = line.trim().match(/^[a-z]\./i);
@@ -275,53 +281,55 @@ const SortableChecklistItem = ({
         )}
       </div>
 
-      <div className="opacity-0 group-hover:opacity-100 flex items-center justify-end shrink-0">
-        <div className="relative">
-          <button
-            type="button"
-            onClick={(e) => { e.stopPropagation(); setAssignDropdownId(assignDropdownId === item._id ? null : item._id); }}
-            className={cn("p-1.5 rounded-lg transition-all active:scale-90", item.assignedUsers?.length > 0 ? "text-blue-500 hover:bg-blue-500/10" : "text-muted hover:text-blue-500 hover:bg-blue-500/10")}
-          >
-            <UserPlus className="w-3.5 h-3.5" />
+      {canModify && (
+        <div className="opacity-0 group-hover:opacity-100 flex items-center justify-end shrink-0">
+          <div className="relative">
+            <button
+              type="button"
+              onClick={(e) => { e.stopPropagation(); setAssignDropdownId(assignDropdownId === item._id ? null : item._id); }}
+              className={cn("p-1.5 rounded-lg transition-all active:scale-90", item.assignedUsers?.length > 0 ? "text-blue-500 hover:bg-blue-500/10" : "text-muted hover:text-blue-500 hover:bg-blue-500/10")}
+            >
+              <UserPlus className="w-3.5 h-3.5" />
+            </button>
+            {assignDropdownId === item._id && (
+              <div className="absolute right-0 top-full mt-2 w-48 bg-card border border-main rounded-lg shadow-xl z-50 p-2 py-2 flex flex-col gap-1 max-h-[240px] overflow-y-auto custom-scrollbar">
+                <p className="text-[9px] font-black uppercase tracking-widest text-muted px-2 pb-1 border-b border-main mb-1">Assign Members</p>
+                {members.map((m: any) => {
+                    const isSelected = (item.assignedUsers || []).includes(String(m._id));
+                    return (
+                      <label key={m._id} className="flex items-center gap-3 px-2 py-1.5 hover:bg-input rounded cursor-pointer group transition-colors">
+                        <div className={cn("w-3 h-3 rounded border flex items-center justify-center transition-colors", isSelected ? "bg-blue-600 border-blue-600" : "border-main group-hover:border-blue-500")}>
+                            {isSelected && <Check className="w-2.5 h-2.5 text-white" />}
+                        </div>
+                        <div className="flex-1 min-w-0">
+                            <p className={cn("text-[11px] font-semibold truncate", isSelected ? "text-blue-500" : "text-main")}>{m.firstName} {m.lastName}</p>
+                        </div>
+                        <input 
+                          type="checkbox"
+                          className="hidden"
+                          checked={isSelected}
+                          onChange={() => {
+                            let newAssignees = [...(item.assignedUsers || [])];
+                            if (isSelected) {
+                              newAssignees = newAssignees.filter((id: string) => id !== String(m._id));
+                            } else {
+                              newAssignees.push(String(m._id));
+                            }
+                            handleAssignChecklistItem(item._id, newAssignees);
+                          }}
+                        />
+                      </label>
+                    );
+                })}
+                {members.length === 0 && <p className="text-[10px] text-muted text-center py-2">No members found</p>}
+              </div>
+            )}
+          </div>
+          <button type="button" onClick={(e) => { e.stopPropagation(); handleDeleteChecklistItem(item._id); }} className="p-1.5 text-muted hover:text-red-500 hover:bg-red-500/10 rounded-lg transition-all active:scale-90">
+            <Trash2 className="w-3.5 h-3.5" />
           </button>
-          {assignDropdownId === item._id && (
-            <div className="absolute right-0 top-full mt-2 w-48 bg-card border border-main rounded-lg shadow-xl z-50 p-2 py-2 flex flex-col gap-1 max-h-[240px] overflow-y-auto custom-scrollbar">
-               <p className="text-[9px] font-black uppercase tracking-widest text-muted px-2 pb-1 border-b border-main mb-1">Assign Members</p>
-               {members.map((m: any) => {
-                  const isSelected = (item.assignedUsers || []).includes(String(m._id));
-                  return (
-                    <label key={m._id} className="flex items-center gap-3 px-2 py-1.5 hover:bg-input rounded cursor-pointer group transition-colors">
-                       <div className={cn("w-3 h-3 rounded border flex items-center justify-center transition-colors", isSelected ? "bg-blue-600 border-blue-600" : "border-main group-hover:border-blue-500")}>
-                          {isSelected && <Check className="w-2.5 h-2.5 text-white" />}
-                       </div>
-                       <div className="flex-1 min-w-0">
-                          <p className={cn("text-[11px] font-semibold truncate", isSelected ? "text-blue-500" : "text-main")}>{m.firstName} {m.lastName}</p>
-                       </div>
-                       <input 
-                         type="checkbox"
-                         className="hidden"
-                         checked={isSelected}
-                         onChange={() => {
-                           let newAssignees = [...(item.assignedUsers || [])];
-                           if (isSelected) {
-                             newAssignees = newAssignees.filter((id: string) => id !== String(m._id));
-                           } else {
-                             newAssignees.push(String(m._id));
-                           }
-                           handleAssignChecklistItem(item._id, newAssignees);
-                         }}
-                       />
-                    </label>
-                  );
-               })}
-               {members.length === 0 && <p className="text-[10px] text-muted text-center py-2">No members found</p>}
-            </div>
-          )}
         </div>
-        <button type="button" onClick={(e) => { e.stopPropagation(); handleDeleteChecklistItem(item._id); }} className="p-1.5 text-muted hover:text-red-500 hover:bg-red-500/10 rounded-lg transition-all active:scale-90">
-          <Trash2 className="w-3.5 h-3.5" />
-        </button>
-      </div>
+      )}
     </div>
   );
 };
@@ -339,7 +347,8 @@ export const ChecklistSection: React.FC<ChecklistSectionProps> = ({
   handleAssignChecklistItem,
   appendChecklistSubpoint,
   members,
-  onReorderChecklist
+  onReorderChecklist,
+  canModify = true
 }) => {
   const [assignDropdownId, setAssignDropdownId] = useState<string | null>(null);
   const { user } = useAuthStore();
@@ -481,6 +490,7 @@ export const ChecklistSection: React.FC<ChecklistSectionProps> = ({
                   insertFormatting={insertFormatting}
                   textareaRef={textareaRef}
                   appendChecklistSubpoint={appendChecklistSubpoint}
+                  canModify={canModify}
                 />
               );
             })}
@@ -488,44 +498,46 @@ export const ChecklistSection: React.FC<ChecklistSectionProps> = ({
         </SortableContext>
       </DndContext>
 
-      <div>
-        {isAddingItem ? (
-          <div className="p-4 bg-input/40 border border-blue-500/30 rounded-2xl animate-in slide-in-from-bottom-2 duration-300">
-            <form onSubmit={handleAddChecklistItem} className="flex gap-3">
-              <textarea
-                className="flex-1 bg-transparent border-none outline-none text-sm font-bold text-main placeholder:text-muted/40 resize-none leading-relaxed py-1 custom-scrollbar"
-                autoFocus
-                rows={1}
-                placeholder="Add objective... (Shift+Enter for sub-points)"
-                value={newChecklistItem}
-                onChange={e => {
-                  setNewChecklistItem(e.target.value);
-                  // Auto-resize
-                  e.target.style.height = 'auto';
-                  e.target.style.height = e.target.scrollHeight + 'px';
-                }}
-                onKeyDown={e => {
-                  if (e.key === 'Enter' && !e.shiftKey) {
-                    e.preventDefault();
-                    handleAddChecklistItem(e);
-                  } else if (e.key === 'Enter' && e.shiftKey) {
-                    e.preventDefault();
-                    setNewChecklistItem(appendChecklistSubpoint(newChecklistItem));
-                  }
-                }}
-              />
-              <div className="flex gap-2">
-                <button type="button" onClick={() => setIsAddingItem(false)} className="px-3 py-1.5 text-[10px] font-black uppercase text-muted hover:text-main">Cancel</button>
-                <button type="submit" className="px-3 py-1.5 bg-blue-600 text-white rounded-lg text-[10px] font-black uppercase shadow-lg shadow-blue-500/20">Add Task</button>
-              </div>
-            </form>
-          </div>
-        ) : (
-          <button onClick={() => setIsAddingItem(true)} className="w-full p-4 border border-dashed border-main rounded-2xl text-[11px] font-black uppercase tracking-widest text-muted hover:text-blue-600 hover:border-blue-600/50 hover:bg-blue-500/5 transition-all text-left flex items-center gap-3">
-            <Plus className="w-4 h-4" /> Add Objective
-          </button>
-        )}
-      </div>
+      {canModify && (
+        <div>
+          {isAddingItem ? (
+            <div className="p-4 bg-input/40 border border-blue-500/30 rounded-2xl animate-in slide-in-from-bottom-2 duration-300">
+              <form onSubmit={handleAddChecklistItem} className="flex gap-3">
+                <textarea
+                  className="flex-1 bg-transparent border-none outline-none text-sm font-bold text-main placeholder:text-muted/40 resize-none leading-relaxed py-1 custom-scrollbar"
+                  autoFocus
+                  rows={1}
+                  placeholder="Add objective... (Shift+Enter for sub-points)"
+                  value={newChecklistItem}
+                  onChange={e => {
+                    setNewChecklistItem(e.target.value);
+                    // Auto-resize
+                    e.target.style.height = 'auto';
+                    e.target.style.height = e.target.scrollHeight + 'px';
+                  }}
+                  onKeyDown={e => {
+                    if (e.key === 'Enter' && !e.shiftKey) {
+                      e.preventDefault();
+                      handleAddChecklistItem(e);
+                    } else if (e.key === 'Enter' && e.shiftKey) {
+                      e.preventDefault();
+                      setNewChecklistItem(appendChecklistSubpoint(newChecklistItem));
+                    }
+                  }}
+                />
+                <div className="flex gap-2">
+                  <button type="button" onClick={() => setIsAddingItem(false)} className="px-3 py-1.5 text-[10px] font-black uppercase text-muted hover:text-main">Cancel</button>
+                  <button type="submit" className="px-3 py-1.5 bg-blue-600 text-white rounded-lg text-[10px] font-black uppercase shadow-lg shadow-blue-500/20">Add Task</button>
+                </div>
+              </form>
+            </div>
+          ) : (
+            <button onClick={() => setIsAddingItem(true)} className="w-full p-4 border border-dashed border-main rounded-2xl text-[11px] font-black uppercase tracking-widest text-muted hover:text-blue-600 hover:border-blue-600/50 hover:bg-blue-500/5 transition-all text-left flex items-center gap-3">
+              <Plus className="w-4 h-4" /> Add Objective
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 };

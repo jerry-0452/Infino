@@ -97,7 +97,7 @@ export const Sidebar = () => {
                   className={`w-full flex items-center ${isSidebarCollapsed ? 'justify-center' : 'gap-3.5'} px-3 py-2.5 rounded-xl transition-all duration-200 ${
                     isActive 
                       ? "bg-accent/10 text-accent border border-accent/20" 
-                      : "text-main/70 hover:bg-input hover:text-main"
+                      : "text-main/70 hover:bg-accent-hover hover:text-accent transition-colors"
                   }`}
                 >
                   <item.icon className={`w-[18px] h-[18px] shrink-0 ${isActive ? 'text-accent' : 'text-muted'}`} />
@@ -114,7 +114,7 @@ export const Sidebar = () => {
               <span className="text-[10px] font-black text-muted/60 uppercase tracking-[0.2em] group-hover:text-blue-500/60 transition-colors">Projects</span>
               <button 
                 onClick={() => setProjectModal(true)}
-                className="p-1 hover:bg-blue-50 dark:hover:bg-blue-900/30 text-muted hover:text-blue-600 rounded-md transition-all active:scale-90"
+                className="p-1 hover:bg-accent-hover text-muted hover:text-accent rounded-md transition-all active:scale-90"
                 title="New Project"
               >
                 <Plus className="w-3.5 h-3.5" />
@@ -124,7 +124,7 @@ export const Sidebar = () => {
             <div className="flex justify-center mb-1">
               <button 
                 onClick={() => setProjectModal(true)}
-                className="p-1.5 hover:bg-blue-50 dark:hover:bg-blue-900/30 text-muted hover:text-blue-600 rounded-lg transition-all active:scale-90"
+                className="p-1.5 hover:bg-accent-hover text-muted hover:text-accent rounded-lg transition-all active:scale-90"
                 title="New Project"
               >
                 <Plus className="w-4 h-4" />
@@ -175,7 +175,7 @@ export const Sidebar = () => {
                       "w-full flex items-center justify-center py-2.5 rounded-xl transition-all duration-200",
                       isActive
                         ? "bg-accent/10 text-accent border border-accent/20"
-                        : "text-main/70 hover:bg-[var(--bg-hover)]"
+                        : "text-main/70 hover:bg-accent-hover hover:text-accent transition-colors"
                     )}
                   >
                     <FolderKanban className={`w-[18px] h-[18px] shrink-0 ${isActive ? 'text-accent' : 'text-muted'}`} />
@@ -189,7 +189,7 @@ export const Sidebar = () => {
                     className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl transition-all ${
                       isActive
                         ? "bg-accent/10 text-accent border border-accent/20"
-                        : "text-main/70 hover:bg-[var(--bg-hover)] hover:text-main"
+                        : "text-main/70 hover:bg-accent-hover hover:text-accent transition-colors"
                     }`}
                   >
                     <button
@@ -306,7 +306,7 @@ export const Sidebar = () => {
         <div className={`flex items-center ${isSidebarCollapsed ? 'flex-col' : ''} gap-2`}>
           <button 
             onClick={() => navigate('/settings')}
-            className={`${isSidebarCollapsed ? 'w-full' : 'flex-1'} flex items-center justify-center gap-2 py-2.5 rounded-xl bg-input text-main hover:text-accent hover:bg-[var(--bg-hover)] transition-all border border-main`}
+            className={`${isSidebarCollapsed ? 'w-full' : 'flex-1'} flex items-center justify-center gap-2 py-2.5 rounded-xl bg-input text-main hover:text-accent hover:bg-accent-hover transition-all border border-main hover:border-accent/20`}
           >
             <Settings className="w-4 h-4" />
             {!isSidebarCollapsed && <span className="text-xs font-bold uppercase tracking-widest">Settings</span>}
@@ -314,7 +314,7 @@ export const Sidebar = () => {
           <button 
             onClick={logout}
             title={isSidebarCollapsed ? 'Logout' : undefined}
-            className={`flex items-center justify-center p-2.5 rounded-xl text-muted hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/20 transition-all border border-transparent hover:border-red-200 dark:hover:border-red-900 ${isSidebarCollapsed ? 'w-full' : ''}`}
+            className={`flex items-center justify-center p-2.5 rounded-xl text-muted hover:text-red-500 hover:bg-red-500/10 transition-all border border-transparent hover:border-red-500/20 ${isSidebarCollapsed ? 'w-full' : ''}`}
           >
             <LogOut className="w-4 h-4" />
           </button>

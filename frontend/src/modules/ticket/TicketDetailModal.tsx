@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { 
   Activity, Clock, CheckCircle2, X, Loader2, Calendar, AlertCircle,
   FileText, Download, Paperclip, ExternalLink, Eye, Upload, Trash2
@@ -114,6 +114,19 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticketId, 
   const { sprints } = useSprintStore();
   const modalRef = useRef<HTMLDivElement>(null);
   const [boardColumns, setBoardColumns] = useState<any[]>([]);
+
+  // RBAC permissions
+  const { currentOrg } = useAuthStore();
+  const currentUserRole = useMemo(() => {
+    if (!user || !currentOrg) return 'VIEWER';
+    const orgId = typeof currentOrg === 'string' ? currentOrg : currentOrg?._id;
+    const membership = user.memberships?.find((m: any) => m.organizationId === orgId);
+    return membership?.role || 'VIEWER';
+  }, [user, currentOrg]);
+
+  const isAdmin = currentUserRole === 'ADMIN';
+  const isMember = currentUserRole === 'MEMBER';
+  const canModify = isAdmin || isMember;
 
   // Edit-mode attachment state
   const [editAttachedFiles, setEditAttachedFiles] = useState<File[]>([]);
@@ -680,6 +693,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticketId, 
           isEditing={isEditing} setIsEditing={setIsEditing}
           handleSaveEdit={handleSaveEdit} handleDelete={handleDeleteClick}
           saving={saving}
+          canModify={canModify}
         />
 
         <div className="flex border-b border-main bg-input/20 px-10 shrink-0">
@@ -886,6 +900,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticketId, 
             handleAddChecklistItem={handleAddChecklistItem}
             appendChecklistSubpoint={appendChecklistSubpoint}
             onReorderChecklist={handleReorderChecklist}
+            canModify={canModify}
           />
 
           {/* Attachments Section */}
@@ -1197,6 +1212,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticketId, 
               isAddingComment={isAddingComment}
               handleAddComment={handleAddComment}
               handleDeleteComment={handleDeleteComment}
+              canModify={canModify}
             />
           </div>
         )}

@@ -36,17 +36,18 @@ export const useAuthStore = create<AuthState>()(
           return { user: newUser };
         });
       },
-      updateUser: (user) => {
+      updateUser: (updatedFields) => {
         set((state) => {
-          if (!state.user) return { user };
-          // Preserve memberships when updating other profile details
-          return { user: { ...user, memberships: state.user.memberships } };
+          if (!state.user) return { user: updatedFields };
+          // Preserve memberships while merging other profile details to prevent data loss (e.g. avatar disappearing)
+          return { user: { ...state.user, ...updatedFields, memberships: state.user.memberships } };
         });
       },
       logout: () => {
         set({ user: null, token: null, currentOrg: null, loading: false });
         localStorage.clear();
-        window.location.href = '/login';
+        // Force redirect to root with hash login to avoid Render routing issues
+        window.location.replace(window.location.origin + '/#/login');
       },
     }),
     {

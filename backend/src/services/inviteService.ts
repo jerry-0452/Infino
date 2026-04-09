@@ -80,7 +80,7 @@ export const sendInviteService = async (
   }
 
   const token = uuidv4();
-  const expiresAt = new Date(Date.now() + 48 * 60 * 60 * 1000);
+  const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
   const invite = await Invite.create({
     email: normalizedEmail,
     organizationId,

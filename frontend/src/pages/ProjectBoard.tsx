@@ -14,6 +14,7 @@ import { useAuthStore } from '../store/authStore';
 import { restoreTicket, permanentlyDeleteTicket } from '../services/ticket.service';
 import { duplicateBoard as duplicateBoardRemote } from '../services/project.service';
 import { getSocket } from '../services/socket';
+import { usePermissions } from '../hooks/usePermissions';
 import { Plus, Search, Loader2, MoreHorizontal, ArchiveRestore, Trash2, LayoutGrid, PanelBottomOpen, ChevronDown, Palette, Pencil, ClipboardPaste, Copy, ShieldCheck, Maximize2, Minimize2, Layers, X } from 'lucide-react';
 import api from '../services/api';
 import type { TeamEntry, Sprint } from '../types';
@@ -74,6 +75,7 @@ export default function ProjectBoard() {
     removeDeletedTicketLocal,
   } = useTicketStore();
   const { user } = useAuthStore();
+  const { canModify } = usePermissions();
   const { isProjectModalOpen, setProjectModal, isTicketModalOpen, setTicketModal } = useUIStore();
 
   const [activeSprintId, setActiveSprintId] = useState<string | null>(null);
@@ -267,7 +269,7 @@ export default function ProjectBoard() {
   }, [tickets, id, activeBoard?._id, activeSprintId, useSprintFilter, showMyTickets, user]);
 
   const handleCreateBoard = async () => {
-    if (!id || !newBoardName.trim()) return;
+    if (!id || !newBoardName.trim() || !canModify) return;
     const board = await createBoardRemote(id, { name: newBoardName.trim(), color: DEFAULT_BOARD_COLOR });
     if (board) {
       setActiveBoard(board);
@@ -277,14 +279,14 @@ export default function ProjectBoard() {
   };
 
   const handleRenameBoard = async () => {
-    if (!activeBoard?._id || !boardNameDraft.trim()) return;
+    if (!activeBoard?._id || !boardNameDraft.trim() || !canModify) return;
     await updateBoardRemote(activeBoard._id, { name: boardNameDraft.trim() });
     setShowBoardMenu(false);
     setShowRenameBoardModal(false);
   };
 
   const handleDeleteBoard = async () => {
-    if (!activeBoard?._id || isDeletingBoard) return;
+    if (!activeBoard?._id || isDeletingBoard || !canModify) return;
     setIsDeletingBoard(true);
     try {
       const res: any = await api.delete(`/boards/${activeBoard._id}`);
@@ -456,13 +458,13 @@ export default function ProjectBoard() {
                   )}
                   <div className={cn("flex items-center gap-1", isSidePanelCollapsed && "flex-col")}>
                     {!isSidePanelCollapsed && (
-                      <button onClick={() => setShowBoardCreator((value) => !value)} className="p-1 rounded hover:bg-white/10" title="Add Board">
+                      <button onClick={() => setShowBoardCreator((value) => !value)} className="p-1 rounded hover:bg-accent-hover text-muted hover:text-accent" title="Add Board">
                         <Plus className="w-4 h-4" />
                       </button>
                     )}
                     <button 
                       onClick={() => setIsSidePanelCollapsed(!isSidePanelCollapsed)} 
-                      className="p-1 rounded hover:bg-white/10"
+                      className="p-1 rounded hover:bg-accent/20"
                       title={isSidePanelCollapsed ? "Expand Panel" : "Collapse Panel"}
                     >
                       <ChevronDown className={cn("w-4 h-4 transition-transform", isSidePanelCollapsed ? "rotate-[-90deg]" : "rotate-90")} />
@@ -486,7 +488,7 @@ export default function ProjectBoard() {
                       />
                       <button
                         onClick={() => { setShowBoardCreator(false); setNewBoardName(''); }}
-                        className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1 rounded hover:bg-white/10 text-white/40 hover:text-white transition-colors"
+                        className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1 rounded hover:bg-accent-hover text-muted hover:text-accent transition-colors"
                         title="Cancel"
                       >
                         <X className="w-3.5 h-3.5" />
@@ -496,7 +498,7 @@ export default function ProjectBoard() {
                       <button onClick={handleCreateBoard} disabled={!newBoardName.trim()} className="flex-1 h-8 rounded-lg bg-blue-600 hover:bg-blue-700 text-sm font-semibold transition-colors disabled:opacity-40 disabled:cursor-not-allowed">
                         Save
                       </button>
-                      <button onClick={() => { setShowBoardCreator(false); setNewBoardName(''); }} className="h-8 px-3 rounded-lg bg-white/10 hover:bg-white/20 text-sm font-medium transition-colors">
+                      <button onClick={() => { setShowBoardCreator(false); setNewBoardName(''); }} className="h-8 px-3 rounded-lg bg-accent/10 hover:bg-white/20 text-sm font-medium transition-colors">
                         Cancel
                       </button>
                     </div>
@@ -509,7 +511,7 @@ export default function ProjectBoard() {
                       <button
                         key={board._id}
                         onClick={() => setActiveBoard(board)}
-                        className={`w-full text-left rounded-xl px-3 py-3 transition border ${activeBoard?._id === board._id ? 'bg-white/10 border-white/20' : 'bg-transparent border-transparent hover:bg-white/5'}`}
+                        className={`w-full text-left rounded-xl px-3 py-3 transition border ${activeBoard?._id === board._id ? 'bg-accent/10 border-accent/20' : 'bg-transparent border-transparent hover:bg-accent-hover'}`}
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-sm font-semibold truncate text-white">{board.name}</span>
@@ -527,7 +529,7 @@ export default function ProjectBoard() {
                         onClick={() => setActiveBoard(board)}
                         className={cn(
                           "w-8 h-8 rounded-lg flex items-center justify-center transition border",
-                          activeBoard?._id === board._id ? 'bg-white/10 border-white/20' : 'bg-transparent border-transparent hover:bg-white/5'
+                          activeBoard?._id === board._id ? 'bg-accent/10 border-white/20' : 'bg-transparent border-transparent hover:bg-accent/10'
                         )}
                         title={board.name}
                       >
@@ -566,7 +568,7 @@ export default function ProjectBoard() {
                       </button>
                       <button 
                          onClick={() => setShowProjectTeams(true)}
-                         className="flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-white/5 border border-white/10 text-[10px] font-black uppercase tracking-widest hover:bg-white/10 transition-all ml-2"
+                         className="flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-accent/5 border border-white/10 text-[10px] font-black uppercase tracking-widest hover:bg-accent/20 transition-all ml-2"
                       >
                          <ShieldCheck className="w-3 h-3 text-blue-400" />
                          Project Credentials
@@ -579,7 +581,7 @@ export default function ProjectBoard() {
                               setShowBoardMenu(false);
                               setShowRenameBoardModal(true);
                             }}
-                            className="w-full text-left px-3 py-2 rounded-md text-sm hover:bg-white/10 flex items-center gap-2"
+                            className="w-full text-left px-3 py-2 rounded-md text-sm hover:bg-accent/20 flex items-center gap-2"
                           >
                             <Pencil className="w-4 h-4" />
                             Rename board
@@ -590,7 +592,7 @@ export default function ProjectBoard() {
                               setCopiedBoard(activeBoard._id, activeBoard.name);
                               setShowBoardMenu(false);
                             }}
-                            className="w-full text-left px-3 py-2 rounded-md text-sm hover:bg-white/10 flex items-center gap-2"
+                            className="w-full text-left px-3 py-2 rounded-md text-sm hover:bg-accent/20 flex items-center gap-2"
                           >
                             <Copy className="w-4 h-4" />
                             Copy board
@@ -605,7 +607,7 @@ export default function ProjectBoard() {
                               }
                               setShowBoardMenu(false);
                             }}
-                            className="w-full text-left px-3 py-2 rounded-md text-sm hover:bg-white/10 flex items-center gap-2"
+                            className="w-full text-left px-3 py-2 rounded-md text-sm hover:bg-accent/20 flex items-center gap-2"
                           >
                             <ClipboardPaste className="w-4 h-4" />
                             Duplicate board
@@ -615,7 +617,7 @@ export default function ProjectBoard() {
                               setShowBoardMenu(false);
                               setShowDeleteBoardModal(true);
                             }}
-                            className="w-full text-left px-3 py-2 rounded-md text-sm hover:bg-white/10 flex items-center gap-2 text-red-200"
+                            className="w-full text-left px-3 py-2 rounded-md text-sm hover:bg-accent/20 flex items-center gap-2 text-red-200"
                           >
                             <Trash2 className="w-4 h-4" />
                             Remove board
@@ -626,7 +628,7 @@ export default function ProjectBoard() {
                   </div>
 
                   {activeSprint && (
-                    <div className="hidden md:flex items-center gap-4 px-4 py-2 bg-white/5 border border-white/10 rounded-2xl ml-4 animate-in fade-in slide-in-from-left-4 duration-500">
+                    <div className="hidden md:flex items-center gap-4 px-4 py-2 bg-accent/5 border border-white/10 rounded-2xl ml-4 animate-in fade-in slide-in-from-left-4 duration-500">
                       <div className="flex flex-col min-w-[80px]">
                          <span className="text-[8px] font-black uppercase tracking-[0.2em] text-white/30 mb-0.5">Sprint</span>
                          <span className="text-[10px] font-black text-blue-400 truncate max-w-[120px] uppercase tracking-tighter">{activeSprint.name}</span>
@@ -636,7 +638,7 @@ export default function ProjectBoard() {
                             <span className="text-[9px] font-black text-white/40">{sprintStats.progress}%</span>
                             <span className="text-[9px] font-black text-white/40">{sprintStats.done}/{sprintStats.total}</span>
                          </div>
-                         <div className="h-1.5 w-full bg-white/5 border border-white/10 rounded-full overflow-hidden">
+                         <div className="h-1.5 w-full bg-accent/5 border border-white/10 rounded-full overflow-hidden">
                             <div 
                               className="h-full bg-blue-500 shadow-[0_0_10px_rgba(59,130,246,0.3)] transition-all duration-700 ease-out" 
                               style={{ width: `${sprintStats.progress}%` }} 
@@ -647,7 +649,7 @@ export default function ProjectBoard() {
                          <span className="text-[9px] font-black uppercase tracking-widest text-white/30">Active Only</span>
                          <button 
                             onClick={() => setUseSprintFilter(!useSprintFilter)}
-                            className={cn("w-9 h-4.5 rounded-full p-1 transition-all flex items-center shrink-0", useSprintFilter ? "bg-blue-600 justify-end" : "bg-white/10 justify-start")}
+                            className={cn("w-9 h-4.5 rounded-full p-1 transition-all flex items-center shrink-0", useSprintFilter ? "bg-blue-600 justify-end" : "bg-accent/10 justify-start")}
                          >
                             <div className="w-2.5 h-2.5 rounded-full bg-white shadow-sm" />
                          </button>
@@ -671,13 +673,13 @@ export default function ProjectBoard() {
                     Add list
                   </button>
                   {copiedColumnIds.length > 0 && (
-                    <button onClick={handlePasteColumn} className="h-10 px-4 rounded-xl bg-white/10 text-sm font-semibold relative z-50">
+                    <button onClick={handlePasteColumn} className="h-10 px-4 rounded-xl bg-accent/10 text-sm font-semibold relative z-50">
                       <ClipboardPaste className="w-4 h-4 inline mr-1" />
                       Paste columns ({copiedColumnIds.length})
                     </button>
                   )}
                   {copiedBoardId && (
-                    <button onClick={handlePasteBoard} className="h-10 px-4 rounded-xl bg-white/10 text-sm font-semibold relative z-50">
+                    <button onClick={handlePasteBoard} className="h-10 px-4 rounded-xl bg-accent/10 text-sm font-semibold relative z-50">
                       <ClipboardPaste className="w-4 h-4 inline mr-1" />
                       Paste board
                     </button>
@@ -770,7 +772,7 @@ export default function ProjectBoard() {
               {showColumnCreator && (
                 <div className="px-5 py-3 border-b border-white/10 bg-black/10 flex items-center gap-2">
                   <input
-                    className="h-9 w-52 rounded-lg bg-white/10 border border-white/10 px-3 text-sm text-white outline-none placeholder:text-white/50"
+                    className="h-9 w-52 rounded-lg bg-accent/10 border border-white/10 px-3 text-sm text-white outline-none placeholder:text-white/50"
                     placeholder="List name"
                     value={newColumnName}
                     onChange={(event) => setNewColumnName(event.target.value)}
@@ -802,10 +804,10 @@ export default function ProjectBoard() {
                       <Layers className="w-4 h-4" />
                       Command Center
                     </button>
-                    <div className="w-px h-6 bg-white/10 shrink-0" />
+                    <div className="w-px h-6 bg-accent/10 shrink-0" />
                     <button 
                       onClick={() => setIsFullScreen(false)}
-                      className="p-2 rounded-xl bg-white/10 hover:bg-white/20 transition-colors text-white"
+                      className="p-2 rounded-xl bg-accent/10 hover:bg-white/20 transition-colors text-white"
                     >
                       <Minimize2 className="w-4 h-4" />
                     </button>
@@ -826,23 +828,23 @@ export default function ProjectBoard() {
                             </div>
                             <button 
                               onClick={() => setShowFullscreenSwitcher(false)} 
-                              className="w-10 h-10 rounded-xl bg-white/5 hover:bg-white/10 flex items-center justify-center text-white/60 hover:text-white transition-all"
+                              className="w-10 h-10 rounded-xl bg-accent/5 hover:bg-accent/20 flex items-center justify-center text-white/60 hover:text-white transition-all"
                             >
                               ✕
                             </button>
                           </div>
                           
                           {/* Tabs */}
-                          <div className="flex items-center gap-1 mt-6 bg-white/5 p-1.5 rounded-xl max-w-md">
+                          <div className="flex items-center gap-1 mt-6 bg-accent/5 p-1.5 rounded-xl max-w-md">
                             <button 
                               onClick={() => setSwitcherTab('BOARDS')}
-                              className={cn("flex-1 text-xs font-black uppercase tracking-widest py-3 rounded-lg transition-all", switcherTab === 'BOARDS' ? "bg-blue-600 text-white shadow-lg shadow-blue-600/20" : "text-white/40 hover:text-white hover:bg-white/5")}
+                              className={cn("flex-1 text-xs font-black uppercase tracking-widest py-3 rounded-lg transition-all", switcherTab === 'BOARDS' ? "bg-blue-600 text-white shadow-lg shadow-blue-600/20" : "text-white/40 hover:text-white hover:bg-accent/10")}
                             >
                               Projects & Boards
                             </button>
                             <button 
                               onClick={() => setSwitcherTab('TEAMS')}
-                              className={cn("flex-1 text-xs font-black uppercase tracking-widest py-3 rounded-lg transition-all", switcherTab === 'TEAMS' ? "bg-blue-600 text-white shadow-lg shadow-blue-600/20" : "text-white/40 hover:text-white hover:bg-white/5")}
+                              className={cn("flex-1 text-xs font-black uppercase tracking-widest py-3 rounded-lg transition-all", switcherTab === 'TEAMS' ? "bg-blue-600 text-white shadow-lg shadow-blue-600/20" : "text-white/40 hover:text-white hover:bg-accent/10")}
                             >
                               Team Members
                             </button>
@@ -867,7 +869,7 @@ export default function ProjectBoard() {
                                       className="w-full flex items-center justify-between px-4 py-3.5 group"
                                     >
                                       <div className="flex items-center gap-3">
-                                        <div className={cn("w-9 h-9 rounded-xl flex items-center justify-center text-sm font-black shadow-md", isActiveProject ? "bg-blue-600 text-white shadow-blue-600/30" : "bg-white/10 text-white/70")}>
+                                        <div className={cn("w-9 h-9 rounded-xl flex items-center justify-center text-sm font-black shadow-md", isActiveProject ? "bg-blue-600 text-white shadow-blue-600/30" : "bg-accent/10 text-white/70")}>
                                           {p.name?.charAt(0)?.toUpperCase() || 'P'}
                                         </div>
                                         <div className="text-left">
@@ -900,7 +902,7 @@ export default function ProjectBoard() {
                                               "w-full text-left px-3.5 py-2.5 rounded-lg text-xs font-semibold flex items-center gap-2.5 transition-all",
                                               activeBoard?._id === b._id && isActiveProject
                                                 ? "bg-blue-600 text-white shadow-lg shadow-blue-600/20" 
-                                                : "hover:bg-white/5 text-white/70 hover:text-white"
+                                                : "hover:bg-accent/10 text-white/70 hover:text-white"
                                             )}
                                           >
                                             <span className="w-2.5 h-2.5 rounded-full shrink-0 border border-white/20" style={{ backgroundColor: b.color || DEFAULT_BOARD_COLOR }} />
@@ -943,7 +945,7 @@ export default function ProjectBoard() {
                                   >
                                     <div className={cn(
                                       "w-14 h-14 rounded-2xl border-2 border-white/10 flex items-center justify-center text-lg font-black text-white uppercase shadow-xl overflow-hidden shrink-0 transition-transform text-center",
-                                      isMe ? "bg-white/5" : "bg-gradient-to-br from-blue-600 to-indigo-700 group-hover:scale-105"
+                                      isMe ? "bg-accent/5" : "bg-gradient-to-br from-blue-600 to-indigo-700 group-hover:scale-105"
                                     )}>
                                       {(m.avatarUrl || (isMe && user?.avatarUrl)) ? (
                                         <img 
@@ -969,7 +971,7 @@ export default function ProjectBoard() {
                                       <p className="text-[10px] text-white/30 uppercase tracking-wider font-medium mt-0.5">{m.designation || m.role || 'Member'}</p>
                                     </div>
                                     {isMe && (
-                                      <div className="absolute top-3 right-3 text-[9px] font-black uppercase tracking-widest px-2 py-0.5 bg-white/5 text-white/30 rounded border border-white/5">
+                                      <div className="absolute top-3 right-3 text-[9px] font-black uppercase tracking-widest px-2 py-0.5 bg-accent/5 text-white/30 rounded border border-white/5">
                                         You
                                       </div>
                                     )}
@@ -996,7 +998,7 @@ export default function ProjectBoard() {
                     <h3 className="text-sm font-semibold">History</h3>
                     <p className="text-[11px] text-white/50">Deleted cards for 35 days</p>
                   </div>
-                  <button onClick={() => setShowHistory(false)} className="p-1 rounded hover:bg-white/10">
+                  <button onClick={() => setShowHistory(false)} className="p-1 rounded hover:bg-accent/20">
                     <MoreHorizontal className="w-4 h-4" />
                   </button>
                 </div>
@@ -1006,7 +1008,7 @@ export default function ProjectBoard() {
                     <div className="rounded-xl border border-white/10 p-4 text-sm text-white/60">No deleted cards yet.</div>
                   ) : (
                     deletedTickets.map((ticket) => (
-                      <div key={ticket._id} className="rounded-xl bg-white/5 border border-white/10 p-3 space-y-3">
+                      <div key={ticket._id} className="rounded-xl bg-accent/5 border border-white/10 p-3 space-y-3">
                         <div>
                           <h4 className="text-sm font-semibold">{ticket.title}</h4>
                           <p className="text-[11px] text-white/50 mt-1">
@@ -1084,7 +1086,7 @@ export default function ProjectBoard() {
             {copiedBoardName && <p className="text-xs text-white/40 mt-2">Copied board ready: {copiedBoardName}</p>}
             <input
               autoFocus
-              className="mt-5 h-11 w-full rounded-xl bg-white/10 border border-white/10 px-3 text-sm text-white outline-none"
+              className="mt-5 h-11 w-full rounded-xl bg-accent/10 border border-white/10 px-3 text-sm text-white outline-none"
               value={boardNameDraft}
               onChange={(event) => setBoardNameDraft(event.target.value)}
               onKeyDown={(event) => event.key === 'Enter' && handleRenameBoard()}

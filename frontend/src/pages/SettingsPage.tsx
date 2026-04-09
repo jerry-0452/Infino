@@ -6,6 +6,7 @@ import { updateProfile, updatePassword, updateAvatarService } from '../services/
 import { useMetadataStore } from '../store/metadataStore';
 import { useUIStore } from '../store/uiStore';
 import { AvatarPicker } from '../modules/profile/AvatarPicker';
+import { usePermissions } from '../hooks/usePermissions';
 import {
   Settings as SettingsIcon,
   User,
@@ -25,12 +26,13 @@ import {
   Camera,
   Volume2,
   VolumeX,
+  Users as UsersIcon
 } from 'lucide-react';
 import { cn } from '../utils/cn';
 
 export default function SettingsPage() {
   const { user, logout, updateUser } = useAuthStore();
-  const { priorities, scopes, statuses, fetchMetadata, createMetadata, deleteMetadata } = useMetadataStore();
+  const { priorities, scopes, statuses, fetchMetadata, createMetadata, deleteMetadata, isLoading: isMetadataLoading } = useMetadataStore();
   const { soundEnabled, setSoundEnabled } = useUIStore();
   const [activeTab, setActiveTab] = useState('profile');
   
@@ -121,17 +123,18 @@ export default function SettingsPage() {
     }
   };
 
-  const isAdmin = user?.memberships?.[0]?.role === 'ADMIN';
+  const { isAdmin } = usePermissions();
 
   const tabs = [
     { id: 'profile', label: 'Profile', icon: User },
     { id: 'notifications', label: 'Notifications', icon: Bell },
     { id: 'security', label: 'Security', icon: Shield },
     ...(isAdmin ? [{ id: 'workspace', label: 'Workspace', icon: Building2 }] : []),
+    ...(isAdmin ? [{ id: 'teams', label: 'Organization', icon: UsersIcon }] : []),
   ];
 
   useEffect(() => {
-    if (activeTab === 'workspace') {
+    if (activeTab === 'workspace' && !isMetadataLoading && priorities.length === 0) {
       fetchMetadata();
     }
   }, [activeTab]);
@@ -180,7 +183,7 @@ export default function SettingsPage() {
                   "w-full flex items-center gap-3 px-4 py-2.5 rounded-xl transition-all duration-200 group relative",
                   activeTab === tab.id 
                     ? "bg-accent/10 text-accent border border-accent/20" 
-                    : "text-main/70 hover:bg-[var(--bg-hover)] hover:text-main"
+                    : "text-main/70 hover:bg-accent-hover hover:text-accent transition-all duration-200"
                 )}
                 >
                   <tab.icon className={`w-4 h-4 ${activeTab === tab.id ? 'text-accent' : 'text-muted'}`} />
@@ -346,7 +349,7 @@ export default function SettingsPage() {
                       { key: 'mentions', label: 'Mentions', desc: 'Get notified when someone mentions you' },
                       { key: 'overdue', label: 'Overdue Reminders', desc: 'Get reminded about overdue tickets (24h before)' },
                     ].map((item) => (
-                      <div key={item.key} className="flex items-center justify-between p-4 bg-input border border-main rounded-2xl hover:border-accent/30 hover:bg-[var(--bg-hover)] transition-all group shadow-sm">
+                      <div key={item.key} className="flex items-center justify-between p-4 bg-input border border-main rounded-2xl hover:border-accent/30 hover:bg-accent-hover transition-all group shadow-sm">
                         <div>
                           <h4 className="text-sm font-black uppercase tracking-tight text-main group-hover:text-accent transition-colors">{item.label}</h4>
                           <p className="text-[11px] font-bold text-muted mt-1 uppercase tracking-widest">{item.desc}</p>

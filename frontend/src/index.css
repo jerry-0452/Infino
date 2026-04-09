@@ -15,6 +15,13 @@
   --color-primary-light: #3B82F6;
   --color-primary-foreground: light-dark(hsl(210 40% 98%), hsl(222.2 47.4% 11.2%));
 
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--bg-accent-hover);
+  --color-main: var(--text-main);
+  --color-muted: var(--text-muted);
+  --color-input: var(--input-bg);
+  --color-input-hover: var(--input-bg-hover);
+
   --color-secondary: light-dark(hsl(210 40% 96.1%), hsl(217.2 32.6% 17.5%));
   --color-secondary-foreground: light-dark(hsl(222.2 47.4% 11.2%), hsl(210 40% 98%));
 
@@ -88,12 +95,14 @@
     --bg-card: #ffffff;
     --bg-sidebar: #ffffff;
     --bg-hover: #f1f5f9;
+    --bg-accent-hover: rgba(37, 99, 235, 0.1);
     --text-main: #000000;
     --text-muted: #475569;
     --text-inverse: #ffffff;
     --border-main: #e2e8f0;
     --accent: #2563eb;
     --input-bg: #ffffff;
+    --input-bg-hover: #f8fafc;
     --shadow-main: 0 10px 15px -3px rgba(0,0,0,0.05), 0 4px 6px -2px rgba(0,0,0,0.02);
 
     --border: #e2e8f0;
@@ -109,12 +118,14 @@
     --bg-card: #131315;
     --bg-sidebar: #0e0e10;
     --bg-hover: rgba(255,255,255,0.05);
+    --bg-accent-hover: rgba(0, 229, 255, 0.1);
     --text-main: #ffffff;
     --text-muted: #94a3b8;
     --text-inverse: #000000;
     --border-main: rgba(255,255,255,0.08);
     --accent: #00E5FF;
     --input-bg: #131315;
+    --input-bg-hover: #1a1a1d;
     --shadow-main: 0 40px 100px -20px rgba(0,0,0,0.8);
 
     --border: rgba(255,255,255,0.05);
@@ -129,14 +140,20 @@
     --bg-main: #1e2130;
     --bg-card: #252d3d;
     --bg-sidebar: #1a1f2e;
+    --bg-hover: rgba(255,255,255,0.05);
+    --bg-accent-hover: rgba(96, 165, 250, 0.1);
     --text-main: #f8fafc;
     --text-muted: #e2e8f0;
+    --text-inverse: #0f172a;
     --border-main: #334155;
     --accent: #60a5fa;
     --input-bg: #2a3344;
+    --input-bg-hover: #313c51;
     --border: #334155;
     --accent-bg: #1e293b;
+    --accent-border: #334155;
     --text-h: #ffffff;
+    --shadow: 0 4px 12px rgba(0,0,0,0.4);
   }
 
   * {

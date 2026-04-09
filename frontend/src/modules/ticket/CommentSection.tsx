@@ -11,13 +11,15 @@ interface CommentSectionProps {
   isAddingComment: boolean;
   handleAddComment: (e: React.FormEvent, mentions?: string[]) => void;
   handleDeleteComment: (id: string) => void;
+  canModify?: boolean;
 }
 
 export const CommentSection: React.FC<CommentSectionProps> = ({
   ticket, user, members = [],
   newCommentText, setNewCommentText,
   isAddingComment, handleAddComment,
-  handleDeleteComment
+  handleDeleteComment,
+  canModify = true
 }) => {
   const [showMentions, setShowMentions] = useState(false);
   const [mentionSearch, setMentionSearch] = useState('');
@@ -160,94 +162,96 @@ export const CommentSection: React.FC<CommentSectionProps> = ({
         </div>
       </div>
 
-      <form onSubmit={onAddComment} className="relative group">
-        {showMentions && filteredMembers.length > 0 && (
-          <div 
-             className="absolute left-0 top-full mt-2 w-72 bg-[#0f172a] border border-white/10 rounded-3xl shadow-[0_40px_100px_-20px_rgba(0,0,0,0.8)] z-50 overflow-hidden backdrop-blur-3xl animate-in fade-in slide-in-from-top-2 duration-300"
-          >
-             <div className="p-4 bg-white/5 border-b border-white/5 flex items-center justify-between">
-               <span className="text-[9px] font-black text-blue-400 uppercase tracking-[0.2em] flex items-center gap-2">
-                 <AtSign className="w-3 h-3" /> Mention Member
-               </span>
-               <span className="text-[8px] font-bold text-slate-500 uppercase">{filteredMembers.length} Found</span>
-             </div>
-             <div className="max-h-60 overflow-y-auto p-2 space-y-1 custom-scrollbar">
-                {filteredMembers.map(m => (
-                  <button
-                    key={m._id}
-                    type="button"
-                    onClick={() => selectMember(m)}
-                    className="w-full flex items-center gap-3 p-3 rounded-2xl hover:bg-blue-600 group/item transition-all text-left"
-                  >
-                    <div className="w-8 h-8 rounded-xl bg-slate-800 border border-white/5 flex items-center justify-center group-hover/item:border-white/20">
-                       <User className="w-4 h-4 text-slate-500 group-hover/item:text-white" />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                       <p className="text-[11px] font-black text-white group-hover/item:text-white truncate uppercase">{m.firstName} {m.lastName}</p>
-                       <p className="text-[9px] font-medium text-slate-500 group-hover/item:text-blue-100 truncate">{m.email}</p>
-                    </div>
-                  </button>
-                ))}
-             </div>
-          </div>
-        )}
-
-        {showChecklists && filteredChecklists.length > 0 && (
-          <div 
-             className="absolute left-0 top-full mt-2 w-72 bg-[#0f172a] border border-white/10 rounded-3xl shadow-[0_40px_100px_-20px_rgba(0,0,0,0.8)] z-50 overflow-hidden backdrop-blur-3xl animate-in fade-in slide-in-from-top-2 duration-300"
-          >
-             <div className="p-4 bg-white/5 border-b border-white/5 flex items-center justify-between">
-               <span className="text-[9px] font-black text-amber-500 uppercase tracking-[0.2em] flex items-center gap-2">
-                 <Hash className="w-3 h-3" /> Link Checklist
-               </span>
-               <span className="text-[8px] font-bold text-slate-500 uppercase">{filteredChecklists.length} Found</span>
-             </div>
-             <div className="max-h-60 overflow-y-auto p-2 space-y-1 custom-scrollbar">
-                {filteredChecklists.map((c: any) => (
-                  <button
-                    key={c._id}
-                    type="button"
-                    onClick={() => selectChecklist(c)}
-                    className="w-full flex items-center gap-3 p-3 rounded-2xl hover:bg-amber-600/20 group/item transition-all text-left border border-transparent hover:border-amber-500/30"
-                  >
-                    <div className={`w-8 h-8 rounded-xl flex items-center justify-center border ${c.isDone ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-400' : 'bg-slate-800 border-white/5 text-slate-500'}`}>
-                       <CheckSquare className="w-4 h-4" />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                       <p className="text-[11px] font-medium text-white truncate">{c.title}</p>
-                       <p className="text-[9px] font-black text-slate-500 uppercase mt-0.5">{c.isDone ? 'COMPLETED' : 'PENDING'}</p>
-                    </div>
-                  </button>
-                ))}
-             </div>
-          </div>
-        )}
-
-        <div className="relative">
-            <textarea
-              ref={textareaRef}
-              className="w-full bg-white/[0.03] border-2 border-white/5 rounded-[40px] px-8 py-6 text-[15px] text-white placeholder:text-slate-600 outline-none focus:border-blue-600/40 focus:bg-white/[0.05] transition-all min-h-[80px] max-h-[400px] resize-none pr-20 shadow-inner italic font-medium"
-              placeholder="Write a comment... (Use @ to mention members, # to tag a checklist)"
-              value={newCommentText}
-              onChange={handleTextChange}
-              onFocus={() => {
-                 if (newCommentText.includes('@') || newCommentText.includes('#')) {
-                    // re-check if mention/checklist was active
-                    handleTextChange({ target: textareaRef.current } as any);
-                 }
-              }}
-            />
-            <div className="absolute right-4 bottom-4 flex items-center gap-2">
-                <button 
-                  type="submit" 
-                  disabled={isAddingComment || !newCommentText.trim()} 
-                  className="w-14 h-14 bg-blue-600 text-white rounded-[24px] hover:bg-blue-700 transition-all shadow-[0_20px_50px_-10px_rgba(37,99,235,0.4)] active:scale-90 disabled:opacity-30 disabled:grayscale grid place-items-center group"
-                >
-                  {isAddingComment ? <Loader2 className="w-6 h-6 animate-spin" /> : <Send className="w-6 h-6 group-hover:translate-x-1 group-hover:-translate-y-1 transition-transform" />}
-                </button>
+      {canModify && (
+        <form onSubmit={onAddComment} className="relative group">
+          {showMentions && filteredMembers.length > 0 && (
+            <div 
+              className="absolute left-0 top-full mt-2 w-72 bg-[#0f172a] border border-white/10 rounded-3xl shadow-[0_40px_100px_-20px_rgba(0,0,0,0.8)] z-50 overflow-hidden backdrop-blur-3xl animate-in fade-in slide-in-from-top-2 duration-300"
+            >
+              <div className="p-4 bg-white/5 border-b border-white/5 flex items-center justify-between">
+                <span className="text-[9px] font-black text-blue-400 uppercase tracking-[0.2em] flex items-center gap-2">
+                  <AtSign className="w-3 h-3" /> Mention Member
+                </span>
+                <span className="text-[8px] font-bold text-slate-500 uppercase">{filteredMembers.length} Found</span>
+              </div>
+              <div className="max-h-60 overflow-y-auto p-2 space-y-1 custom-scrollbar">
+                  {filteredMembers.map(m => (
+                    <button
+                      key={m._id}
+                      type="button"
+                      onClick={() => selectMember(m)}
+                      className="w-full flex items-center gap-3 p-3 rounded-2xl hover:bg-blue-600 group/item transition-all text-left"
+                    >
+                      <div className="w-8 h-8 rounded-xl bg-slate-800 border border-white/5 flex items-center justify-center group-hover/item:border-white/20">
+                        <User className="w-4 h-4 text-slate-500 group-hover/item:text-white" />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-[11px] font-black text-white group-hover/item:text-white truncate uppercase">{m.firstName} {m.lastName}</p>
+                        <p className="text-[9px] font-medium text-slate-500 group-hover/item:text-blue-100 truncate">{m.email}</p>
+                      </div>
+                    </button>
+                  ))}
+              </div>
             </div>
-        </div>
-      </form>
+          )}
+
+          {showChecklists && filteredChecklists.length > 0 && (
+            <div 
+              className="absolute left-0 top-full mt-2 w-72 bg-[#0f172a] border border-white/10 rounded-3xl shadow-[0_40px_100px_-20px_rgba(0,0,0,0.8)] z-50 overflow-hidden backdrop-blur-3xl animate-in fade-in slide-in-from-top-2 duration-300"
+            >
+              <div className="p-4 bg-white/5 border-b border-white/5 flex items-center justify-between">
+                <span className="text-[9px] font-black text-amber-500 uppercase tracking-[0.2em] flex items-center gap-2">
+                  <Hash className="w-3 h-3" /> Link Checklist
+                </span>
+                <span className="text-[8px] font-bold text-slate-500 uppercase">{filteredChecklists.length} Found</span>
+              </div>
+              <div className="max-h-60 overflow-y-auto p-2 space-y-1 custom-scrollbar">
+                  {filteredChecklists.map((c: any) => (
+                    <button
+                      key={c._id}
+                      type="button"
+                      onClick={() => selectChecklist(c)}
+                      className="w-full flex items-center gap-3 p-3 rounded-2xl hover:bg-amber-600/20 group/item transition-all text-left border border-transparent hover:border-amber-500/30"
+                    >
+                      <div className={`w-8 h-8 rounded-xl flex items-center justify-center border ${c.isDone ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-400' : 'bg-slate-800 border-white/5 text-slate-500'}`}>
+                        <CheckSquare className="w-4 h-4" />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-[11px] font-medium text-white truncate">{c.title}</p>
+                        <p className="text-[9px] font-black text-slate-500 uppercase mt-0.5">{c.isDone ? 'COMPLETED' : 'PENDING'}</p>
+                      </div>
+                    </button>
+                  ))}
+              </div>
+            </div>
+          )}
+
+          <div className="relative">
+              <textarea
+                ref={textareaRef}
+                className="w-full bg-white/[0.03] border-2 border-white/5 rounded-[40px] px-8 py-6 text-[15px] text-white placeholder:text-slate-600 outline-none focus:border-blue-600/40 focus:bg-white/[0.05] transition-all min-h-[80px] max-h-[400px] resize-none pr-20 shadow-inner italic font-medium"
+                placeholder="Write a comment... (Use @ to mention members, # to tag a checklist)"
+                value={newCommentText}
+                onChange={handleTextChange}
+                onFocus={() => {
+                  if (newCommentText.includes('@') || newCommentText.includes('#')) {
+                      // re-check if mention/checklist was active
+                      handleTextChange({ target: textareaRef.current } as any);
+                  }
+                }}
+              />
+              <div className="absolute right-4 bottom-4 flex items-center gap-2">
+                  <button 
+                    type="submit" 
+                    disabled={isAddingComment || !newCommentText.trim()} 
+                    className="w-14 h-14 bg-blue-600 text-white rounded-[24px] hover:bg-blue-700 transition-all shadow-[0_20px_50px_-10px_rgba(37,99,235,0.4)] active:scale-90 disabled:opacity-30 disabled:grayscale grid place-items-center group"
+                  >
+                    {isAddingComment ? <Loader2 className="w-6 h-6 animate-spin" /> : <Send className="w-6 h-6 group-hover:translate-x-1 group-hover:-translate-y-1 transition-transform" />}
+                  </button>
+              </div>
+          </div>
+        </form>
+      )}
 
       <div className="space-y-8 pb-32">
         {(ticket?.comments || []).slice().reverse().map((c: any, i: number) => (
@@ -267,7 +271,7 @@ export const CommentSection: React.FC<CommentSectionProps> = ({
                   <div className="w-1 h-1 rounded-full bg-slate-700" />
                   <p className="text-[9px] font-black text-slate-500 uppercase tracking-widest">{format(new Date(c.createdAt), 'MMM d, HH:mm')}</p>
                 </div>
-                {(user?._id === (c.createdBy?._id || c.createdBy)) && (
+                {canModify && (user?._id === (c.createdBy?._id || c.createdBy)) && (
                   <button
                     type="button"
                     onClick={() => handleDeleteComment(c._id)}
