@@ -25,6 +25,12 @@ export interface User {
   email: string;
   avatarUrl?: string; // Added field for assignee logos
   memberships: IMembership[];
+  preferences?: {
+    theme?: string;
+    language?: string;
+    notifications?: boolean;
+    mutedChats?: string[];
+  };
 }
 
 export interface IMembership {

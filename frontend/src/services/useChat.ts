@@ -168,6 +168,7 @@ export const useChat = (chatId?: string) => {
   }, [orgId, ownerId]);
 
   // ─── Fetch Messages (local-first with server merge) ───────
+  // ─── Fetch Messages (local-first with server merge) ───────
   const fetchMessages = useCallback(async (cid: string) => {
     if (!ownerId) return;
     
@@ -179,22 +180,21 @@ export const useChat = (chatId?: string) => {
       setLoading(true);
     }
     
-    try {
-      // Load local into state immediately if it's the current chat
-      // MERGE with current state to avoid overwriting optimistic messages
-      updateChatMessages(cid, prev => {
-        const mergedMap = new Map();
-        // Existing state messages (might have optimistic ones)
-        prev.forEach(m => mergedMap.set(m._id || m.tempId, m));
-        // Local DB messages
-        localMsgs.forEach(m => {
-          const key = m._id || m.tempId;
-          if (!mergedMap.has(key)) mergedMap.set(key, m);
-        });
-        return Array.from(mergedMap.values())
-          .sort((a: any, b: any) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    // Load local into state immediately if it's the current chat
+    updateChatMessages(cid, prev => {
+      const mergedMap = new Map();
+      // Existing state messages (might have optimistic ones)
+      prev.forEach(m => mergedMap.set(m._id || m.tempId, m));
+      // Local DB messages
+      localMsgs.forEach(m => {
+        const key = m._id || m.tempId;
+        if (!mergedMap.has(key)) mergedMap.set(key, m);
       });
+      return Array.from(mergedMap.values())
+        .sort((a: any, b: any) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    });
 
+    try {
       if (!orgId) return;
 
       const res: any = await api.get(`/chats/${cid}/messages?limit=100`);
@@ -203,22 +203,17 @@ export const useChat = (chatId?: string) => {
 
         updateChatMessages(cid, prev => {
           const mergedMap = new Map();
-          // Use a set of IDs to track what we've seen
           const seenIds = new Set();
           
-          // Server messages are truth, add them first
           serverMsgs.forEach((m: any) => {
             const key = m._id || m.tempId;
             mergedMap.set(key, { ...m, _decrypted: m.senderId === ownerId ? true : m._decrypted });
             seenIds.add(key);
           });
 
-          // Add any local messages that haven't been synced yet (e.g. pending/optimistic)
           prev.forEach(m => {
             const key = m._id || m.tempId;
-            if (!seenIds.has(key)) {
-              mergedMap.set(key, m);
-            }
+            if (!seenIds.has(key)) mergedMap.set(key, m);
           });
 
           return Array.from(mergedMap.values())
@@ -230,7 +225,7 @@ export const useChat = (chatId?: string) => {
     } catch (err) {
       console.error('Fetch messages failed', err);
     } finally {
-      setLoading(false);
+      if (localMsgs.length === 0) setLoading(false);
     }
   }, [ownerId, orgId, updateChatMessages]);
 

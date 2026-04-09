@@ -32,8 +32,10 @@ import {
   Baseline,
   Strikethrough,
   Heading1,
-  Heading2
+  Heading2,
+  Smile
 } from 'lucide-react';
+import EmojiPicker, { Theme as EmojiTheme } from 'emoji-picker-react';
 import { useEditor, EditorContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Color from '@tiptap/extension-color';
@@ -60,6 +62,7 @@ export default function ChatPage() {
   const [isProjectDropdownOpen, setProjectDropdownOpen] = useState(false);
   const [selectedProjectId, setSelectedProjectId] = useState<string>('all');
   const [showGroupInfo, setShowGroupInfo] = useState(false);
+  const [showEmoji, setShowEmoji] = useState(false);
 
   const {
     messages,
@@ -90,6 +93,12 @@ export default function ChatPage() {
   const [showMentionUI, setShowMentionUI] = useState<'NONE' | 'USER' | 'TICKET'>('NONE');
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [confirmDeleteChat, setConfirmDeleteChat] = useState<string | null>(null);
+  const theme = (user?.preferences as any)?.theme || 'light';
+
+  const onEmojiClick = (emojiData: any) => {
+    editor?.chain().focus().insertContent(emojiData.emoji).run();
+    setShowEmoji(false);
+  };
 
   // ─── TipTap Setup ──────────────────────────────────────────
   const editor = useEditor({
@@ -801,7 +810,34 @@ export default function ChatPage() {
                         {/* More colors */}
                         <button onClick={() => editor?.chain().focus().setColor('#f59e0b').run()} className="w-4 h-4 rounded-full bg-amber-500 border border-main" title="Orange" />
                         <button onClick={() => editor?.chain().focus().setColor('#8b5cf6').run()} className="w-4 h-4 rounded-full bg-purple-500 border border-main" title="Purple" />
-                        <button onClick={() => editor?.chain().focus().unsetColor().run()} className="p-1 px-2 text-[8px] font-black uppercase text-muted hover:text-main bg-main rounded" title="Reset Color">Reset</button>
+                         <button 
+                          onClick={() => editor?.chain().focus().unsetColor().run()} 
+                          className="p-1 px-2 text-[8px] font-black uppercase text-muted hover:text-main bg-main rounded" 
+                          title="Reset Color"
+                        >
+                          Reset
+                        </button>
+
+                        <div className="w-[1px] h-4 bg-main/50 mx-1" />
+                        
+                        <div className="relative">
+                          <button 
+                            onClick={() => setShowEmoji(!showEmoji)} 
+                            className={cn("p-1.5 rounded-lg transition-all", showEmoji ? "bg-amber-500 text-white shadow-lg" : "text-muted hover:text-main hover:bg-main")}
+                            title="Emojis"
+                          >
+                            <Smile className="w-4 h-4" />
+                          </button>
+                          {showEmoji && (
+                            <div className="absolute bottom-full left-0 mb-3 z-[100] shadow-2xl animate-in fade-in zoom-in-95 duration-200">
+                              <EmojiPicker 
+                                onEmojiClick={onEmojiClick}
+                                theme={theme === 'dark' || theme === 'nord' || theme === 'dracula' ? EmojiTheme.DARK : EmojiTheme.LIGHT}
+                                lazyLoadEmojis={true}
+                              />
+                            </div>
+                          )}
+                        </div>
                       </div>
 
                       <EditorContent editor={editor} />

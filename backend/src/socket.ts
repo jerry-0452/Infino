@@ -248,6 +248,14 @@ export const initSocket = (server: HttpServer) => {
 
       let savedDoc;
       try {
+        // FIX #7: Avoid duplication using tempId
+        if (tempId) {
+          const existing = await Message.findOne({ tempId });
+          if (existing) {
+            ack?.({ success: true, tempId, _id: existing._id });
+            return;
+          }
+        }
         savedDoc = await Message.create(newMessage);
       } catch (err) {
         console.error('[SOCKET] Message insert failed:', err);
