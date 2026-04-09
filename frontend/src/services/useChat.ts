@@ -154,9 +154,9 @@ export const useChat = (chatId?: string) => {
 
       const res: any = await api.get(`/chats?organizationId=${orgId}`);
       if (res.success) {
-        const serverChats = res.data.filter((c: any) => !deletedIds.includes(c._id));
+        const serverChats = (res.data || []).filter((c: any) => c && !deletedIds.includes(c._id));
         setChats(serverChats);
-        await chatDb.saveChats(res.data, ownerId);
+        await chatDb.saveChats(res.data || [], ownerId);
       }
     } catch (err) {
       console.error('Fetch chats failed', err);

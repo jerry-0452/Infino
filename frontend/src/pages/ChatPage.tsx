@@ -382,7 +382,7 @@ export default function ChatPage() {
             {/* Direct Chats */}
             <ChatSection title="Direct Messages" canAdd={false}>
               <div className="space-y-1">
-                {filteredChats.filter(c => c.type === 'DIRECT').map(chat => (
+                {filteredChats.filter(c => c?.type === 'DIRECT').map(chat => (
                   <ChatListItem
                     key={chat._id}
                     chat={chat}
@@ -595,7 +595,7 @@ export default function ChatPage() {
                                     <img key={readerId} src={reader.avatarUrl || `https://api.dicebear.com/7.x/initials/svg?seed=${reader.firstName}`} className="w-3.5 h-3.5 rounded-full border border-main" title={`Seen by ${reader.firstName}`} alt="" />
                                   ) : null;
                                 })}
-                                {selectedChat.type === 'DIRECT' && m.readBy.length > 0 && (
+                                {selectedChat?.type === 'DIRECT' && m.readBy?.length > 0 && (
                                   <span className="text-[9px] text-muted font-bold ml-1 flex items-center gap-0.5"><CheckCheck className="w-3 h-3 text-blue-500" /> Read</span>
                                 )}
                               </div>
@@ -685,7 +685,7 @@ export default function ChatPage() {
                             <button className="p-2.5 text-muted hover:text-blue-500 rounded-lg transition-all"><Paperclip className="w-5 h-5" /></button>
                             <input type="file" className="absolute inset-0 opacity-0 cursor-pointer" accept=".pdf,.doc,.docx,.txt" onChange={e => handleFileUpload(e, 'FILE')} />
                           </div>
-                          {selectedChat.type === 'GROUP' && (
+                          {selectedChat?.type === 'GROUP' && (
                             <button onClick={() => { setInputText(prev => prev + '@'); setShowMentionUI('USER'); }} className="p-2.5 text-muted hover:text-blue-500 rounded-lg transition-all"><AtSign className="w-5 h-5" /></button>
                           )}
                         </div>
@@ -698,16 +698,16 @@ export default function ChatPage() {
                 </div>
 
                 {/* ─── GROUP INFO PANEL ───────────────────────── */}
-                {showGroupInfo && selectedChat.type === 'GROUP' && (
+                {showGroupInfo && selectedChat?.type === 'GROUP' && (
                   <GroupInfoPanel
                     chat={selectedChat}
                     user={user}
                     orgUsers={orgUsers}
                     isAdmin={isAdmin}
                     onClose={() => setShowGroupInfo(false)}
-                    onExitGroup={async () => { await exitGroup(selectedChat._id); setSelectedChat(null); setShowGroupInfo(false); }}
-                    onDeleteGroup={async () => { await deleteGroup(selectedChat._id); setSelectedChat(null); setShowGroupInfo(false); }}
-                    onRemoveMember={async (targetId: string) => { await removeGroupMember(selectedChat._id, targetId); }}
+                    onExitGroup={async () => { if (!selectedChat) return; await exitGroup(selectedChat._id); setSelectedChat(null); setShowGroupInfo(false); }}
+                    onDeleteGroup={async () => { if (!selectedChat) return; await deleteGroup(selectedChat._id); setSelectedChat(null); setShowGroupInfo(false); }}
+                    onRemoveMember={async (targetId: string) => { if (!selectedChat) return; await removeGroupMember(selectedChat._id, targetId); }}
                     onTransferAdmin={async (newAdminId: string) => { await transferAdmin(selectedChat._id, newAdminId); }}
                     onAddMembers={async (memberIds: string[]) => { await addGroupMembers(selectedChat._id, memberIds); }}
                   />
