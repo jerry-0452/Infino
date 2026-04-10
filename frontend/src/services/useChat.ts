@@ -327,8 +327,13 @@ export const useChat = (chatId?: string) => {
                 chatId: c._id, 
                 encryptedKeys: c.lastMessageEncryptedKeys || c.encryptedKeys 
               });
-              c.lastMessage = res.message;
-              c._previewDecrypted = true;
+              if (res._decrypted) {
+                c.lastMessage = res.message;
+                c._previewDecrypted = true;
+              } else if (c.encrypted) {
+                // DON'T show ciphertext if we know it should be encrypted but decryption failed/pending
+                c.lastMessage = 'Decrypting...';
+              }
             } catch(e) {}
           }
         }
@@ -354,8 +359,12 @@ export const useChat = (chatId?: string) => {
                   chatId: c._id, 
                   encryptedKeys: c.lastMessageEncryptedKeys || c.encryptedKeys 
                 });
-                c.lastMessage = res.message;
-                c._previewDecrypted = true;
+                if (res._decrypted) {
+                  c.lastMessage = res.message;
+                  c._previewDecrypted = true;
+                } else if (c.encrypted) {
+                  c.lastMessage = 'Decrypting...';
+                }
               } catch(e) {}
             }
           }
@@ -1042,7 +1051,7 @@ export const useChat = (chatId?: string) => {
                   ...c, 
                   lastMessage: (msg.senderId === ownerId) 
                     ? (msg.message && !msg.encrypted ? msg.message : (messagesMapRef.current[msg.chatId]?.find(m => m.tempId === msg.tempId || m._id === msg._id)?.message || 'Message sent'))
-                    : (decrypted._decrypted ? stripHtml(decrypted.message) : (msg.encrypted ? 'Encrypted message' : decrypted.message)),
+                    : (decrypted._decrypted ? stripHtml(decrypted.message) : (msg.encrypted ? 'Decrypting...' : decrypted.message)),
                   lastMessageAt: msg.createdAt, 
                   updatedAt: msg.createdAt,
                   unreadCount: isCurrentlyOpen || msg.senderId === ownerId ? 0 : (c.unreadCount || 0) + 1,

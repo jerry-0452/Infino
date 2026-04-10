@@ -699,7 +699,12 @@ export default function ChatPage() {
                                 <p className="font-black uppercase text-[8px] tracking-widest mb-0.5 opacity-60">
                                   Replying to {replyContext.senderName}
                                 </p>
-                                {replyContext.message || 'Original message'}
+                                {(replyContext.encrypted && !replyContext._decrypted) ? (
+                                  <span className="opacity-50 italic text-[11px] flex items-center gap-2">
+                                    <div className="w-2 h-2 border border-current border-t-transparent rounded-full animate-spin" />
+                                    Decrypting...
+                                  </span>
+                                ) : (replyContext.message || 'Original message')}
                               </button>
                             )}
 
@@ -723,13 +728,17 @@ export default function ChatPage() {
                                     )}
                                     {m.mediaUrl && m.type === 'FILE' && (
                                       <a href={m.mediaUrl.startsWith('/') ? `${import.meta.env.VITE_API_URL}${m.mediaUrl}` : m.mediaUrl} target="_blank" rel="noopener noreferrer" className={cn("flex items-center gap-2 font-bold underline mb-2 break-all", isMe ? "text-blue-100" : "text-blue-500")}>
-                                        <FileText className="w-4 h-4" /> {m.fileName || m.message}
+                                        <FileText className="w-4 h-4" /> {m.fileName || (m.encrypted && !m._decrypted ? 'Decrypting file name...' : m.message)}
                                       </a>
                                     )}
                                     {m.type === 'TEXT' && (
                                       <div 
                                         className="whitespace-pre-wrap break-words rich-text-content" 
-                                        dangerouslySetInnerHTML={{ __html: m.message }} 
+                                        dangerouslySetInnerHTML={{ 
+                                          __html: (m.encrypted && !m._decrypted) 
+                                            ? '<span class="opacity-50 italic text-[12px] flex items-center gap-2"><div class="w-3 h-3 border-2 border-current border-t-transparent rounded-full animate-spin"></div> Decrypting...</span>' 
+                                            : m.message 
+                                        }} 
                                       />
                                     )}
 
