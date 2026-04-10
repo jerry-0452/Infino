@@ -46,7 +46,20 @@ export const getChatsService = async (orgId: string, userId: string) => {
     return { ...chat, unreadCount };
   }));
 
-  return chatsWithCounts;
+  // 3. Deduplicate Direct Chats by member pairs (safety check)
+  const seenPairs = new Set<string>();
+  const deduplicated = chatsWithCounts.filter((chat: any) => {
+    if (chat.type !== 'DIRECT') return true;
+    const pairKey = chat.members
+      .map((m: any) => String(m._id || m))
+      .sort()
+      .join(':');
+    if (seenPairs.has(pairKey)) return false;
+    seenPairs.add(pairKey);
+    return true;
+  });
+
+  return deduplicated;
 };
 
 // ─── CREATE DIRECT CHAT ──────────────────────────────────────

@@ -186,24 +186,23 @@ export const Sidebar = () => {
               return (
                 <div key={project._id} className="relative group/proj">
                   <div
-                    className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl transition-all ${
+                    onClick={() => navigate(`/project/${project._id}`)}
+                    className={cn(
+                      "w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl transition-all cursor-pointer",
                       isActive
                         ? "bg-accent/10 text-accent border border-accent/20"
                         : "text-main/70 hover:bg-accent-hover hover:text-accent transition-colors"
-                    }`}
+                    )}
                   >
-                    <button
-                      onClick={() => navigate(`/project/${project._id}`)}
-                      className="flex flex-1 min-w-0 items-center gap-3 text-left"
-                    >
+                    <div className="flex flex-1 min-w-0 items-center gap-3 text-left">
                       <FolderKanban className={`w-[18px] h-[18px] shrink-0 ${isActive ? 'text-accent' : 'text-muted'}`} />
                       <span className="text-[13px] font-semibold truncate">{project.name}</span>
                       {isActive && <ChevronRight className="w-3.5 h-3.5 text-accent shrink-0 ml-auto" />}
-                    </button>
+                    </div>
 
                     <button
-                      onClick={() => setProjectMenuId(projectMenuId === project._id ? null : project._id)}
-                      className="p-0.5 rounded opacity-0 group-hover/proj:opacity-100 text-muted hover:text-main hover:bg-input transition-all shrink-0"
+                      onClick={(e) => { e.stopPropagation(); setProjectMenuId(projectMenuId === project._id ? null : project._id); }}
+                      className="p-0.5 rounded opacity-0 group-hover/proj:opacity-100 text-muted hover:text-main hover:bg-input transition-all shrink-0 relative z-10"
                     >
                       <MoreHorizontal className="w-3.5 h-3.5" />
                     </button>

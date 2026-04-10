@@ -45,7 +45,6 @@ export default function ProjectBoard() {
   const { id } = useParams();
   const navigate = useNavigate();
   const {
-    fetchProjects,
     projects,
     boards,
     activeBoard,
@@ -150,19 +149,25 @@ export default function ProjectBoard() {
   }, [showCanvasColors]);
 
   useEffect(() => {
-    fetchProjects();
-  }, [fetchProjects]);
-
-  useEffect(() => {
-    if (!id) return;
-    fetchBoards(id);
+    const initProject = async () => {
+      if (!id) return;
+      
+      // Fetch boards first
+      await fetchBoards(id);
+      
+      // The store automatically sets activeBoard in fetchBoards,
+    };
+    
+    initProject();
   }, [id, fetchBoards]);
 
   useEffect(() => {
     if (!id || !activeBoard?._id) return;
+    
     fetchColumns(id, activeBoard._id);
     fetchTickets({ projectId: id, boardId: activeBoard._id });
     if (showHistory) fetchDeletedTickets(id);
+    
     localStorage.setItem('infino-last-project', id);
     localStorage.setItem('infino-last-board', activeBoard._id);
   }, [id, activeBoard?._id, showHistory, fetchColumns, fetchTickets, fetchDeletedTickets]);
@@ -540,20 +545,27 @@ export default function ProjectBoard() {
                 )}
               </aside>
             )}
-            <section className="flex-1 min-w-0 flex flex-col bg-transparent">
+            <section className="flex-1 min-w-0 flex flex-col bg-transparent relative">
               {!activeBoard ? (
-                <div className="flex-1 flex items-center justify-center p-8">
-                  <div className="w-full max-w-xl rounded-[28px] border border-white/10 bg-black/10 backdrop-blur-xl p-8 text-center">
-                    <h2 className="text-2xl font-bold text-white">Add your board</h2>
-                    <p className="mt-2 text-sm text-white/70">This project does not have any board right now. Create one to start adding columns and tickets.</p>
-                    <button
-                      onClick={() => setShowBoardCreator(true)}
-                      className="mt-6 h-11 px-5 rounded-xl bg-white text-slate-900 text-sm font-semibold"
-                    >
-                      <Plus className="w-4 h-4 inline mr-2" />
-                      Create board
-                    </button>
-                  </div>
+                <div className="flex-1 flex items-center justify-center p-8 animate-in fade-in duration-500">
+                  {boards.length === 0 ? (
+                    <div className="w-full max-w-xl rounded-[28px] border border-white/10 bg-black/10 backdrop-blur-xl p-8 text-center animate-in zoom-in-95 duration-300">
+                      <h2 className="text-2xl font-bold text-white uppercase tracking-tight">Add your board</h2>
+                      <p className="mt-2 text-sm text-white/70">This project does not have any board right now. Create one to start adding columns and tickets.</p>
+                      <button
+                        onClick={() => setShowBoardCreator(true)}
+                        className="mt-6 h-11 px-5 rounded-xl bg-white text-slate-900 text-sm font-black uppercase tracking-widest shadow-xl shadow-white/10 hover:scale-105 transition-all"
+                      >
+                        <Plus className="w-4 h-4 inline mr-2" />
+                        Create board
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="flex flex-col items-center gap-4">
+                       <Loader2 className="w-10 h-10 text-white animate-spin opacity-20" />
+                       <p className="text-[10px] font-black text-white uppercase tracking-[0.3em] animate-pulse">Synchronizing Workspace...</p>
+                    </div>
+                  )}
                 </div>
               ) : (
               <>

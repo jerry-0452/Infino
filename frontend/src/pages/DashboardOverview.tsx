@@ -32,54 +32,59 @@ export default function DashboardOverview() {
   const [selectedBoardId, setSelectedBoardId] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
 
+  // Initialize Dashboard Data
   useEffect(() => {
     fetchProjects();
     fetchMetadata();
   }, [fetchProjects, fetchMetadata]);
 
-  // When projects load, pick first
+  // Initial Context Selection (Project -> Board)
   useEffect(() => {
     if (projects.length > 0 && !selectedProjectId) {
-      setSelectedProjectId(projects[0]._id);
+      const firstProject = projects[0];
+      setSelectedProjectId(firstProject._id);
     }
   }, [projects, selectedProjectId]);
 
-  // When project changes, fetch its boards
+  // Board Synchronization
   useEffect(() => {
-    if (selectedProjectId) {
-      fetchBoards(selectedProjectId);
-    }
+    if (!selectedProjectId) return;
+    
+    const syncBoard = async () => {
+      await fetchBoards(selectedProjectId);
+    };
+    syncBoard();
   }, [selectedProjectId, fetchBoards]);
 
-  // When boards load, pick first
+  // Handle Board selection and Column/Ticket fetching
   useEffect(() => {
     const availableBoards = boards.filter(b => b.projectId === selectedProjectId);
+    
+    // Auto-select first board if none selected or invalid
     if (availableBoards.length > 0) {
       if (!selectedBoardId || !availableBoards.some(b => b._id === selectedBoardId)) {
-        setSelectedBoardId(availableBoards[0]._id);
+        const firstBoardId = availableBoards[0]._id;
+        setSelectedBoardId(firstBoardId);
+        return; // Next effect will handle column/ticket fetching
       }
-    } else {
+    } else if (selectedBoardId) {
       setSelectedBoardId('');
     }
-  }, [boards, selectedProjectId, selectedBoardId]);
 
-  // When board changes, fetch its columns
-  useEffect(() => {
+    // If we have a board, fetch its data
     if (selectedProjectId && selectedBoardId) {
       fetchColumns(selectedProjectId, selectedBoardId);
+      
+      const timer = setTimeout(() => {
+        fetchTickets({ 
+          search: searchQuery || undefined,
+          projectId: selectedProjectId,
+          boardId: selectedBoardId
+        });
+      }, 300);
+      return () => clearTimeout(timer);
     }
-  }, [selectedProjectId, selectedBoardId, fetchColumns]);
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      fetchTickets({ 
-        search: searchQuery || undefined,
-        projectId: selectedProjectId || undefined,
-        boardId: selectedBoardId || undefined
-      });
-    }, 400);
-    return () => clearTimeout(timer);
-  }, [searchQuery, selectedProjectId, selectedBoardId, fetchTickets]);
+  }, [selectedProjectId, selectedBoardId, boards, searchQuery, fetchColumns, fetchTickets]);
 
   useEffect(() => {
     if (!selectedBoardId) return;
@@ -166,7 +171,7 @@ export default function DashboardOverview() {
                <div className="flex items-center gap-3">
                   <button
                      onClick={() => setProjectModal(true)}
-                     className="h-9 px-4 bg-input border border-main text-main rounded-md text-sm font-semibold hover:bg-main transition flex items-center gap-2"
+                     className="h-9 px-4 bg-input border border-main text-main rounded-md text-sm font-semibold hover:bg-white/5 transition flex items-center gap-2"
                   >
                      <Plus className="w-4 h-4" /> 
                      New Project

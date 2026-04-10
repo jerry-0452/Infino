@@ -206,6 +206,35 @@ export class ChatDB {
     });
   }
 
+  async syncChats(serverChats: any[], ownerId: string) {
+    await this.init();
+    const serverIds = new Set(serverChats.map(c => String(c._id)));
+    
+    return new Promise<void>((resolve, reject) => {
+      const transaction = this.db!.transaction(['chats'], 'readwrite');
+      const store = transaction.objectStore('chats');
+      const index = store.index('ownerId');
+      const getReq = index.getAll(ownerId);
+
+      getReq.onsuccess = () => {
+        const localChats = getReq.result || [];
+        // Delete orphans
+        localChats.forEach((lc: any) => {
+          if (!serverIds.has(String(lc._id))) {
+            store.delete(lc.localKey);
+          }
+        });
+        // Put newest
+        serverChats.forEach(c => {
+          store.put({ ...c, ownerId, localKey: `${ownerId}_${c._id}` });
+        });
+      };
+
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = (e: any) => reject(e.target.error);
+    });
+  }
+
   async removeChat(chatId: string, ownerId: string) {
     await this.init();
     return new Promise<void>((resolve) => {

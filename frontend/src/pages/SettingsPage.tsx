@@ -519,13 +519,17 @@ export default function SettingsPage() {
                       </div>
                       <div className="p-4 space-y-2">
                         {priorities.map((p) => (
-                          <div key={p._id} className="group flex items-center justify-between p-3 bg-main/50 border border-main rounded-xl hover:border-amber-500/30 transition-all">
-                            <span className="text-sm font-semibold text-main">{p.label}</span>
+                          <div key={p._id} className="group flex items-center justify-between p-3.5 bg-input/40 border-l-4 border-l-amber-500 border-main rounded-xl hover:bg-input hover:shadow-lg hover:shadow-amber-500/5 transition-all animate-in fade-in slide-in-from-left-2 duration-300">
+                            <div className="flex items-center gap-3">
+                               <div className="w-1.5 h-1.5 rounded-full bg-amber-500 shadow-[0_0_8px_rgba(245,158,11,0.5)]" />
+                               <span className="text-sm font-black text-main tracking-tight uppercase">{p.label}</span>
+                            </div>
                             <button
                               onClick={() => deleteMetadata(p._id)}
-                              className="p-1.5 text-muted hover:text-red-500 transition-colors opacity-0 group-hover:opacity-100"
+                              className="p-2 text-muted/40 hover:text-red-500 hover:bg-red-500/10 rounded-lg transition-all opacity-0 group-hover:opacity-100"
+                              title="Delete Priority"
                             >
-                              <Trash2 className="w-4 h-4" />
+                              <Trash2 className="w-3.5 h-3.5" />
                             </button>
                           </div>
                         ))}
@@ -541,13 +545,17 @@ export default function SettingsPage() {
                       </div>
                       <div className="p-4 space-y-2">
                         {scopes.map((s) => (
-                          <div key={s._id} className="group flex items-center justify-between p-3 bg-main/50 border border-main rounded-xl hover:border-blue-500/30 transition-all">
-                            <span className="text-sm font-semibold text-main">{s.label}</span>
+                          <div key={s._id} className="group flex items-center justify-between p-3.5 bg-input/40 border-l-4 border-l-blue-500 border-main rounded-xl hover:bg-input hover:shadow-lg hover:shadow-blue-500/5 transition-all animate-in fade-in slide-in-from-right-2 duration-300">
+                             <div className="flex items-center gap-3">
+                               <div className="w-1.5 h-1.5 rounded-full bg-blue-500 shadow-[0_0_8px_rgba(59,130,246,0.5)]" />
+                               <span className="text-sm font-black text-main tracking-tight uppercase">{s.label}</span>
+                             </div>
                             <button
                               onClick={() => deleteMetadata(s._id)}
-                              className="p-1.5 text-muted hover:text-red-500 transition-colors opacity-0 group-hover:opacity-100"
+                              className="p-2 text-muted/40 hover:text-red-500 hover:bg-red-500/10 rounded-lg transition-all opacity-0 group-hover:opacity-100"
+                              title="Delete Scope"
                             >
-                              <Trash2 className="w-4 h-4" />
+                              <Trash2 className="w-3.5 h-3.5" />
                             </button>
                           </div>
                         ))}

@@ -596,7 +596,7 @@ export default function ChatPage() {
                 </div>
                 <div className="flex items-center gap-3">
                   {selectedChat?.type === 'GROUP' && (
-                    <button onClick={() => setShowGroupInfo(!showGroupInfo)} className="flex items-center gap-2 px-5 h-[40px] bg-secondary hover:bg-main border border-main rounded-xl text-[10px] font-black uppercase text-main transition-all active:scale-95">
+                    <button onClick={() => setShowGroupInfo(!showGroupInfo)} className="flex items-center gap-2 px-5 h-[40px] bg-secondary hover:bg-white/5 border border-main rounded-xl text-[10px] font-black uppercase text-main transition-all active:scale-95">
                       <UsersIcon className="w-4 h-4 text-blue-500" /> Info
                     </button>
                   )}
@@ -708,19 +708,19 @@ export default function ChatPage() {
                                       'absolute top-0 flex items-center gap-0.5 p-1 bg-card border border-main rounded-xl shadow-theme opacity-0 group-hover/msg:opacity-100 transition-all -translate-y-1/2 z-10',
                                       isMe ? 'right-full mr-3' : 'left-full ml-3'
                                     )}>
-                                      <button onClick={() => setReplyTo(m)} className="p-2 text-muted hover:text-blue-500 hover:bg-main rounded-lg transition-all" title="Reply"><Reply className="w-4 h-4" /></button>
-                                      <button onClick={() => copyToClipboard(m.message || m.mediaUrl)} className="p-2 text-muted hover:text-emerald-500 hover:bg-main rounded-lg transition-all" title="Copy"><Copy className="w-4 h-4" /></button>
+                                      <button onClick={() => setReplyTo(m)} className="p-2 text-muted hover:text-blue-500 hover:bg-white/5 rounded-lg transition-all" title="Reply"><Reply className="w-4 h-4" /></button>
+                                      <button onClick={() => copyToClipboard(m.message || m.mediaUrl)} className="p-2 text-muted hover:text-emerald-500 hover:bg-white/5 rounded-lg transition-all" title="Copy"><Copy className="w-4 h-4" /></button>
                                       {m.mediaUrl && (
                                         <button 
                                           onClick={() => handleDownload(m.mediaUrl.startsWith('/') ? `${import.meta.env.VITE_API_URL}${m.mediaUrl}` : m.mediaUrl, m.fileName || 'file')}
-                                          className="p-2 text-muted hover:text-blue-500 hover:bg-main rounded-lg transition-all" 
+                                          className="p-2 text-muted hover:text-blue-500 hover:bg-white/5 rounded-lg transition-all" 
                                           title="Download"
                                         >
                                           <Download className="w-4 h-4" />
                                         </button>
                                       )}
-                                      {isMe && m.type === 'TEXT' && <button onClick={() => setEditingMsg(m)} className="p-2 text-muted hover:text-amber-500 hover:bg-main rounded-lg transition-all" title="Edit"><Edit2 className="w-4 h-4" /></button>}
-                                      {isMe && <button onClick={() => setConfirmDelete(m._id)} className="p-2 text-muted hover:text-red-500 hover:bg-main rounded-lg transition-all" title="Delete"><Trash2 className="w-4 h-4" /></button>}
+                                      {isMe && m.type === 'TEXT' && <button onClick={() => setEditingMsg(m)} className="p-2 text-muted hover:text-amber-500 hover:bg-white/5 rounded-lg transition-all" title="Edit"><Edit2 className="w-4 h-4" /></button>}
+                                      {isMe && <button onClick={() => setConfirmDelete(m._id)} className="p-2 text-muted hover:text-red-500 hover:bg-white/5 rounded-lg transition-all" title="Delete"><Trash2 className="w-4 h-4" /></button>}
                                     </div>
                                   </>
                                 )}
@@ -808,42 +808,42 @@ export default function ChatPage() {
                       <div className="flex items-center gap-1.5 px-4 pt-3 border-b border-main/30 pb-2">
                         <button 
                           onClick={() => editor?.chain().focus().toggleBold().run()} 
-                          className={cn("p-1.5 rounded-lg transition-all", editor?.isActive('bold') ? "bg-blue-500 text-white shadow-lg" : "text-muted hover:text-main hover:bg-main")}
+                          className={cn("p-1.5 rounded-lg transition-all", editor?.isActive('bold') ? "bg-blue-500 text-white shadow-lg" : "text-muted hover:text-main hover:bg-white/5")}
                           title="Bold"
                         >
                           <Baseline className="w-3.5 h-3.5" />
                         </button>
                         <button 
                           onClick={() => editor?.chain().focus().toggleStrike().run()} 
-                          className={cn("p-1.5 rounded-lg transition-all", editor?.isActive('strike') ? "bg-blue-500 text-white shadow-lg" : "text-muted hover:text-main hover:bg-main")}
+                          className={cn("p-1.5 rounded-lg transition-all", editor?.isActive('strike') ? "bg-blue-500 text-white shadow-lg" : "text-muted hover:text-main hover:bg-white/5")}
                           title="Strikethrough"
                         >
                           <Strikethrough className="w-3.5 h-3.5" />
                         </button>
                         <button 
                           onClick={() => editor?.chain().focus().toggleHeading({ level: 1 }).run()} 
-                          className={cn("p-1.5 rounded-lg transition-all", editor?.isActive('heading', { level: 1 }) ? "bg-blue-500 text-white shadow-lg" : "text-muted hover:text-main hover:bg-main")}
+                          className={cn("p-1.5 rounded-lg transition-all", editor?.isActive('heading', { level: 1 }) ? "bg-blue-500 text-white shadow-lg" : "text-muted hover:text-main hover:bg-white/5")}
                           title="Heading Large"
                         >
                           <Heading1 className="w-3.5 h-3.5" />
                         </button>
                         <button 
                           onClick={() => editor?.chain().focus().toggleHeading({ level: 2 }).run()} 
-                          className={cn("p-1.5 rounded-lg transition-all", editor?.isActive('heading', { level: 2 }) ? "bg-blue-500 text-white shadow-lg" : "text-muted hover:text-main hover:bg-main")}
+                          className={cn("p-1.5 rounded-lg transition-all", editor?.isActive('heading', { level: 2 }) ? "bg-blue-500 text-white shadow-lg" : "text-muted hover:text-main hover:bg-white/5")}
                           title="Heading Medium"
                         >
                           <Heading2 className="w-3.5 h-3.5" />
                         </button>
                         <button 
                           onClick={() => editor?.chain().focus().toggleUnderline().run()} 
-                          className={cn("p-1.5 rounded-lg transition-all", editor?.isActive('underline') ? "bg-blue-500 text-white shadow-lg" : "text-muted hover:text-main hover:bg-main")}
+                          className={cn("p-1.5 rounded-lg transition-all", editor?.isActive('underline') ? "bg-blue-500 text-white shadow-lg" : "text-muted hover:text-main hover:bg-white/5")}
                           title="Underline"
                         >
                           <Type className="w-3.5 h-3.5" />
                         </button>
                         <button 
                           onClick={() => editor?.chain().focus().toggleHighlight().run()} 
-                          className={cn("p-1.5 rounded-lg transition-all", editor?.isActive('highlight') ? "bg-blue-500 text-white shadow-lg" : "text-muted hover:text-main hover:bg-main")}
+                          className={cn("p-1.5 rounded-lg transition-all", editor?.isActive('highlight') ? "bg-blue-500 text-white shadow-lg" : "text-muted hover:text-main hover:bg-white/5")}
                           title="Highlight"
                         >
                           <Edit2 className="w-3.5 h-3.5 scale-75" />
@@ -867,7 +867,7 @@ export default function ChatPage() {
                             onClick={() => setShowEmoji(!showEmoji)} 
                             className={cn(
                               "p-1.5 rounded-lg transition-all transform active:scale-90", 
-                              showEmoji ? "bg-amber-500 text-white shadow-lg shadow-amber-500/40 scale-110 -rotate-6" : "text-muted hover:text-main hover:bg-main"
+                              showEmoji ? "bg-amber-500 text-white shadow-lg shadow-amber-500/40 scale-110 -rotate-6" : "text-muted hover:text-main hover:bg-white/5"
                             )}
                             title="Emojis"
                           >
@@ -1032,7 +1032,7 @@ function ChatListItem({ chat, isSelected, isMuted, onClick, toggleMute, getChatN
       onContextMenu={(e) => { e.preventDefault(); setShowCtx(true); }}
       className={cn(
         'group px-4 py-3 rounded-2xl flex items-center gap-4 cursor-pointer transition-all border border-transparent mb-0.5 relative',
-        isSelected ? 'bg-blue-500/5 border-blue-500/20 shadow-sm' : 'hover:bg-main opacity-80 hover:opacity-100'
+        isSelected ? 'bg-blue-500/5 border-blue-500/20 shadow-sm' : 'hover:bg-white/5 opacity-80 hover:opacity-100'
       )}
     >
       <div className="w-11 h-11 rounded-xl overflow-hidden shrink-0 border border-main shadow-sm relative">
@@ -1199,7 +1199,7 @@ function GroupInfoPanel({ chat, user, orgUsers, isAdmin, onClose, onExitGroup, o
               const memberIsAdmin = String(chat?.admin) === String(memberId);
 
               return (
-                <div key={memberId} className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-main transition-all group">
+                <div key={memberId} className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-white/5 transition-all group">
                   <div className="w-9 h-9 rounded-lg overflow-hidden border border-main bg-card shrink-0 shadow-sm">
                     <img 
                       src={resolveAvatar(member.avatarUrl, member.firstName)} 

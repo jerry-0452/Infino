@@ -182,7 +182,7 @@ export default function SprintPlanningPage() {
                  <button 
                   onClick={() => handleCreateAndStart(false)}
                   disabled={isSubmitting || (!activeProject && !isGlobal) || !sprintName}
-                  className="h-11 px-8 rounded-xl border border-main bg-input text-muted hover:text-main hover:bg-main transition-all font-black text-[9px] uppercase tracking-[0.2em] disabled:opacity-30"
+                  className="h-11 px-8 rounded-xl border border-main bg-input text-muted hover:text-main hover:bg-white/5 transition-all font-black text-[9px] uppercase tracking-[0.2em] disabled:opacity-30"
                  >
                     Save as Draft
                  </button>

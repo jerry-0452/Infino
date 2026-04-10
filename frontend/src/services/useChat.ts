@@ -11,7 +11,9 @@ import {
   encryptGroupMessage,
   decryptGroupMessage,
   decryptGroupKey,
-  rotateGroupKey
+  rotateGroupKey,
+  maskKeyForStorage,
+  unmaskKeyFromStorage
 } from './crypto';
 
 const MAX_WORDS = 10000;
@@ -61,11 +63,25 @@ export const useChat = (chatId?: string) => {
     if (!ownerId) return;
     const initKeys = async () => {
       try {
-        let privKey = await chatDb.getPrivateKey(ownerId);
+        const storedKey = await chatDb.getPrivateKey(ownerId);
+        let privKey: string | null = null;
+        
+        if (storedKey) {
+          // Try to unmask. If it fails, assume it's a legacy plain-text key
+          privKey = await unmaskKeyFromStorage(storedKey, ownerId);
+          if (!privKey) {
+            console.log('[E2E] Legacy key found, migrating to masked storage...');
+            privKey = storedKey;
+            const masked = await maskKeyForStorage(privKey, ownerId);
+            await chatDb.savePrivateKey(ownerId, masked);
+          }
+        }
+
         if (!privKey) {
           const keyPair = await generateKeyPair();
           privKey = keyPair.privateKey;
-          await chatDb.savePrivateKey(ownerId, privKey);
+          const masked = await maskKeyForStorage(privKey, ownerId);
+          await chatDb.savePrivateKey(ownerId, masked);
           await api.put('/keys/public-key', { publicKey: keyPair.publicKey });
           publicKeyRef.current = keyPair.publicKey;
         } else {
@@ -155,23 +171,48 @@ export const useChat = (chatId?: string) => {
       // 1. Load from Local DB immediately
       const localChats = await chatDb.getChats(ownerId);
       const deletedIds = await chatDb.getDeletedChatIds(ownerId);
-      const filtered = localChats.filter(c => !deletedIds.includes(c._id));
-      if (filtered.length > 0) setChats(filtered);
+      
+      const deduplicate = (list: any[]) => {
+        const seen = new Map();
+        return list.filter(c => {
+          if (!c || deletedIds.includes(c._id)) return false;
+          
+          let key = c._id;
+          if (c.type === 'DIRECT') {
+            key = (c.members || [])
+              .map((m: any) => String(m._id || m))
+              .sort()
+              .join(':');
+          }
+          
+          const existing = seen.get(key);
+          const currentTs = new Date(c.lastMessageAt || c.updatedAt || 0).getTime();
+          const existingTs = existing ? new Date(existing.lastMessageAt || existing.updatedAt || 0).getTime() : -1;
+          
+          if (currentTs > existingTs) {
+            seen.set(key, c);
+            return true;
+          }
+          return false;
+        }).sort((a, b) => {
+          const tA = new Date(a.lastMessageAt || a.updatedAt || 0).getTime();
+          const tB = new Date(b.lastMessageAt || b.updatedAt || 0).getTime();
+          return tB - tA;
+        });
+      };
+
+      const filteredLocal = deduplicate(localChats);
+      // Always set state to prevent "ghost" chats after deletion
+      setChats(filteredLocal);
 
       // 2. Only fetch from server if we have a valid orgId
       if (!orgId) return;
 
       const res: any = await api.get(`/chats?organizationId=${orgId}`);
       if (res.success) {
-        const serverChats = (res.data || [])
-          .filter((c: any) => c && !deletedIds.includes(c._id))
-          .sort((a: any, b: any) => {
-            const tA = new Date(a.lastMessageAt || a.updatedAt || 0).getTime();
-            const tB = new Date(b.lastMessageAt || b.updatedAt || 0).getTime();
-            return tB - tA;
-          });
-        setChats(serverChats);
-        await chatDb.saveChats(res.data || [], ownerId);
+        const serverSync = deduplicate(res.data || []);
+        setChats(serverSync);
+        await chatDb.syncChats(res.data || [], ownerId);
       }
     } catch (err) {
       console.error('Fetch chats failed', err);
@@ -822,23 +863,35 @@ export const useChat = (chatId?: string) => {
       // Update chat list and persist it
       setChats(prev => {
         const isCurrentlyOpen = msg.chatId === chatId;
-        const updated = prev.map(c =>
-          c._id === msg.chatId
-            ? { 
-                ...c, 
-                lastMessage: decrypted.encrypted && !decrypted._decrypted ? 'Encrypted message' : (msg.type === 'TEXT' ? decrypted.message : `Sent ${msg.type.toLowerCase()}`), 
-                lastMessageAt: msg.createdAt, 
-                updatedAt: msg.createdAt,
-                unreadCount: isCurrentlyOpen || msg.senderId === ownerId ? 0 : (c.unreadCount || 0) + 1
-              }
-            : c
-        ).sort((a, b) => {
+        const exists = prev.some(c => c._id === msg.chatId);
+        
+        let newList;
+        if (exists) {
+          newList = prev.map(c =>
+            c._id === msg.chatId
+              ? { 
+                  ...c, 
+                  lastMessage: decrypted.encrypted && !decrypted._decrypted ? 'Encrypted message' : (msg.type === 'TEXT' ? decrypted.message : `Sent ${msg.type.toLowerCase()}`), 
+                  lastMessageAt: msg.createdAt, 
+                  updatedAt: msg.createdAt,
+                  unreadCount: isCurrentlyOpen || msg.senderId === ownerId ? 0 : (c.unreadCount || 0) + 1
+                }
+              : c
+          );
+        } else {
+          // If it doesn't exist (e.g. first message in a new chat), we need to fetch the full chat object
+          // For now, we'll trigger a fetchChats to be safe, but we can also optimistically update
+          fetchChats();
+          return prev;
+        }
+
+        const sorted = newList.sort((a, b) => {
           const tA = new Date(a.lastMessageAt || a.updatedAt || 0).getTime();
           const tB = new Date(b.lastMessageAt || b.updatedAt || 0).getTime();
           return tB - tA;
         });
-        chatDb.saveChats(updated, ownerId);
-        return updated;
+        chatDb.saveChats(sorted, ownerId);
+        return sorted;
       });
     };
 

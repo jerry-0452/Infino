@@ -12,6 +12,9 @@ const AES_ALGORITHM = 'AES-GCM';
 const AES_KEY_LENGTH = 256;
 const IV_LENGTH = 12;
 
+// Salt for local storage obfuscation (Derived from userId later)
+const STORAGE_SALT = 'infino_system_v1_secure_salt';
+
 // ─── HELPERS: ArrayBuffer ↔ Base64 ─────────────────────────────
 function arrayBufferToBase64(buffer: ArrayBuffer): string {
   const bytes = new Uint8Array(buffer);
@@ -259,4 +262,86 @@ export async function rotateGroupKey(
   );
 
   return { newGroupKeyBase64, encryptedKeysForMembers };
+}
+
+// ─── LOCAL STORAGE OBFUSCATION ──────────────────────────────────
+// Mask raw private keys before saving to IndexedDB to avoid disclosure
+export async function maskKeyForStorage(rawKeyBase64: string, userId: string): Promise<string> {
+  const encoder = new TextEncoder();
+  const keyMaterial = await crypto.subtle.importKey(
+    'raw',
+    encoder.encode(userId + STORAGE_SALT),
+    { name: 'PBKDF2' },
+    false,
+    ['deriveKey']
+  );
+  const derivedKey = await crypto.subtle.deriveKey(
+    {
+      name: 'PBKDF2',
+      salt: encoder.encode('infino_static_salt'),
+      iterations: 1000,
+      hash: 'SHA-256'
+    },
+    keyMaterial,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['encrypt', 'decrypt']
+  );
+
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const encrypted = await crypto.subtle.encrypt(
+    { name: 'AES-GCM', iv },
+    derivedKey,
+    encoder.encode(rawKeyBase64)
+  );
+
+  const combined = new Uint8Array(iv.length + encrypted.byteLength);
+  combined.set(iv);
+  combined.set(new Uint8Array(encrypted), iv.length);
+
+  return arrayBufferToBase64(combined.buffer);
+}
+
+export async function unmaskKeyFromStorage(maskedKeyBase64: string, userId: string): Promise<string | null> {
+  try {
+    const encoder = new TextEncoder();
+    const decoder = new TextDecoder();
+    const combined = new Uint8Array(base64ToArrayBuffer(maskedKeyBase64));
+    
+    if (combined.length < 13) return null;
+
+    const iv = combined.slice(0, 12);
+    const encryptedData = combined.slice(12);
+
+    const keyMaterial = await crypto.subtle.importKey(
+      'raw',
+      encoder.encode(userId + STORAGE_SALT),
+      { name: 'PBKDF2' },
+      false,
+      ['deriveKey']
+    );
+    const derivedKey = await crypto.subtle.deriveKey(
+      {
+        name: 'PBKDF2',
+        salt: encoder.encode('infino_static_salt'),
+        iterations: 1000,
+        hash: 'SHA-256'
+      },
+      keyMaterial,
+      { name: 'AES-GCM', length: 256 },
+      false,
+      ['encrypt', 'decrypt']
+    );
+
+    const decrypted = await crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv },
+      derivedKey,
+      encryptedData
+    );
+
+    return decoder.decode(decrypted);
+  } catch (err) {
+    console.error('Failed to unmask key:', err);
+    return null;
+  }
 }
