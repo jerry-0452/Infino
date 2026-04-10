@@ -3,7 +3,6 @@ import { useAuthStore } from './store/authStore';
 import { useUIStore } from './store/uiStore';
 import { useEffect, Suspense, lazy, type ReactElement } from 'react';
 import { getMyOrganizations } from './services/organization.service';
-import { getSocket } from './services/socket';
 import { CreateProjectModal } from './modules/project/CreateProjectModal';
 import { CreateTicketModal } from './modules/ticket/CreateTicketModal';
 
@@ -89,7 +88,7 @@ import { useToastStore } from './store/toastStore';
 import { useMetadataStore } from './store/metadataStore';
 
 export default function App() {
-  const { loading, token, user, currentOrg, setOrg } = useAuthStore();
+  const { loading, token, currentOrg, setOrg } = useAuthStore();
   const { theme, isProjectModalOpen, setProjectModal, isTicketModalOpen, setTicketModal } = useUIStore();
   const { fetchMembers, fetchMetadata } = useMetadataStore();
   const { toasts: notificationToasts, removeToast: removeNotificationToast } = useNotificationSocket();
@@ -141,42 +140,6 @@ export default function App() {
     }
   }, [token, currentOrg, setOrg]);
 
-  // Global Chat Notifications
-  useEffect(() => {
-    if (!token) return;
-    const socket = getSocket();
-    
-    const handleGlobalMessage = (msg: any) => {
-      // Don't notify if message is from self
-      if (msg.senderId === user?._id) return;
-      
-      // Don't notify if user is already on the chat page and the tab is visible
-      const isChatPage = window.location.hash.includes('/chats');
-      const isVisible = document.visibilityState === 'visible';
-      
-      if (isChatPage && isVisible) return;
-      
-      const { addToast } = useToastStore.getState();
-      addToast({
-        title: `New Message from ${msg.senderName}`,
-        message: msg.message || 'Sent an attachment',
-        type: 'info'
-      });
-
-      // Show Browser Notification if tab is hidden
-      if (!isVisible && Notification.permission === 'granted') {
-        new Notification(`New Message from ${msg.senderName}`, {
-          body: msg.message || 'Sent an attachment',
-          icon: '/logo.png', // Fallback icon
-        });
-      }
-    };
-
-    socket.on('chat:message', handleGlobalMessage);
-    return () => {
-      socket.off('chat:message', handleGlobalMessage);
-    };
-  }, [token, user]);
 
   if (loading) return <FallbackLoader />;
 

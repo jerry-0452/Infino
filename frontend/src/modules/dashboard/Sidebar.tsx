@@ -11,6 +11,7 @@ import type { ThemeType } from '../../store/uiStore';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { ConfirmationModal } from '../../components/common/ConfirmationModal';
 import { cn } from '../../utils/cn';
+import { useChat } from '../../services/useChat';
 
 export const Sidebar = () => {
   const navigate = useNavigate();
@@ -18,6 +19,9 @@ export const Sidebar = () => {
   const { currentOrg, logout, user } = useAuthStore();
   const { projects, deleteProject, updateProjectRemote } = useProjectStore();
   const { theme, setTheme, setProjectModal, isSidebarCollapsed, setSidebarCollapsed } = useUIStore();
+  
+  const { totalUnreadCount } = useChat();
+
   const [showThemePicker, setShowThemePicker] = useState(false);
   const [projectMenuId, setProjectMenuId] = useState<string | null>(null);
   const [editingProjectId, setEditingProjectId] = useState<string | null>(null);
@@ -101,7 +105,19 @@ export const Sidebar = () => {
                   }`}
                 >
                   <item.icon className={`w-[18px] h-[18px] shrink-0 ${isActive ? 'text-accent' : 'text-muted'}`} />
-                  {!isSidebarCollapsed && <span className="text-[13px] font-semibold">{item.label}</span>}
+                  {!isSidebarCollapsed && (
+                    <div className="flex-1 flex items-center justify-between min-w-0">
+                      <span className="text-[13px] font-semibold">{item.label}</span>
+                      {item.label === 'Chat' && totalUnreadCount > 0 && (
+                        <span className="bg-red-500 text-white text-[9px] px-1.5 py-0.5 rounded-full font-black min-w-[18px] text-center shadow-lg shadow-red-500/20">
+                          {totalUnreadCount > 99 ? '99+' : totalUnreadCount}
+                        </span>
+                      )}
+                    </div>
+                  )}
+                  {isSidebarCollapsed && item.label === 'Chat' && totalUnreadCount > 0 && (
+                    <div className="absolute top-1.5 right-1.5 w-2 h-2 bg-red-500 rounded-full border-2 border-sidebar" />
+                  )}
                 </button>
               );
             })}

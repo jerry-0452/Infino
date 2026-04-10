@@ -307,6 +307,7 @@ export const initSocket = (server: HttpServer) => {
         lastMessageReadBy: [senderId],
         lastMessageAt: savedDoc.createdAt,
         lastMessageIv: newMessage.iv,
+        lastMessageEncryptedKeys: newMessage.encryptedKeys,
         deletedFor: [],
         updatedAt: new Date()
       });

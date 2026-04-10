@@ -3,6 +3,7 @@ import { getSocket } from './socket';
 import { chatDb } from './chatDb';
 import api from './api';
 import { useAuthStore } from '../store/authStore';
+import { useChatStore } from '../store/chatStore';
 import { v4 as uuidv4 } from 'uuid';
 import {
   generateKeyPair,
@@ -20,14 +21,18 @@ import {
   decryptAES
 } from './crypto';
 
-const MAX_WORDS = 10000;
+const MAX_WORDS = 5000;
 const TYPING_DEBOUNCE_MS = 300;
 const TYPING_STOP_DELAY_MS = 1500;
 
 export const useChat = (chatId?: string) => {
   const [messagesMap, setMessagesMap] = useState<Record<string, any[]>>({});
   const messages = chatId ? (messagesMap[chatId] || []) : [];
-  const [chats, setChats] = useState<any[]>([]);
+  
+  const { chats, setChats, totalUnreadCount } = useChatStore();
+
+  const chatsRef = useRef<any[]>([]);
+  useEffect(() => { chatsRef.current = chats; }, [chats]);
   const [loading, setLoading] = useState(false);
   const [typingUsers, setTypingUsers] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -46,12 +51,6 @@ export const useChat = (chatId?: string) => {
   const publicKeyRef = useRef<string | null>(null);
   const publicKeyCacheRef = useRef<Map<string, string>>(new Map());
   const groupKeyCacheRef = useRef<Map<string, string>>(new Map());
-  const chatsRef = useRef<any[]>([]);
-
-  // Keep chatsRef in sync with state for use in callbacks without triggering re-runs
-  useEffect(() => {
-    chatsRef.current = chats;
-  }, [chats]);
 
   // Helper to update messages for a specific chat
   const updateChatMessages = useCallback((cid: string, updater: (prev: any[]) => any[]) => {
@@ -203,7 +202,12 @@ export const useChat = (chatId?: string) => {
 
       // 1. Decrypt main message
       if (msg.encryptedKeys) {
-        const myEncKey = msg.encryptedKeys[ownerId] || (msg.encryptedKeys instanceof Map ? msg.encryptedKeys.get(ownerId) : null);
+        // Robust key lookup: try direct index, String index, and Map.get if available
+        const keys = msg.encryptedKeys;
+        const myEncKey = keys[ownerId] || 
+                         keys[String(ownerId)] || 
+                         (typeof keys.get === 'function' ? (keys.get(ownerId) || keys.get(String(ownerId))) : null);
+                         
         if (myEncKey) {
           plaintext = await decryptMessage(msg.message, msg.iv, myEncKey, privateKeyRef.current);
           decrypted = true;
@@ -299,8 +303,14 @@ export const useChat = (chatId?: string) => {
         for (const c of filteredLocal) {
           if (c.lastMessage && c.lastMessageIv && !c._previewDecrypted) {
             try {
-              // Try to decrypt preview (simplified approach)
-              const res = await decryptMsg({ message: c.lastMessage, iv: c.lastMessageIv, encrypted: true, chatId: c._id, encryptedKeys: c.encryptedKeys });
+              // Try to decrypt preview using stored IV and Keys
+              const res = await decryptMsg({ 
+                message: c.lastMessage, 
+                iv: c.lastMessageIv, 
+                encrypted: true, 
+                chatId: c._id, 
+                encryptedKeys: c.lastMessageEncryptedKeys || c.encryptedKeys 
+              });
               c.lastMessage = res.message;
               c._previewDecrypted = true;
             } catch(e) {}
@@ -321,7 +331,13 @@ export const useChat = (chatId?: string) => {
           for (const c of serverSync) {
             if (c.lastMessage && c.lastMessageIv && !c._previewDecrypted) {
               try {
-                const res = await decryptMsg({ message: c.lastMessage, iv: c.lastMessageIv, encrypted: true, chatId: c._id, encryptedKeys: c.encryptedKeys });
+                const res = await decryptMsg({ 
+                  message: c.lastMessage, 
+                  iv: c.lastMessageIv, 
+                  encrypted: true, 
+                  chatId: c._id, 
+                  encryptedKeys: c.lastMessageEncryptedKeys || c.encryptedKeys 
+                });
                 c.lastMessage = res.message;
                 c._previewDecrypted = true;
               } catch(e) {}
@@ -341,13 +357,12 @@ export const useChat = (chatId?: string) => {
   const fetchMessages = useCallback(async (cid: string) => {
     if (!ownerId) return;
     
+    // Check if we already have these messages and stay silent to avoid flicker
+    const existing = messagesMap[cid] || [];
+    if (existing.length === 0) setLoading(true);
+    
     // Check local first
     const localMsgs = await chatDb.getMessages(cid, ownerId);
-    
-    // Only show full loader if we have NO cached messages for this chat
-    if (localMsgs.length === 0) {
-      setLoading(true);
-    }
     
     // Load local into state immediately if it's the current chat
     updateChatMessages(cid, prev => {
@@ -936,7 +951,12 @@ export const useChat = (chatId?: string) => {
         socket.emit('chat:leave', chatId);
       }
     };
-  }, [chatId, socket, ownerId, fetchMessages]); // MINIMAL dependencies
+  }, [chatId, socket, ownerId, fetchMessages]);
+
+  const currentChatIdRef = useRef<string | undefined>(chatId);
+  useEffect(() => {
+    currentChatIdRef.current = chatId;
+  }, [chatId]);
 
   // ─── Socket Event Listeners ───────────────────────────
   useEffect(() => {
@@ -955,7 +975,13 @@ export const useChat = (chatId?: string) => {
         if (exists) {
           // If sender, update the optimistic message with the real ID and metadata
           if (msg.senderId === ownerId) {
-            return prev.map(m => (m.tempId === msg.tempId) ? { ...m, ...decrypted } : m);
+            return prev.map(m => (m.tempId === msg.tempId) ? { 
+              ...m, 
+              ...decrypted, 
+              // ALWAYS preserve local plaintext if the broadcast decryption failed
+              message: decrypted._decrypted ? decrypted.message : m.message,
+              _decrypted: true // We know it's plaintext because we sent it
+            } : m);
           }
           return prev;
         }
@@ -972,29 +998,48 @@ export const useChat = (chatId?: string) => {
 
       if (msg.chatId === chatId && msg.senderId !== ownerId && document.visibilityState === 'visible') {
         socket.emit('chat:read', { chatId, userId: ownerId });
+      } else if (msg.senderId !== ownerId) {
+        // System Notification for hidden tab or background chat
+        const isVisible = document.visibilityState === 'visible';
+        const isCurrentChat = msg.chatId === currentChatIdRef.current;
+        
+        if (!chatId && (!isVisible || !isCurrentChat)) {
+          if ('Notification' in window && Notification.permission === 'granted') {
+            new Notification(`Message from ${msg.senderName}`, {
+              body: decrypted.message || (msg.type === 'TEXT' ? 'Sent a message' : `Sent ${msg.type.toLowerCase()}`),
+              icon: '/logo.png',
+              tag: msg.chatId // Group notifications by chat
+            });
+          }
+        }
       }
       // Update chat list
       // Update chat list and persist it
       setChats(prev => {
-        const isCurrentlyOpen = msg.chatId === chatId;
+        const isCurrentlyOpen = msg.chatId === currentChatIdRef.current;
         const exists = prev.some(c => c._id === msg.chatId);
         
+        // If it's the active chat, reset unread count immediately
+        if (isCurrentlyOpen && msg.senderId !== ownerId) {
+          socket.emit('chat:read', { chatId: msg.chatId, userId: ownerId });
+        }
+
         let newList;
         if (exists) {
           newList = prev.map(c =>
             c._id === msg.chatId
               ? { 
                   ...c, 
-                  lastMessage: decrypted.encrypted && !decrypted._decrypted ? 'Encrypted message' : (msg.type === 'TEXT' ? decrypted.message : `Sent ${msg.type.toLowerCase()}`), 
+                  lastMessage: (decrypted.encrypted && !decrypted._decrypted) ? 'Encrypted message' : (msg.type === 'TEXT' ? decrypted.message : `Sent ${msg.type.toLowerCase()}`), 
                   lastMessageAt: msg.createdAt, 
                   updatedAt: msg.createdAt,
-                  unreadCount: isCurrentlyOpen || msg.senderId === ownerId ? 0 : (c.unreadCount || 0) + 1
+                  unreadCount: isCurrentlyOpen || msg.senderId === ownerId ? 0 : (c.unreadCount || 0) + 1,
+                  lastMessageIv: msg.iv,
+                  lastMessageEncryptedKeys: msg.encryptedKeys
                 }
               : c
           );
         } else {
-          // If it doesn't exist (e.g. first message in a new chat), we need to fetch the full chat object
-          // For now, we'll trigger a fetchChats to be safe, but we can also optimistically update
           fetchChats();
           return prev;
         }
@@ -1130,6 +1175,7 @@ export const useChat = (chatId?: string) => {
     error,
     onlineStatuses,
     e2eReady,
+    totalUnreadCount,
     sendMessage,
     editMessage,
     deleteMessage,
