@@ -25,14 +25,23 @@ const MAX_WORDS = 5000;
 const TYPING_DEBOUNCE_MS = 300;
 const TYPING_STOP_DELAY_MS = 1500;
 
+// Helper to strip HTML for previews and DB storage
+const stripHtml = (html: string) => {
+  if (!html) return "";
+  // Strip HTML tags safely
+  return html.replace(/<[^>]*>?/gm, '').trim();
+};
+
 export const useChat = (chatId?: string) => {
   const [messagesMap, setMessagesMap] = useState<Record<string, any[]>>({});
   const messages = chatId ? (messagesMap[chatId] || []) : [];
-  
   const { chats, setChats, totalUnreadCount } = useChatStore();
 
   const chatsRef = useRef<any[]>([]);
   useEffect(() => { chatsRef.current = chats; }, [chats]);
+
+  const messagesMapRef = useRef<Record<string, any[]>>({});
+  useEffect(() => { messagesMapRef.current = messagesMap; }, [messagesMap]);
   const [loading, setLoading] = useState(false);
   const [typingUsers, setTypingUsers] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -206,7 +215,8 @@ export const useChat = (chatId?: string) => {
         const keys = msg.encryptedKeys;
         const myEncKey = keys[ownerId] || 
                          keys[String(ownerId)] || 
-                         (typeof keys.get === 'function' ? (keys.get(ownerId) || keys.get(String(ownerId))) : null);
+                         keys[ownerId.toString()] ||
+                         (typeof keys.get === 'function' ? (keys.get(ownerId) || keys.get(String(ownerId)) || keys.get(ownerId.toString())) : null);
                          
         if (myEncKey) {
           plaintext = await decryptMessage(msg.message, msg.iv, myEncKey, privateKeyRef.current);
@@ -224,6 +234,11 @@ export const useChat = (chatId?: string) => {
       }
 
       // 2. Decrypt replyToContext if present
+      if (plaintext && (plaintext.startsWith('<p>') || plaintext.includes('<'))) {
+        // Only strip if it's a simple preview context elsewhere, 
+        // but here we keep it as is for the bubble.
+      }
+
       const updatedMsg = { ...msg, message: plaintext, _decrypted: decrypted };
       if (updatedMsg.replyToContext?.message && updatedMsg.replyToContext?.iv) {
         // Group reply or E2E reply? 
@@ -245,9 +260,10 @@ export const useChat = (chatId?: string) => {
       return updatedMsg;
     } catch (err) {
       console.error('[E2E] Decrypt failed for message', msg._id || msg.tempId, err);
-      // Only show error if we definitely should have been able to decrypt it
-      if (msg.encryptedKeys || (chatsRef.current.find(c => c._id === msg.chatId)?.type === 'GROUP')) {
-        return { ...msg, message: '[Encrypted message]', _decryptFailed: true };
+      // If decryption fails, we must NOT return the ciphertext as 'message' 
+      // if it's meant to be a text message.
+      if (msg.type === 'TEXT' && msg.encrypted) {
+        return { ...msg, message: '[Encrypted message - Decryption Failed]', _decryptFailed: true };
       }
       return msg;
     }
@@ -417,17 +433,7 @@ export const useChat = (chatId?: string) => {
 
   // ─── Send Message (with E2E encryption) ───────────────────
   const sendMessage = useCallback(async (cid: string, text: string, type = 'TEXT', extras: any = {}) => {
-    // Avoid storing redundant HTML tags for simple text messages
-    let processedMessage = text;
-    if (type === 'TEXT') {
-      const trimmed = text.trim();
-      // If it's a simple single paragraph like <p>text</p>, extract the text
-      if (trimmed.startsWith('<p>') && trimmed.endsWith('</p>') && !trimmed.substring(3, trimmed.length-4).includes('<')) {
-        processedMessage = trimmed.substring(3, trimmed.length-4);
-      } else if (!text.includes('<')) {
-        processedMessage = trimmed;
-      }
-    }
+    const processedMessage = type === 'TEXT' ? stripHtml(text) : `Sent ${type.toLowerCase()}`;
 
     if (type === 'TEXT') {
       if (!processedMessage.trim()) return;
@@ -445,8 +451,11 @@ export const useChat = (chatId?: string) => {
     const currentChat = chats.find(c => c._id === cid);
     let encryptedPayload: any = {};
 
-    // E2E: Encrypt text messages (use original HTML for E2E to preserve formatting if any)
-    if (type === 'TEXT' && text && privateKeyRef.current && publicKeyRef.current && currentChat) {
+    // E2E: Encrypt text messages (prefer stripped text for DB cleanliness unless it's rich text)
+    // If original text has other tags than just <p>, keep them.
+    const messageToEncrypt = (type === 'TEXT' && text.includes('<') && (text.includes('<strong>') || text.includes('<em>') || text.includes('<u>') || text.includes('<a>'))) ? text : processedMessage;
+
+    if (type === 'TEXT' && messageToEncrypt && privateKeyRef.current && publicKeyRef.current && currentChat) {
       try {
         if (currentChat.type === 'DIRECT') {
           const otherMember = currentChat.members?.find((m: any) => String(m._id || m) !== ownerId);
@@ -454,7 +463,7 @@ export const useChat = (chatId?: string) => {
           if (otherUserId) {
             const otherPubKey = await getPublicKey(otherUserId);
             if (otherPubKey && publicKeyRef.current) {
-              const result = await encryptDirectMessage(text, otherPubKey, publicKeyRef.current);
+              const result = await encryptDirectMessage(messageToEncrypt, otherPubKey, publicKeyRef.current);
               encryptedPayload = {
                 encrypted: true,
                 message: result.encryptedMessage,
@@ -469,7 +478,7 @@ export const useChat = (chatId?: string) => {
         } else if (currentChat.type === 'GROUP') {
           const groupKey = await getGroupAESKey(cid);
           if (groupKey) {
-            const result = await encryptGroupMessage(text, groupKey);
+            const result = await encryptGroupMessage(messageToEncrypt, groupKey);
             encryptedPayload = {
               encrypted: true,
               message: result.encryptedMessage,
@@ -486,7 +495,7 @@ export const useChat = (chatId?: string) => {
       chatId: cid,
       senderId: user?._id,
       senderName: `${user?.firstName} ${user?.lastName}`,
-      message: encryptedPayload.encrypted ? encryptedPayload.message : processedMessage,
+      message: encryptedPayload.encrypted ? encryptedPayload.message : messageToEncrypt,
       type,
       tempId,
       mediaUrl: extras.mediaUrl,
@@ -496,8 +505,9 @@ export const useChat = (chatId?: string) => {
       links: extras.links || [],
       replyTo: extras.replyTo?._id || extras.replyTo,
       replyToContext: extras.replyTo ? {
+        messageId: extras.replyTo._id || extras.replyTo.tempId,
         senderName: extras.replyTo.senderName,
-        message: extras.replyTo.message?.substring(0, 100)
+        message: stripHtml(extras.replyTo.message || 'Original message').substring(0, 100)
       } : undefined,
       isEdited: false,
       isDeleted: false,
@@ -510,7 +520,7 @@ export const useChat = (chatId?: string) => {
     // Optimistic update (show status locally)
     const localMsg = { 
       ...payload, 
-      message: text, 
+      message: messageToEncrypt, 
       _decrypted: true, 
       status: 'pending' // WhatsApp-style: pending -> sent -> delivered -> read
     };
@@ -1030,7 +1040,9 @@ export const useChat = (chatId?: string) => {
             c._id === msg.chatId
               ? { 
                   ...c, 
-                  lastMessage: (decrypted.encrypted && !decrypted._decrypted) ? 'Encrypted message' : (msg.type === 'TEXT' ? decrypted.message : `Sent ${msg.type.toLowerCase()}`), 
+                  lastMessage: (msg.senderId === ownerId) 
+                    ? (msg.message && !msg.encrypted ? msg.message : (messagesMapRef.current[msg.chatId]?.find(m => m.tempId === msg.tempId || m._id === msg._id)?.message || 'Message sent'))
+                    : (decrypted._decrypted ? stripHtml(decrypted.message) : (msg.encrypted ? 'Encrypted message' : decrypted.message)),
                   lastMessageAt: msg.createdAt, 
                   updatedAt: msg.createdAt,
                   unreadCount: isCurrentlyOpen || msg.senderId === ownerId ? 0 : (c.unreadCount || 0) + 1,
