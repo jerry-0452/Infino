@@ -63,6 +63,11 @@ const resolveAvatar = (url?: string, seed?: string) => {
   return `${import.meta.env.VITE_API_URL}${url.startsWith('/') ? '' : '/'}${url}`;
 };
 
+const stripHtml = (html: string) => {
+  if (!html) return "";
+  return html.replace(/<[^>]*>?/gm, '').trim();
+};
+
 export default function ChatPage() {
   const navigate = useNavigate();
   const { id: urlChatId } = useParams();
@@ -1060,16 +1065,6 @@ export default function ChatPage() {
   );
 }
 
-const stripHtml = (html: string) => {
-  if (!html) return '';
-  try {
-    const doc = new DOMParser().parseFromString(html, 'text/html');
-    return (doc.body.textContent || doc.body.innerText || '').trim();
-  } catch (e) {
-    return html.replace(/<[^>]*>/g, '').trim();
-  }
-};
-
 // ─── Sub-components ─────────────────────────────────────────
 
 function ChatSection({ title, children, canAdd, onClickAdd }: any) {
@@ -1128,7 +1123,11 @@ function ChatListItem({ chat, isSelected, isMuted, onClick, toggleMute, getChatN
         <div className="flex items-center gap-1.5 min-w-0">
           <p className="text-[11px] text-muted font-medium truncate flex-1 leading-relaxed">
             {chat.type === 'GROUP' && <span className="text-blue-500/50 text-[9px] mr-1.5 font-black uppercase tracking-widest">{chat.members?.length || 0}m</span>}
-            {chat.lastMessage ? stripHtml(chat.lastMessage) : 'No messages yet'}
+            {chat.lastMessage ? (
+              (chat.lastMessageIv && !chat._previewDecrypted) ? (
+                <span className="opacity-50 italic">Decrypting...</span>
+              ) : stripHtml(chat.lastMessage)
+            ) : 'No messages yet'}
           </p>
           <div className="flex items-center gap-2 shrink-0">
             {chat.lastMessageSenderId === user?._id && chat.lastMessage && !chat.unreadCount && (

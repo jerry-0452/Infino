@@ -12,6 +12,7 @@ export interface IChat extends Document {
   lastMessageReadBy: string[];   // New
   lastMessageAt?: Date;
   lastMessageIv?: string;
+  lastMessageEncrypted?: boolean;
   lastMessageEncryptedKeys?: Map<string, string>;
   avatar?: string;
   createdBy: string;
@@ -34,6 +35,7 @@ const ChatSchema: Schema = new Schema({
   lastMessageReadBy: [{ type: String }],
   lastMessageAt: { type: Date },
   lastMessageIv: { type: String },
+  lastMessageEncrypted: { type: Boolean, default: false },
   lastMessageEncryptedKeys: { type: Map, of: String },
   avatar: { type: String },
   createdBy: { type: String, ref: 'User', required: true },

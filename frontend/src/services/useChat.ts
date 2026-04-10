@@ -313,33 +313,29 @@ export const useChat = (chatId?: string) => {
           });
       };
 
-      const filteredLocal = deduplicate(localChats);
+      const filteredLocal = deduplicate(localChats).map(c => {
+        if (c.lastMessageIv && !c._previewDecrypted) {
+          c.lastMessage = 'Decrypting...';
+        }
+        return c;
+      });
+
+      setChats(filteredLocal);
+
       // Decrypt previews for local chats
       if (privateKeyRef.current) {
-        for (const c of filteredLocal) {
-          if (c.lastMessage && c.lastMessageIv && !c._previewDecrypted) {
-            try {
-              // Try to decrypt preview using stored IV and Keys
-              const res = await decryptMsg({ 
-                message: c.lastMessage, 
-                iv: c.lastMessageIv, 
-                encrypted: true, 
-                chatId: c._id, 
-                encryptedKeys: c.lastMessageEncryptedKeys || c.encryptedKeys 
-              });
-              if (res._decrypted) {
-                c.lastMessage = res.message;
-                c._previewDecrypted = true;
-              } else if (c.encrypted) {
-                // DON'T show ciphertext if we know it should be encrypted but decryption failed/pending
-                c.lastMessage = 'Decrypting...';
-              }
-            } catch(e) {}
-          }
-        }
+        setChats(prev => {
+          let hasChanged = false;
+          const updated = prev.map(c => {
+            if (c.lastMessageIv && !c._previewDecrypted) {
+              // We'll perform decryption separately or via an effect
+              // For now, keep it as 'Decrypting...' until fetchChats (server) or handleNewMessage runs
+            }
+            return c;
+          });
+          return hasChanged ? updated : prev;
+        });
       }
-      
-      setChats(filteredLocal);
 
       // 2. Only fetch from server if we have a valid orgId
       if (!orgId) return;
