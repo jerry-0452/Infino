@@ -701,15 +701,14 @@ export default function ChatPage() {
                                   isMe ? "bg-white/10 border-white/40 text-white/70" : "bg-blue-500/5 border-blue-500/40 text-muted"
                                 )}
                               >
-                                <p className="font-black uppercase text-[8px] tracking-widest mb-0.5 opacity-60">
-                                  Replying to {replyContext.senderName}
-                                </p>
-                                {(replyContext.encrypted && !replyContext._decrypted) ? (
-                                  <span className="opacity-50 italic text-[11px] flex items-center gap-2">
-                                    <div className="w-2 h-2 border border-current border-t-transparent rounded-full animate-spin" />
-                                    Decrypting...
+                                <div className="flex flex-col gap-0.5">
+                                  <span className={cn("text-[10px] font-bold leading-tight opacity-70", isMe ? "text-blue-200" : "text-blue-600")}>
+                                    {replyContext.senderName}
                                   </span>
-                                ) : (replyContext.message || 'Original message')}
+                                  <div className="text-[11px] leading-relaxed opacity-90 truncate max-w-[200px]">
+                                    {(replyContext.encrypted && !replyContext._decrypted) ? '...' : stripHtml(replyContext.message)}
+                                  </div>
+                                </div>
                               </button>
                             )}
 
@@ -733,7 +732,7 @@ export default function ChatPage() {
                                     )}
                                     {m.mediaUrl && m.type === 'FILE' && (
                                       <a href={m.mediaUrl.startsWith('/') ? `${import.meta.env.VITE_API_URL}${m.mediaUrl}` : m.mediaUrl} target="_blank" rel="noopener noreferrer" className={cn("flex items-center gap-2 font-bold underline mb-2 break-all", isMe ? "text-blue-100" : "text-blue-500")}>
-                                        <FileText className="w-4 h-4" /> {m.fileName || (m.encrypted && !m._decrypted ? 'Decrypting file name...' : m.message)}
+                                        <FileText className="w-4 h-4" /> {m.fileName || (m.encrypted && !m._decrypted ? '...' : m.message)}
                                       </a>
                                     )}
                                     {m.type === 'TEXT' && (
@@ -741,7 +740,7 @@ export default function ChatPage() {
                                         className="whitespace-pre-wrap break-words rich-text-content" 
                                         dangerouslySetInnerHTML={{ 
                                           __html: (m.encrypted && !m._decrypted) 
-                                            ? '<span class="opacity-50 italic text-[12px] flex items-center gap-2"><div class="w-3 h-3 border-2 border-current border-t-transparent rounded-full animate-spin"></div> Decrypting...</span>' 
+                                            ? '<span class="opacity-50 italic text-[12px]">...</span>' 
                                             : m.message 
                                         }} 
                                       />
@@ -838,9 +837,9 @@ export default function ChatPage() {
                             <div className={cn('w-1 h-8 rounded-full', editingMsg ? 'bg-amber-500' : 'bg-blue-500')} />
                             <div>
                               <p className={cn('text-[10px] font-black uppercase tracking-widest mb-0.5', editingMsg ? 'text-amber-500' : 'text-blue-500')}>
-                                {editingMsg ? 'Editing message' : `Replying to ${replyTo.senderName}`}
+                                {editingMsg ? 'Editing' : replyTo.senderName}
                               </p>
-                              <p className="text-[11px] text-muted truncate max-w-md italic">"{(editingMsg || replyTo).message?.substring(0, 80)}..."</p>
+                              <p className="text-[11px] text-muted truncate max-w-md">{(editingMsg || replyTo).message ? stripHtml((editingMsg || replyTo).message).substring(0, 80) : '...'}</p>
                             </div>
                           </div>
                           <button onClick={() => { setReplyTo(null); setEditingMsg(null); setInputText(''); }} className="p-1.5 text-muted hover:text-main transition-colors"><X className="w-4 h-4" /></button>
@@ -1125,7 +1124,7 @@ function ChatListItem({ chat, isSelected, isMuted, onClick, toggleMute, getChatN
             {chat.type === 'GROUP' && <span className="text-blue-500/50 text-[9px] mr-1.5 font-black uppercase tracking-widest">{chat.members?.length || 0}m</span>}
             {chat.lastMessage ? (
               (chat.lastMessageIv && !chat._previewDecrypted) ? (
-                <span className="opacity-50 italic">Decrypting...</span>
+                <span className="opacity-50 italic">...</span>
               ) : stripHtml(chat.lastMessage)
             ) : 'No messages yet'}
           </p>

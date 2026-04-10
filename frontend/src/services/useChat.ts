@@ -313,28 +313,27 @@ export const useChat = (chatId?: string) => {
           });
       };
 
-      const filteredLocal = deduplicate(localChats).map(c => {
-        if (c.lastMessageIv && !c._previewDecrypted) {
-          c.lastMessage = 'Decrypting...';
-        }
-        return c;
-      });
-
+      const filteredLocal = deduplicate(localChats);
       setChats(filteredLocal);
 
-      // Decrypt previews for local chats
+      // Decrypt previews for local chats in background
       if (privateKeyRef.current) {
-        setChats(prev => {
-          let hasChanged = false;
-          const updated = prev.map(c => {
+        setTimeout(async () => {
+          const updated = await Promise.all(filteredLocal.map(async c => {
             if (c.lastMessageIv && !c._previewDecrypted) {
-              // We'll perform decryption separately or via an effect
-              // For now, keep it as 'Decrypting...' until fetchChats (server) or handleNewMessage runs
+              const res = await decryptMsg({ 
+                message: c.lastMessage, 
+                iv: c.lastMessageIv, 
+                encrypted: true, 
+                chatId: c._id, 
+                encryptedKeys: c.lastMessageEncryptedKeys || c.encryptedKeys 
+              });
+              if (res._decrypted) return { ...c, lastMessage: res.message, _previewDecrypted: true };
             }
             return c;
-          });
-          return hasChanged ? updated : prev;
-        });
+          }));
+          setChats(updated);
+        }, 0);
       }
 
       // 2. Only fetch from server if we have a valid orgId
@@ -678,7 +677,8 @@ export const useChat = (chatId?: string) => {
       const res: any = await api.post('/chats/direct', { targetUserId }, { params: { organizationId: orgId } });
       if (res.success) {
         await chatDb.unmarkChatDeleted(res.data._id, ownerId);
-        await fetchChats();
+        // Background fetch chats to update list without blocking UI transition
+        fetchChats(); 
         return res.data;
       }
     } catch (err) {
@@ -1047,7 +1047,7 @@ export const useChat = (chatId?: string) => {
                   ...c, 
                   lastMessage: (msg.senderId === ownerId) 
                     ? (msg.message && !msg.encrypted ? msg.message : (messagesMapRef.current[msg.chatId]?.find(m => m.tempId === msg.tempId || m._id === msg._id)?.message || 'Message sent'))
-                    : (decrypted._decrypted ? stripHtml(decrypted.message) : (msg.encrypted ? 'Decrypting...' : decrypted.message)),
+                    : (decrypted._decrypted ? stripHtml(decrypted.message) : (msg.encrypted ? '' : decrypted.message)),
                   lastMessageAt: msg.createdAt, 
                   updatedAt: msg.createdAt,
                   unreadCount: isCurrentlyOpen || msg.senderId === ownerId ? 0 : (c.unreadCount || 0) + 1,
