@@ -277,18 +277,31 @@ export const initSocket = (server: HttpServer) => {
 
       await Chat.findByIdAndUpdate(chatId, {
         lastMessage: type === 'TEXT'
-          ? (message?.substring(0, 100) || '')
+          ? (newMessage.message?.substring(0, 100) || '') // Use encrypted version from newMessage
           : `Sent ${type.toLowerCase()}`,
         lastMessageSenderId: senderId,
         lastMessageReadBy: [senderId], // Initialized with sender
         lastMessageAt: savedDoc.createdAt,
+        lastMessageIv: newMessage.iv, // Store IV in chat for preview decryption
         deletedFor: [], // Reset deletedFor so it shows up for everyone again
         updatedAt: new Date()
       });
 
 
       // 1. Broadcast instantly to chat room (with DB inserted _id)
-      io.to(`chat:${chatId}`).emit('chat:message', savedMessage);
+      const { decrypt } = require('./utils/crypto');
+      const decryptedForBroadcast = { ...savedMessage };
+      
+      if (savedMessage.encrypted && savedMessage.iv) {
+        try {
+          const plain = decrypt({ content: savedMessage.message, iv: savedMessage.iv });
+          if (plain) decryptedForBroadcast.message = plain;
+        } catch (e) {
+          console.error('[SOCKET] Decryption failed for broadcast:', e);
+        }
+      }
+
+      io.to(`chat:${chatId}`).emit('chat:message', decryptedForBroadcast);
 
       // 2. ACK to sender
       ack?.({ success: true, tempId, _id: savedDoc._id });

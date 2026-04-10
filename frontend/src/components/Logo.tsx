@@ -17,17 +17,16 @@ export const Logo = ({ size = 'md', dark = false }: { size?: 'sm' | 'md' | 'lg' 
             </linearGradient>
           </defs>
           
-          <rect width="100" height="100" rx="24" fill="url(#logo-grad-primary)" />
+          <rect width="100" height="100" rx="28" fill="url(#logo-grad-primary)" />
           
           <path
-            d="M30 70V30L50 50L70 30V70"
+            d="M50 25V75"
             stroke="white"
-            strokeWidth="10"
+            strokeWidth="14"
             strokeLinecap="round"
-            strokeLinejoin="round"
           />
           
-          <circle cx="50" cy="50" r="4" fill="white" opacity="0.8" />
+          <circle cx="50" cy="50" r="4" fill="white" opacity="0.3" />
         </svg>
       </div>
 

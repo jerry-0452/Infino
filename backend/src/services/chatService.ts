@@ -45,14 +45,12 @@ export const getChatsService = async (orgId: string, userId: string) => {
       deletedFor: { $nin: [userId] }
     });
 
-    // Decrypt last message if encrypted
-    if (chat.lastMessage) {
-       const lastMsgDoc = await Message.findOne({ chatId: chat._id }).sort({ createdAt: -1 });
-       if (lastMsgDoc && lastMsgDoc.encrypted && lastMsgDoc.iv) {
-         try {
-           chat.lastMessage = decrypt({ content: lastMsgDoc.message, iv: lastMsgDoc.iv });
-         } catch(e) { }
-       }
+    // Decrypt last message if encrypted using stored lastMessageIv
+    if (chat.lastMessage && chat.lastMessageIv) {
+      try {
+        const plain = decrypt({ content: chat.lastMessage, iv: chat.lastMessageIv });
+        if (plain) chat.lastMessage = plain;
+      } catch(e) { }
     }
 
     return { ...chat, unreadCount };
@@ -173,9 +171,10 @@ export const getMessagesService = async (chatId: string, userId: string, limit: 
   return messages.map((m: any) => {
     if (m.encrypted && m.iv) {
       try {
-        m.message = decrypt({ content: m.message, iv: m.iv });
+        const decrypted = decrypt({ content: m.message, iv: m.iv });
+        if (decrypted) m.message = decrypted;
       } catch (e) {
-        m.message = '[Encrypted Message]';
+        // Fallback to current message string if decryption fails for any reason
       }
     }
     return m;

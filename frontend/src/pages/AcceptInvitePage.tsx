@@ -1,14 +1,12 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { getInviteInfo, acceptInvite } from '../services/invite.service';
-import { useAuthStore } from '../store/authStore';
 import { Mail, Lock, Loader2, ArrowRight, ShieldCheck, AlertCircle, User, Eye, EyeOff, CheckCircle2, XCircle } from 'lucide-react';
 import { Logo } from '../components/Logo';
 
 export default function AcceptInvitePage() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
-  const { login, setOrg } = useAuthStore();
   const token = params.get('token') || '';
 
   const [email, setEmail] = useState('');
@@ -93,9 +91,10 @@ export default function AcceptInvitePage() {
       const res: any = await acceptInvite(token, firstName.trim(), lastName.trim(), password);
       if (res.success) {
         setSuccess(true);
-        login(res.data.token, res.data.user);
-        setOrg(res.data.organization);
-        setTimeout(() => navigate('/dashboard'), 2000);
+        // We remove auto-login to force the user to login manually for the first time
+        // login(res.data.token, res.data.user);
+        // setOrg(res.data.organization);
+        setTimeout(() => navigate('/login'), 3000);
       } else {
         setError(res.message || 'Failed to accept invitation.');
       }
@@ -133,7 +132,7 @@ export default function AcceptInvitePage() {
             </div>
             <div className="space-y-2">
               <h2 className="text-xl font-bold text-slate-900">Welcome to Infino!</h2>
-              <p className="text-slate-500 text-sm">Your account is ready. Redirecting to workspace...</p>
+              <p className="text-slate-500 text-sm">Your account is ready. Redirecting to login page...</p>
             </div>
           </div>
         ) : (

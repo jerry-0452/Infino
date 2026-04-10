@@ -29,7 +29,22 @@ const ChatPage = lazy(() => import('./pages/ChatPage'));
  */
 const AuthGuard = ({ children }: { children: ReactElement }) => {
   const token = useAuthStore(state => state.token);
+  const loading = useAuthStore(state => state.loading);
+  
+  if (loading) return <FallbackLoader />;
   if (!token) return <Navigate to="/login" replace />;
+  return children;
+};
+
+/**
+ * Public route guard — logged-in users are redirected to dashboard.
+ */
+const PublicRoute = ({ children }: { children: ReactElement }) => {
+  const token = useAuthStore(state => state.token);
+  const loading = useAuthStore(state => state.loading);
+
+  if (loading) return <FallbackLoader />;
+  if (token) return <Navigate to="/" replace />;
   return children;
 };
 
@@ -45,10 +60,10 @@ const FallbackLoader = () => (
 const AppRoutes = () => (
   <Suspense fallback={<FallbackLoader />}>
     <Routes>
-      <Route path="/login" element={<AuthPage />} />
-      <Route path="/verify-email" element={<VerifyEmailPage />} />
-      <Route path="/reset-password" element={<ResetPasswordPage />} />
-      <Route path="/accept-invite" element={<AcceptInvitePage />} />
+      <Route path="/login" element={<PublicRoute><AuthPage /></PublicRoute>} />
+      <Route path="/verify-email" element={<PublicRoute><VerifyEmailPage /></PublicRoute>} />
+      <Route path="/reset-password" element={<PublicRoute><ResetPasswordPage /></PublicRoute>} />
+      <Route path="/accept-invite" element={<PublicRoute><AcceptInvitePage /></PublicRoute>} />
       <Route path="/tickets/share/:token" element={<SharedTicketPage />} />
       <Route path="/" element={<AuthGuard><DashboardOverview /></AuthGuard>} />
       <Route path="/project/:id" element={<AuthGuard><ProjectBoard /></AuthGuard>} />

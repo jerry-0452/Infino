@@ -11,6 +11,7 @@ export interface IChat extends Document {
   lastMessageSenderId?: string; // New
   lastMessageReadBy: string[];   // New
   lastMessageAt?: Date;
+  lastMessageIv?: string;        // New: For decryption
   avatar?: string;
   createdBy: string;
   deletedFor: string[];
@@ -31,6 +32,7 @@ const ChatSchema: Schema = new Schema({
   lastMessageSenderId: { type: String, ref: 'User' },
   lastMessageReadBy: [{ type: String }],
   lastMessageAt: { type: Date },
+  lastMessageIv: { type: String },
   avatar: { type: String },
   createdBy: { type: String, ref: 'User', required: true },
   deletedFor: [{ type: String }],
