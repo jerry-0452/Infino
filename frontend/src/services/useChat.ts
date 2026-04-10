@@ -829,7 +829,7 @@ export const useChat = (chatId?: string) => {
                 lastMessage: decrypted.encrypted && !decrypted._decrypted ? 'Encrypted message' : (msg.type === 'TEXT' ? decrypted.message : `Sent ${msg.type.toLowerCase()}`), 
                 lastMessageAt: msg.createdAt, 
                 updatedAt: msg.createdAt,
-                unreadCount: isCurrentlyOpen ? 0 : (c.unreadCount || 0) + 1
+                unreadCount: isCurrentlyOpen || msg.senderId === ownerId ? 0 : (c.unreadCount || 0) + 1
               }
             : c
         ).sort((a, b) => {

@@ -24,7 +24,7 @@ const assertNotDeletedFor = (chat: any, userId: string) => {
 
 // ─── GET CHATS (only chats user is member of, excluding deletedFor) ──
 export const getChatsService = async (orgId: string, userId: string) => {
-  return await Chat.find({
+  const chats = await Chat.find({
     organizationId: orgId,
     members: { $in: [userId] },
     deletedFor: { $nin: [userId] }
@@ -33,6 +33,20 @@ export const getChatsService = async (orgId: string, userId: string) => {
   .sort({ lastMessageAt: -1, updatedAt: -1 })
   .select('-__v')
   .lean();
+
+  // Explicitly calculate unread counts for each chat
+  const chatsWithCounts = await Promise.all(chats.map(async (chat: any) => {
+    const unreadCount = await Message.countDocuments({
+      chatId: chat._id,
+      senderId: { $ne: userId },
+      readBy: { $nin: [userId] },
+      isDeleted: false,
+      deletedFor: { $nin: [userId] }
+    });
+    return { ...chat, unreadCount };
+  }));
+
+  return chatsWithCounts;
 };
 
 // ─── CREATE DIRECT CHAT ──────────────────────────────────────

@@ -1049,7 +1049,7 @@ function ChatListItem({ chat, isSelected, isMuted, onClick, toggleMute, getChatN
             <h3 className="text-[13px] font-black text-main truncate leading-none">{name}</h3>
             {isMuted && <BellOff className="w-3 h-3 text-muted shrink-0" />}
             {chat.unreadCount > 0 && (
-              <div className="flex items-center justify-center min-w-[18px] h-[18px] rounded-full bg-blue-500 text-[9px] font-black text-white px-1 shadow-lg shadow-blue-500/20">
+              <div className="flex items-center justify-center min-w-[18px] h-[18px] rounded-full bg-blue-500 text-[9px] font-black text-white px-1.5 shadow-[0_0_12px_rgba(59,130,246,0.4)] animate-in zoom-in-50 duration-300">
                 {chat.unreadCount > 10 ? '10+' : chat.unreadCount}
               </div>
             )}
