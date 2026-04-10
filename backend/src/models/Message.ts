@@ -12,6 +12,12 @@ export interface IMessage extends Document {
   tags?: string[];
   links?: { title: string, url: string }[];
   replyTo?: string;
+  replyToContext?: {
+    senderName: string;
+    message: string;
+    iv?: string;
+    encryptedKey?: string;
+  };
   tempId?: string;
   isEdited: boolean;
   isDeleted: boolean;
@@ -48,7 +54,9 @@ const MessageSchema: Schema = new Schema({
   replyTo: { type: String, ref: 'Message', index: true },
   replyToContext: {
     senderName: { type: String },
-    message: { type: String }
+    message: { type: String },
+    iv: { type: String },
+    encryptedKey: { type: String }
   },
   tempId: { type: String, index: true },
   isEdited: { type: Boolean, default: false },

@@ -13,7 +13,11 @@ import {
   decryptGroupKey,
   rotateGroupKey,
   maskKeyForStorage,
-  unmaskKeyFromStorage
+  unmaskKeyFromStorage,
+  importPrivateKey,
+  decryptWithPrivateKey,
+  importAESKey,
+  decryptAES
 } from './crypto';
 
 const MAX_WORDS = 10000;
@@ -98,6 +102,53 @@ export const useChat = (chatId?: string) => {
     initKeys();
   }, [ownerId]);
 
+  // ─── E2E: Re-decrypt whenever E2E becomes ready ─────────────
+  useEffect(() => {
+    if (e2eReady && privateKeyRef.current) {
+      const reDecryptAll = async () => {
+        // 1. Re-decrypt messages Map
+
+        // Correct way:
+        const currentCids = Object.keys(messagesMap);
+        let mapChanged = false;
+        const nextMap = { ...messagesMap };
+        
+        for (const cid of currentCids) {
+          const msgs = nextMap[cid] || [];
+          const decrypted = await Promise.all(msgs.map(m => decryptMsg(m)));
+          if (decrypted.some((m, i) => m.message !== msgs[i].message)) {
+            nextMap[cid] = decrypted;
+            mapChanged = true;
+          }
+        }
+        if (mapChanged) setMessagesMap(nextMap);
+
+        // 2. Re-decrypt Chat Previews
+        let chatsChanged = false;
+        const nextChats = await Promise.all(chats.map(async (c) => {
+          if (c.lastMessage && c.lastMessageIv && !c._previewDecrypted) {
+            const res = await decryptMsg({ 
+              message: c.lastMessage, 
+              iv: c.lastMessageIv, 
+              encrypted: true, 
+              chatId: c._id, 
+              encryptedKeys: c.encryptedKeys 
+            });
+            if (res._decrypted) {
+              chatsChanged = true;
+              return { ...c, lastMessage: res.message, _previewDecrypted: true };
+            }
+          }
+          return c;
+        }));
+        
+        if (chatsChanged) setChats(nextChats);
+      };
+      reDecryptAll();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [e2eReady]); // Only trigger when readiness shifts
+
   // ─── E2E: Fetch public key for a user (cached) ────────────
   const getPublicKey = useCallback(async (userId: string): Promise<string | null> => {
     const cached = publicKeyCacheRef.current.get(userId);
@@ -141,27 +192,61 @@ export const useChat = (chatId?: string) => {
 
   // ─── E2E: Decrypt a single message ────────────────────────
   const decryptMsg = useCallback(async (msg: any): Promise<any> => {
-    if (!msg.encrypted || !privateKeyRef.current) return msg;
+    if (!msg.encrypted || msg._decrypted) return msg;
+    
+    // If keys aren't ready yet, don't try to decrypt but don't mark as failed either
+    if (!privateKeyRef.current) return msg;
+
     try {
+      let plaintext = msg.message;
+      let decrypted = false;
+
+      // 1. Decrypt main message
       if (msg.encryptedKeys) {
         const myEncKey = msg.encryptedKeys[ownerId] || (msg.encryptedKeys instanceof Map ? msg.encryptedKeys.get(ownerId) : null);
         if (myEncKey) {
-          const plaintext = await decryptMessage(msg.message, msg.iv, myEncKey, privateKeyRef.current);
-          return { ...msg, message: plaintext, _decrypted: true };
+          plaintext = await decryptMessage(msg.message, msg.iv, myEncKey, privateKeyRef.current);
+          decrypted = true;
+        }
+      } else {
+        const chat = chatsRef.current.find(c => c._id === msg.chatId);
+        if (chat?.type === 'GROUP') {
+          const groupKey = await getGroupAESKey(msg.chatId);
+          if (groupKey) {
+            plaintext = await decryptGroupMessage(msg.message, msg.iv, groupKey);
+            decrypted = true;
+          }
         }
       }
-      const chat = chatsRef.current.find(c => c._id === msg.chatId);
-      if (chat?.type === 'GROUP') {
-        const groupKey = await getGroupAESKey(msg.chatId);
-        if (groupKey) {
-          const plaintext = await decryptGroupMessage(msg.message, msg.iv, groupKey);
-          return { ...msg, message: plaintext, _decrypted: true };
-        }
+
+      // 2. Decrypt replyToContext if present
+      const updatedMsg = { ...msg, message: plaintext, _decrypted: decrypted };
+      if (updatedMsg.replyToContext?.message && updatedMsg.replyToContext?.iv) {
+        // Group reply or E2E reply? 
+        // For simplicity, handle if we can
+        try {
+          if (updatedMsg.replyToContext.encryptedKey) {
+             const aesKeyBase64 = await decryptWithPrivateKey(updatedMsg.replyToContext.encryptedKey, await importPrivateKey(privateKeyRef.current));
+             const aesKey = await importAESKey(aesKeyBase64);
+             updatedMsg.replyToContext.message = await decryptAES(updatedMsg.replyToContext.message, updatedMsg.replyToContext.iv, aesKey);
+          } else {
+            const groupKey = await getGroupAESKey(msg.chatId);
+            if (groupKey) {
+              updatedMsg.replyToContext.message = await decryptGroupMessage(updatedMsg.replyToContext.message, updatedMsg.replyToContext.iv, groupKey);
+            }
+          }
+        } catch(e) {}
       }
+
+      return updatedMsg;
     } catch (err) {
-      console.error('[E2E] Decrypt failed for message', msg._id || msg.tempId);
+      console.error('[E2E] Decrypt failed for message', msg._id || msg.tempId, err);
+      // Only show error if we definitely should have been able to decrypt it
+      if (msg.encryptedKeys || (chatsRef.current.find(c => c._id === msg.chatId)?.type === 'GROUP')) {
+        return { ...msg, message: '[Encrypted message]', _decryptFailed: true };
+      }
+      return msg;
     }
-    return { ...msg, message: '[Encrypted message]', _decryptFailed: true };
   }, [ownerId, getGroupAESKey]);
 
   // ─── Fetch Chats (local-first, then server merge) ─────────
@@ -209,7 +294,20 @@ export const useChat = (chatId?: string) => {
       };
 
       const filteredLocal = deduplicate(localChats);
-      // Always set state to prevent "ghost" chats after deletion
+      // Decrypt previews for local chats
+      if (privateKeyRef.current) {
+        for (const c of filteredLocal) {
+          if (c.lastMessage && c.lastMessageIv && !c._previewDecrypted) {
+            try {
+              // Try to decrypt preview (simplified approach)
+              const res = await decryptMsg({ message: c.lastMessage, iv: c.lastMessageIv, encrypted: true, chatId: c._id, encryptedKeys: c.encryptedKeys });
+              c.lastMessage = res.message;
+              c._previewDecrypted = true;
+            } catch(e) {}
+          }
+        }
+      }
+      
       setChats(filteredLocal);
 
       // 2. Only fetch from server if we have a valid orgId
@@ -218,6 +316,18 @@ export const useChat = (chatId?: string) => {
       const res: any = await api.get(`/chats?organizationId=${orgId}`);
       if (res.success) {
         const serverSync = deduplicate(res.data || []);
+        // Decrypt previews for server chats
+        if (privateKeyRef.current) {
+          for (const c of serverSync) {
+            if (c.lastMessage && c.lastMessageIv && !c._previewDecrypted) {
+              try {
+                const res = await decryptMsg({ message: c.lastMessage, iv: c.lastMessageIv, encrypted: true, chatId: c._id, encryptedKeys: c.encryptedKeys });
+                c.lastMessage = res.message;
+                c._previewDecrypted = true;
+              } catch(e) {}
+            }
+          }
+        }
         setChats(serverSync);
         await chatDb.syncChats(res.data || [], ownerId);
       }
@@ -259,14 +369,16 @@ export const useChat = (chatId?: string) => {
       const res: any = await api.get(`/chats/${cid}/messages?limit=100`);
       if (res.success) {
         const serverMsgs = res.data;
+        // E2E: Decrypt all messages from server
+        const decryptedMsgs = await Promise.all(serverMsgs.map((m: any) => decryptMsg(m)));
 
         updateChatMessages(cid, prev => {
           const mergedMap = new Map();
           const seenIds = new Set();
           
-          serverMsgs.forEach((m: any) => {
+          decryptedMsgs.forEach((m: any) => {
             const key = m._id || m.tempId;
-            mergedMap.set(key, { ...m, _decrypted: m.senderId === ownerId ? true : m._decrypted });
+            mergedMap.set(key, m);
             seenIds.add(key);
           });
 
@@ -279,7 +391,7 @@ export const useChat = (chatId?: string) => {
             .sort((a: any, b: any) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
         });
 
-        await chatDb.saveMessages(serverMsgs, ownerId);
+        await chatDb.saveMessages(decryptedMsgs, ownerId);
       }
     } catch (err) {
       console.error('Fetch messages failed', err);
@@ -833,13 +945,8 @@ export const useChat = (chatId?: string) => {
     const handleNewMessage = async (msg: any) => {
       // E2E: Decrypt incoming message
       let decrypted = msg;
-      if (msg.encrypted && msg.senderId !== ownerId) {
+      if (msg.encrypted) {
         decrypted = await decryptMsg(msg);
-      } else if (msg.senderId === ownerId) {
-        // Special case: my own message confirmation
-        // Decrypt locally because we already have the plaintext if needed, 
-        // but let's ensure state reflects it's now 'server confirmed'
-        decrypted = { ...msg, _decrypted: true };
       }
 
       updateChatMessages(msg.chatId, prev => {

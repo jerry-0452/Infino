@@ -172,9 +172,12 @@ export const getMessagesService = async (chatId: string, userId: string, limit: 
     if (m.encrypted && m.iv) {
       try {
         const decrypted = decrypt({ content: m.message, iv: m.iv });
-        if (decrypted) m.message = decrypted;
+        if (decrypted) {
+          m.message = decrypted;
+          m.encrypted = false; // Flag as no longer encrypted for the client
+        }
       } catch (e) {
-        // Fallback to current message string if decryption fails for any reason
+        // Fallback to current message string if decryption fails (likely E2E)
       }
     }
     return m;

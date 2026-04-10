@@ -178,7 +178,7 @@ export const initSocket = (server: HttpServer) => {
     socket.on('chat:send', async (payload: any, ack?: Function) => {
       const {
         chatId, senderId, senderName, message, type, mediaUrl, fileName, fileSize,
-        tags, links, replyTo, tempId,
+        tags, links, replyTo, replyToContext, tempId,
         // E2E encryption fields — server relays these without reading
         encrypted, iv, encryptedKeys
       } = payload;
@@ -233,6 +233,7 @@ export const initSocket = (server: HttpServer) => {
         tags: tags || [],
         links: links || [],
         replyTo,
+        replyToContext,
         tempId,
         isEdited: false,
         isDeleted: false,
@@ -275,19 +276,6 @@ export const initSocket = (server: HttpServer) => {
       const savedMessage = savedDoc.toObject();
       savedMessage.tempId = tempId;
 
-      await Chat.findByIdAndUpdate(chatId, {
-        lastMessage: type === 'TEXT'
-          ? (newMessage.message?.substring(0, 100) || '') // Use encrypted version from newMessage
-          : `Sent ${type.toLowerCase()}`,
-        lastMessageSenderId: senderId,
-        lastMessageReadBy: [senderId], // Initialized with sender
-        lastMessageAt: savedDoc.createdAt,
-        lastMessageIv: newMessage.iv, // Store IV in chat for preview decryption
-        deletedFor: [], // Reset deletedFor so it shows up for everyone again
-        updatedAt: new Date()
-      });
-
-
       // 1. Broadcast instantly to chat room (with DB inserted _id)
       const { decrypt } = require('./utils/crypto');
       const decryptedForBroadcast = { ...savedMessage };
@@ -295,13 +283,33 @@ export const initSocket = (server: HttpServer) => {
       if (savedMessage.encrypted && savedMessage.iv) {
         try {
           const plain = decrypt({ content: savedMessage.message, iv: savedMessage.iv });
-          if (plain) decryptedForBroadcast.message = plain;
+          if (plain) {
+            decryptedForBroadcast.message = plain;
+            decryptedForBroadcast.encrypted = false;
+          }
         } catch (e) {
-          console.error('[SOCKET] Decryption failed for broadcast:', e);
+          console.error('[SOCKET] Decryption failed for broadcast (likely E2E):', e);
         }
       }
 
       io.to(`chat:${chatId}`).emit('chat:message', decryptedForBroadcast);
+
+      // 3. Update chat summary with latest message
+      const previewText = (decryptedForBroadcast && decryptedForBroadcast.encrypted === false && decryptedForBroadcast.type === 'TEXT') 
+        ? decryptedForBroadcast.message 
+        : newMessage.message;
+
+      await Chat.findByIdAndUpdate(chatId, {
+        lastMessage: type === 'TEXT'
+          ? (previewText?.substring(0, 100) || '')
+          : `Sent ${type.toLowerCase()}`,
+        lastMessageSenderId: senderId,
+        lastMessageReadBy: [senderId],
+        lastMessageAt: savedDoc.createdAt,
+        lastMessageIv: newMessage.iv,
+        deletedFor: [],
+        updatedAt: new Date()
+      });
 
       // 2. ACK to sender
       ack?.({ success: true, tempId, _id: savedDoc._id });
