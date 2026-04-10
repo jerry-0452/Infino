@@ -64,6 +64,14 @@ router.post('/group', protect, asyncHandler(async (req: any, res: any) => {
   res.json({ success: true, data: chat });
 }));
 
+// ─── UPDATE group chat (Rename, etc.) ───────────────────────
+router.patch('/:chatId', protect, asyncHandler(async (req: any, res: any) => {
+  const userId = req.user?.userId || req.user?._id;
+  const chat = await chatService.updateChatService(req.params.chatId, req.body, userId);
+  res.json({ success: true, data: chat });
+}));
+
+
 // ─── GET messages for a chat ────────────────────────────────
 router.get('/:chatId/messages', protect, asyncHandler(async (req: any, res: any) => {
   const userId = req.user?.userId || req.user?._id;

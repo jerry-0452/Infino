@@ -103,15 +103,34 @@ export const verifyEmailService = async (token: string) => {
 import { OAuth2Client } from 'google-auth-library';
 const client = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 
+import { rateLimiter } from '../utils/rateLimiter';
+
 export const loginUserService = async (data: any) => {
   const { email, password } = data;
   const lowerEmail = email.toLowerCase();
+  const rateLimitKey = `login_attempts:${lowerEmail}`;
+
+  // Check if already blocked
+  const currentAttempts = await rateLimiter.getAttempts(rateLimitKey);
+  if (currentAttempts >= 3) {
+    throw new CustomError('Account temporarily locked due to 3 failed attempts. Please try again after 15 minutes.', HTTP_STATUS.FORBIDDEN);
+  }
 
   let user = await User.findOne({ email: lowerEmail });
   if (!user) throw new CustomError('No account found with this email address. Please sign up or check for typos.', HTTP_STATUS.UNAUTHORIZED);
 
   const match = await bcrypt.compare(password, user.password as string);
-  if (!match) throw new CustomError('The password you entered is incorrect. Please try again.', HTTP_STATUS.UNAUTHORIZED);
+  
+  if (!match) {
+    const { remaining, exceeded } = await rateLimiter.checkLimit(rateLimitKey, 3, 15 * 60); // 15 mins
+    if (exceeded) {
+      throw new CustomError('Too many failed attempts. Your account has been locked for 15 minutes.', HTTP_STATUS.FORBIDDEN);
+    }
+    throw new CustomError(`Incorrect password. You have ${remaining} attempts remaining before a temporary lock.`, HTTP_STATUS.UNAUTHORIZED);
+  }
+
+  // Reset on success
+  await rateLimiter.reset(rateLimitKey);
 
   if (!user.isVerified) throw new CustomError('Your account is not activated. Please verify your email first.', HTTP_STATUS.UNAUTHORIZED);
 
@@ -188,6 +207,13 @@ export const forgotPasswordService = async (email: string) => {
   const user = await User.findOne({ email });
   if (!user) throw new CustomError('No account found with this email', HTTP_STATUS.NOT_FOUND);
 
+  // Rate Limit check for reset (4 times in 24h)
+  const rateLimitKey = `pw_reset_limit:${email}`;
+  const { exceeded } = await rateLimiter.checkLimit(rateLimitKey, 4, 24 * 60 * 60);
+  if (exceeded) {
+    throw new CustomError('You have exceeded the maximum of 4 password reset requests in 24 hours. Please try again tomorrow.', HTTP_STATUS.TOO_MANY_REQUESTS);
+  }
+
   // Invalidate previous reset tokens
   await EmailToken.deleteMany({ userId: user._id, type: 'reset' });
 
@@ -208,7 +234,13 @@ export const resetPasswordService = async (token: string, newPassword: string) =
 
   const hashed = await bcrypt.hash(newPassword, 10);
   await User.findByIdAndUpdate(record.userId, { password: hashed });
-  await EmailToken.findByIdAndDelete(record._id);
+  
+  // Cleanup: Remove the used token and any other reset tokens for this user
+  await EmailToken.deleteMany({ userId: record.userId, type: 'reset' });
+  
+  // Also reset the rate limit count so they can reset again later if needed but don't strictly have to
+  // But usually we don't reset rate limit for 24h as per request "Reset 4 times in 24h"
 
   return { message: 'Password reset successful. You can now log in.' };
 };
+

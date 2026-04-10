@@ -25,8 +25,7 @@ import {
   CheckCircle2,
   Camera,
   Volume2,
-  VolumeX,
-  Users as UsersIcon
+  VolumeX
 } from 'lucide-react';
 import { cn } from '../utils/cn';
 
@@ -130,7 +129,6 @@ export default function SettingsPage() {
     { id: 'notifications', label: 'Notifications', icon: Bell },
     { id: 'security', label: 'Security', icon: Shield },
     ...(isAdmin ? [{ id: 'workspace', label: 'Workspace', icon: Building2 }] : []),
-    ...(isAdmin ? [{ id: 'teams', label: 'Organization', icon: UsersIcon }] : []),
   ];
 
   useEffect(() => {

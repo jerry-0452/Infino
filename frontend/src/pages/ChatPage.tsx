@@ -28,12 +28,12 @@ import {
   Download,
   Edit2,
   BellOff,
-  Type,
   Baseline,
   Strikethrough,
   Heading1,
   Heading2,
-  Smile
+  Smile,
+  Palette
 } from 'lucide-react';
 import EmojiPicker, { Theme as EmojiTheme, EmojiStyle } from 'emoji-picker-react';
 import { useEditor, EditorContent } from '@tiptap/react';
@@ -137,7 +137,6 @@ export default function ChatPage() {
       StarterKit,
       TextStyle,
       Color,
-      // Underline, // Removed to fix "Duplicate extension names found" warning
       Highlight.configure({ multicolor: true }),
       Placeholder.configure({
         placeholder: 'Write Your Message',
@@ -179,10 +178,37 @@ export default function ChatPage() {
 
   const [orgUsers, setOrgUsers] = useState<any[]>([]);
   const [userSearch, setUserSearch] = useState('');
+  const [showColorPicker, setShowColorPicker] = useState(false);
+  const [colorMode, setColorMode] = useState<'text' | 'highlight'>('text');
+
+  const highlightColors = [
+    { name: 'Red', color: '#ef4444' },
+    { name: 'Blue', color: '#3b82f6' },
+    { name: 'Green', color: '#10b981' },
+    { name: 'Yellow', color: '#eab308' },
+    { name: 'Purple', color: '#8b5cf6' },
+    { name: 'Orange', color: '#f59e0b' },
+    { name: 'Pink', color: '#ec4899' },
+    { name: 'Indigo', color: '#6366f1' },
+    { name: 'Emerald', color: '#059669' },
+    { name: 'Rose', color: '#f43f5e' },
+    { name: 'Slate', color: '#64748b' },
+    { name: 'White', color: '#ffffff' },
+  ];
+
+  const applyColor = (hex: string) => {
+    if (colorMode === 'text') {
+      editor?.chain().focus().setColor(hex).run();
+    } else {
+      editor?.chain().focus().toggleHighlight({ color: hex }).run();
+    }
+    setShowColorPicker(false);
+  };
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const emojiRef = useRef<HTMLDivElement>(null);
+  const colorPickerRef = useRef<HTMLDivElement>(null);
 
   const orgId = typeof currentOrg === 'string' ? currentOrg : (currentOrg as any)?._id;
 
@@ -201,6 +227,9 @@ export default function ChatPage() {
       }
       if (emojiRef.current && !emojiRef.current.contains(event.target as Node)) {
         setShowEmoji(false);
+      }
+      if (colorPickerRef.current && !colorPickerRef.current.contains(event.target as Node)) {
+        setShowColorPicker(false);
       }
     }
     document.addEventListener('mousedown', handleClickOutside);
@@ -834,31 +863,62 @@ export default function ChatPage() {
                         >
                           <Heading2 className="w-3.5 h-3.5" />
                         </button>
-                        <button 
-                          onClick={() => editor?.chain().focus().toggleUnderline().run()} 
-                          className={cn("p-1.5 rounded-lg transition-all", editor?.isActive('underline') ? "bg-blue-500 text-white shadow-lg" : "text-muted hover:text-main hover:bg-white/5")}
-                          title="Underline"
-                        >
-                          <Type className="w-3.5 h-3.5" />
-                        </button>
-                        <button 
-                          onClick={() => editor?.chain().focus().toggleHighlight().run()} 
-                          className={cn("p-1.5 rounded-lg transition-all", editor?.isActive('highlight') ? "bg-blue-500 text-white shadow-lg" : "text-muted hover:text-main hover:bg-white/5")}
-                          title="Highlight"
-                        >
-                          <Edit2 className="w-3.5 h-3.5 scale-75" />
-                        </button>
                         <div className="w-[1px] h-4 bg-main/50 mx-1" />
-                        {/* More colors */}
-                        <button onClick={() => editor?.chain().focus().setColor('#f59e0b').run()} className="w-4 h-4 rounded-full bg-amber-500 border border-main" title="Orange" />
-                        <button onClick={() => editor?.chain().focus().setColor('#8b5cf6').run()} className="w-4 h-4 rounded-full bg-purple-500 border border-main" title="Purple" />
-                         <button 
-                          onClick={() => editor?.chain().focus().unsetColor().run()} 
-                          className="p-1 px-2 text-[8px] font-black uppercase text-muted hover:text-main bg-main rounded" 
-                          title="Reset Color"
-                        >
-                          Reset
-                        </button>
+                        
+                        <div className="relative" ref={colorPickerRef}>
+                          <button 
+                            onClick={() => setShowColorPicker(!showColorPicker)}
+                            className={cn(
+                              "p-1.5 rounded-lg transition-all",
+                              showColorPicker ? "bg-blue-500 text-white shadow-lg" : "text-muted hover:text-main hover:bg-white/5"
+                            )}
+                            title="Text & Highlight Colors"
+                          >
+                            <Palette className="w-3.5 h-3.5" />
+                          </button>
+
+                          {showColorPicker && (
+                            <div className="absolute bottom-full left-0 mb-3 w-56 bg-card border border-main rounded-2xl shadow-2xl p-4 z-[80] animate-in fade-in slide-in-from-bottom-2 duration-200">
+                              <div className="flex bg-main rounded-xl p-1 mb-4 gap-1">
+                                <button 
+                                  onClick={() => setColorMode('text')} 
+                                  className={cn("flex-1 px-2 py-1.5 rounded-lg text-[10px] font-black uppercase transition-all", colorMode === 'text' ? "bg-card text-blue-500 shadow-sm" : "text-muted hover:text-main")}
+                                >
+                                  Text
+                                </button>
+                                <button 
+                                  onClick={() => setColorMode('highlight')} 
+                                  className={cn("flex-1 px-2 py-1.5 rounded-lg text-[10px] font-black uppercase transition-all", colorMode === 'highlight' ? "bg-card text-blue-500 shadow-sm" : "text-muted hover:text-main")}
+                                >
+                                  Highlight
+                                </button>
+                              </div>
+
+                              <div className="grid grid-cols-4 gap-2">
+                                {highlightColors.map((c) => (
+                                  <button
+                                    key={c.name}
+                                    onClick={() => applyColor(c.color)}
+                                    className="w-full h-8 rounded-lg border border-main transition-transform hover:scale-110 active:scale-90"
+                                    style={{ backgroundColor: c.color }}
+                                    title={c.name}
+                                  />
+                                ))}
+                              </div>
+
+                              <button 
+                                onClick={() => {
+                                  if (colorMode === 'text') editor?.chain().focus().unsetColor().run();
+                                  else editor?.chain().focus().unsetHighlight().run();
+                                  setShowColorPicker(false);
+                                }}
+                                className="w-full mt-4 py-2 bg-main rounded-xl text-[10px] font-black uppercase text-muted hover:text-red-500 transition-colors"
+                              >
+                                Reset {colorMode}
+                              </button>
+                            </div>
+                          )}
+                        </div>
 
                         <div className="w-[1px] h-4 bg-main/50 mx-1" />
                         

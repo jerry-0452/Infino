@@ -1,31 +1,22 @@
-import React, { useEffect, useState } from 'react';
-import api from '../../services/api';
+import React, { useState } from 'react';
 import { useTicketStore } from '../../store/ticketStore';
 import { useAuthStore } from '../../store/authStore';
+import { useMetadataStore } from '../../store/metadataStore';
 import { Search, ShieldCheck, Mail, ChevronRight, X, User as UserIcon } from 'lucide-react';
 import { cn } from '../../utils/cn';
 
 export const UserSwitcher: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const { selectedUserId, setSelectedUserId } = useTicketStore();
   const { user: currentUser } = useAuthStore();
-  const [members, setMembers] = useState<any[]>([]);
+  const { members: allMembers } = useMetadataStore();
   const [search, setSearch] = useState('');
-  const [loading, setLoading] = useState(false);
 
-  useEffect(() => {
-    const fetchMembers = async () => {
-      setLoading(true);
-      try {
-        const res: any = await api.get(`/organizations/members?search=${search}`);
-        if (res.success) setMembers(res.data || []);
-      } catch (err) {
-        console.error('Failed to fetch members', err);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchMembers();
-  }, [search]);
+  const members = allMembers.filter(m => 
+    !search || 
+    m.firstName?.toLowerCase().includes(search.toLowerCase()) ||
+    m.lastName?.toLowerCase().includes(search.toLowerCase()) ||
+    m.email?.toLowerCase().includes(search.toLowerCase())
+  );
 
   return (
     <div className="flex flex-col h-full max-h-[500px] w-80 bg-card border border-main rounded-[24px] shadow-2xl overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200">
@@ -76,11 +67,7 @@ export const UserSwitcher: React.FC<{ onClose: () => void }> = ({ onClose }) => 
 
         <div className="h-px bg-main mx-4 my-2" />
         
-        {loading ? (
-          <div className="p-10 flex justify-center">
-             <div className="w-5 h-5 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" />
-          </div>
-        ) : members.length === 0 ? (
+        {members.length === 0 ? (
           <div className="p-10 text-center">
              <p className="text-xs font-bold text-muted opacity-50">No member found</p>
           </div>

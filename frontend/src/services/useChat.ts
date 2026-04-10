@@ -174,31 +174,38 @@ export const useChat = (chatId?: string) => {
       
       const deduplicate = (list: any[]) => {
         const seen = new Map();
-        return list.filter(c => {
-          if (!c || deletedIds.includes(c._id)) return false;
+        list.forEach(c => {
+          if (!c || deletedIds.includes(String(c._id))) return;
           
-          let key = c._id;
+          let key = String(c._id);
           if (c.type === 'DIRECT') {
-            key = (c.members || [])
+            const memberIds = (c.members || [])
               .map((m: any) => String(m._id || m))
-              .sort()
-              .join(':');
+              .sort();
+            // Create a stable key for direct messages regardless of who initiated it
+            key = `dm:${memberIds.join(':')}`;
           }
           
           const existing = seen.get(key);
           const currentTs = new Date(c.lastMessageAt || c.updatedAt || 0).getTime();
           const existingTs = existing ? new Date(existing.lastMessageAt || existing.updatedAt || 0).getTime() : -1;
-          
           if (currentTs > existingTs) {
             seen.set(key, c);
-            return true;
           }
-          return false;
-        }).sort((a, b) => {
-          const tA = new Date(a.lastMessageAt || a.updatedAt || 0).getTime();
-          const tB = new Date(b.lastMessageAt || b.updatedAt || 0).getTime();
-          return tB - tA;
         });
+
+        return Array.from(seen.values())
+          .filter(c => {
+            if (c.type === 'DIRECT' && !c.lastMessage && String(c._id) !== String(chatId)) {
+              return false;
+            }
+            return true;
+          })
+          .sort((a: any, b: any) => {
+            const tA = new Date(a.lastMessageAt || a.updatedAt || 0).getTime();
+            const tB = new Date(b.lastMessageAt || b.updatedAt || 0).getTime();
+            return tB - tA;
+          });
       };
 
       const filteredLocal = deduplicate(localChats);

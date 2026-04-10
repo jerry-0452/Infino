@@ -9,7 +9,6 @@ import { useMetadataStore } from '../store/metadataStore';
 import { useUIStore } from '../store/uiStore';
 import { CustomDatePicker } from '../components/ui/CustomCalendar';
 import { deleteTicket as apiDeleteTicket } from '../services/ticket.service';
-import { getProjectSprints } from '../services/sprint.service';
 import api from '../services/api';
 import {
   Search,
@@ -77,8 +76,6 @@ export default function TicketsPage() {
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
   const [isDeletingTicket, setIsDeletingTicket] = useState(false);
-  const [filterSprint, setFilterSprint] = useState('');
-  const [projectSprints, setProjectSprints] = useState<any[]>([]);
   const [deleteError, setDeleteError] = useState('');
 
   useEffect(() => {
@@ -94,16 +91,10 @@ export default function TicketsPage() {
     if (projects.length > 0 && !filterProject) {
       const firstProject = projects[0]._id;
       setFilterProject(firstProject);
-      fetchSprints(firstProject);
       localStorage.setItem('infino-last-project', firstProject);
     }
   }, [projects, filterProject]);
 
-  const fetchSprints = (pId: string) => {
-    getProjectSprints(pId).then(res => {
-      if (res.success) setProjectSprints(res.data);
-    });
-  };
 
   useEffect(() => {
     if (filterProject && boards.length > 0) {
@@ -132,12 +123,6 @@ export default function TicketsPage() {
   useEffect(() => {
     if (filterProject && filterBoard) {
       fetchColumns(filterProject, filterBoard);
-    }
-    if (filterProject) {
-      fetchSprints(filterProject);
-    } else {
-      setProjectSprints([]);
-      setFilterSprint('');
     }
   }, [filterProject, filterBoard, fetchColumns]);
 
@@ -175,12 +160,11 @@ export default function TicketsPage() {
         boardId: filterBoard || undefined,
         scope: filterScope || undefined,
         fromDate: dateFrom || undefined,
-        assignedUsers: filterUsers.length > 0 ? filterUsers : undefined,
-        sprintId: filterSprint || undefined
+        assignedUsers: filterUsers.length > 0 ? filterUsers : undefined
       });
     }, 300);
     return () => clearTimeout(timer);
-  }, [searchQuery, filterPriority, filterStatus, filterProject, filterBoard, filterScope, filterUsers, dateFrom, dateTo, filterSprint, fetchTickets]);
+  }, [searchQuery, filterPriority, filterStatus, filterProject, filterBoard, filterScope, filterUsers, dateFrom, dateTo, fetchTickets]);
 
   const enrichedTickets = useMemo(() => {
     return tickets.map(t => ({
@@ -350,18 +334,6 @@ export default function TicketsPage() {
                       {projects.map(p => <option key={p._id} value={p._id}>{p.name}</option>)}
                     </select>
 
-                    {filterProject && (
-                      <select 
-                        className="h-9 px-3 bg-indigo-600/10 border border-indigo-500/20 rounded-md text-sm text-indigo-500 outline-none focus:border-blue-500 cursor-pointer max-w-[140px] font-black uppercase tracking-tighter"
-                        value={filterSprint}
-                        onChange={(e) => setFilterSprint(e.target.value)}
-                      >
-                        <option value="">Any Sprint</option>
-                        {projectSprints.map(s => (
-                          <option key={s._id} value={s._id}>{s.name}</option>
-                        ))}
-                      </select>
-                    )}
 
                     {filterProject && (
                       <select 

@@ -71,19 +71,28 @@ const AppRoutes = () => (
 import { NotificationContainer } from './components/common/NotificationToast';
 import { useNotificationSocket } from './hooks/useNotificationSocket';
 import { useToastStore } from './store/toastStore';
+import { useMetadataStore } from './store/metadataStore';
 
 export default function App() {
   const { loading, token, user, currentOrg, setOrg } = useAuthStore();
   const { theme, isProjectModalOpen, setProjectModal, isTicketModalOpen, setTicketModal } = useUIStore();
+  const { fetchMembers, fetchMetadata } = useMetadataStore();
   const { toasts: notificationToasts, removeToast: removeNotificationToast } = useNotificationSocket();
   const { toasts: appToasts, removeToast: removeAppToast } = useToastStore();
-  
+
   // Combine notification toasts and app toasts
   const allToasts = [...notificationToasts, ...appToasts.map(t => ({ ...t, type: t.type }))];
   const handleRemoveToast = (id: string) => {
     removeNotificationToast(id);
     removeAppToast(id);
   };
+
+  useEffect(() => {
+    if (token) {
+      fetchMembers();
+      fetchMetadata();
+    }
+  }, [token, fetchMembers, fetchMetadata]);
 
   useEffect(() => {
     const darkThemes = ['dark', 'soft_dark', 'nord', 'dracula', 'synthwave', 'mocha'];

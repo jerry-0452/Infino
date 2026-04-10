@@ -18,7 +18,7 @@ const cacheTTLTimers = new Map<string, NodeJS.Timeout>();
 
 // ─── FIX #7: Rate limiting per user (5 msg/sec) ────────────────
 const userMessageCounts = new Map<string, number>();
-const MAX_WORDS = 10000;
+const MAX_WORDS = 5000;
 
 // ─── FIX #14: Track userId→userName for typing cleanup ─────────
 const userNameMap = new Map<string, string>();
@@ -183,9 +183,9 @@ export const initSocket = (server: HttpServer) => {
         encrypted, iv, encryptedKeys
       } = payload;
 
-      // FIX #7: Rate limit — 5 messages per second per user
+      // FIX #7: Rate limit — 3 messages per second per user
       const count = userMessageCounts.get(senderId) || 0;
-      if (count >= 5) {
+      if (count >= 3) {
         socket.emit('chat:error', { message: 'Rate limit exceeded. Please wait.' });
         ack?.({ error: 'rate_limited' });
         return;
@@ -202,6 +202,8 @@ export const initSocket = (server: HttpServer) => {
         }
       }
 
+      const { encrypt } = require('./utils/crypto');
+
       // Word limit for unencrypted text messages only
       if (!encrypted && type === 'TEXT' && message) {
         const wordCount = message.split(/\s+/).filter(Boolean).length;
@@ -212,9 +214,9 @@ export const initSocket = (server: HttpServer) => {
         }
       }
 
-      // File size validation
+      // File size validation (Proper English Message as requested)
       if (fileSize && fileSize > 5 * 1024 * 1024) {
-        socket.emit('chat:error', { message: 'File exceeds 5MB limit' });
+        socket.emit('chat:error', { message: 'The file you are trying to share exceeds the 5MB limit. Please compress it or use a smaller version.' });
         ack?.({ error: 'file_too_large' });
         return;
       }
@@ -240,8 +242,13 @@ export const initSocket = (server: HttpServer) => {
         createdAt: new Date()
       };
 
-      // E2E: pass through encryption fields (server never reads plaintext)
-      if (encrypted) {
+      // Server-side encryption if client hasn't done it (Encryption at Rest)
+      if (!encrypted && type === 'TEXT' && message) {
+        const crypt = encrypt(message);
+        newMessage.message = crypt.content;
+        newMessage.iv = crypt.iv;
+        newMessage.encrypted = true;
+      } else if (encrypted) {
         newMessage.iv = iv;
         newMessage.encryptedKeys = encryptedKeys;
       }
@@ -259,10 +266,11 @@ export const initSocket = (server: HttpServer) => {
         savedDoc = await Message.create(newMessage);
       } catch (err) {
         console.error('[SOCKET] Message insert failed:', err);
-        socket.emit('chat:error', { message: 'Failed to send message' });
+        socket.emit('chat:error', { message: 'Failed to reach Infino Engine. Please check your connection.' });
         ack?.({ error: 'db_error' });
         return;
       }
+
 
       const savedMessage = savedDoc.toObject();
       savedMessage.tempId = tempId;
@@ -274,8 +282,10 @@ export const initSocket = (server: HttpServer) => {
         lastMessageSenderId: senderId,
         lastMessageReadBy: [senderId], // Initialized with sender
         lastMessageAt: savedDoc.createdAt,
+        deletedFor: [], // Reset deletedFor so it shows up for everyone again
         updatedAt: new Date()
       });
+
 
       // 1. Broadcast instantly to chat room (with DB inserted _id)
       io.to(`chat:${chatId}`).emit('chat:message', savedMessage);
@@ -305,12 +315,15 @@ export const initSocket = (server: HttpServer) => {
             chatId,
             senderId,
             senderName,
-            text: encrypted
+            title: `New Message from ${senderName}`,
+            message: encrypted
               ? 'Sent an encrypted message'
               : type === 'TEXT'
                 ? (message?.substring(0, 50) + (message?.length > 50 ? '...' : ''))
-                : `Sent ${(type || 'file').toLowerCase()}`
+                : `Sent ${(type || 'file').toLowerCase()}`,
+            link: `/#/chat?chatId=${chatId}`
           });
+
         }
       });
     });

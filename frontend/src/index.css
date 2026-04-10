@@ -47,26 +47,26 @@
 
 @layer base {
   :root {
-    --bg-main: #f8fafc;
-    --bg-card: #ffffff;
-    --bg-sidebar: #ffffff;
-    --bg-hover: #f1f5f9;
-    --bg-accent-hover: rgba(37, 99, 235, 0.1);
-    --text-main: #000000;
-    --text-muted: #475569;
-    --text-inverse: #ffffff;
-    --border-main: #e2e8f0;
-    --accent: #2563eb;
-    --input-bg: #ffffff;
-    --input-bg-hover: #f8fafc;
-    --shadow-main: 0 10px 15px -3px rgba(0,0,0,0.05), 0 4px 6px -2px rgba(0,0,0,0.02);
+    --bg-main: #1e2130;
+    --bg-card: #252d3d;
+    --bg-sidebar: #1a1f2e;
+    --bg-hover: rgba(255,255,255,0.05);
+    --bg-accent-hover: rgba(96, 165, 250, 0.1);
+    --text-main: #f8fafc;
+    --text-muted: #e2e8f0;
+    --text-inverse: #0f172a;
+    --border-main: #334155;
+    --accent: #60a5fa;
+    --input-bg: #2a3344;
+    --input-bg-hover: #313c51;
+    --shadow-main: 0 40px 100px -20px rgba(0,0,0,0.8);
 
-    --border: #e2e8f0;
-    --accent-bg: #eff6ff;
-    --accent-border: #bfdbfe;
-    --social-bg: #f1f5f9;
-    --text-h: #0f172a;
-    --shadow: 0 4px 6px -1px rgba(0,0,0,0.05);
+    --border: #334155;
+    --accent-bg: #1e293b;
+    --accent-border: #334155;
+    --social-bg: #161b22;
+    --text-h: #ffffff;
+    --shadow: 0 4px 12px rgba(0,0,0,0.4);
   }
 
   [data-theme='dark'] {

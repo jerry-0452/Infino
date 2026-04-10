@@ -1,8 +1,8 @@
-import { useEffect, useState, useRef } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../../store/authStore';
 import { useTicketStore } from '../../store/ticketStore';
-import { getMembers as getOrgMembers } from '../../services/organization.service';
+import { useMetadataStore } from '../../store/metadataStore';
 import { NotificationList } from './NotificationList';
 import { UserSwitcher } from './UserSwitcher';
 import { Search, Plus, Palette, ChevronDown, Bell, X, LogOut, Settings, ChevronRight } from 'lucide-react';
@@ -15,9 +15,9 @@ export const Navbar = ({ onNewTicket }: { onNewTicket?: () => void }) => {
   const { theme, setTheme } = useUIStore();
   const { unreadCount } = useNotificationStore();
   const { selectedUserId, setSelectedUserId } = useTicketStore();
+  const { members: teamMembers } = useMetadataStore();
   const logout = useAuthStore(state => state.logout);
   
-  const [teamMembers, setTeamMembers] = useState<any[]>([]);
   const [showThemePicker, setShowThemePicker] = useState(false);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
@@ -30,22 +30,6 @@ export const Navbar = ({ onNewTicket }: { onNewTicket?: () => void }) => {
 
   const navigate = useNavigate();
   const [search, setSearch] = useState('');
-
-  useEffect(() => {
-    const fetchOrgMembers = async () => {
-      try {
-        const res: any = await getOrgMembers();
-        if (res?.success) {
-          setTeamMembers(res.data);
-        } else {
-          if (user) setTeamMembers([user]);
-        }
-      } catch (err) {
-        if (user) setTeamMembers([user]);
-      }
-    };
-    if (user) fetchOrgMembers();
-  }, [user]);
 
   useEffect(() => {
     const handler = (e: MouseEvent) => {

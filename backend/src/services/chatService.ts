@@ -5,7 +5,7 @@ import { CustomError } from '../utils/CustomError';
 import { HTTP_STATUS } from '../constants';
 
 const MAX_GROUP_MEMBERS = 30;
-const MAX_WORDS = 10000;
+const MAX_WORDS = 5000;
 const POPULATE_MEMBERS = 'firstName lastName email avatarUrl';
 
 // ─── HELPERS ────────────────────────────────────────────────
@@ -35,6 +35,7 @@ export const getChatsService = async (orgId: string, userId: string) => {
   .lean();
 
   // Explicitly calculate unread counts for each chat
+  const { decrypt } = require('../utils/crypto');
   const chatsWithCounts = await Promise.all(chats.map(async (chat: any) => {
     const unreadCount = await Message.countDocuments({
       chatId: chat._id,
@@ -43,6 +44,17 @@ export const getChatsService = async (orgId: string, userId: string) => {
       isDeleted: false,
       deletedFor: { $nin: [userId] }
     });
+
+    // Decrypt last message if encrypted
+    if (chat.lastMessage) {
+       const lastMsgDoc = await Message.findOne({ chatId: chat._id }).sort({ createdAt: -1 });
+       if (lastMsgDoc && lastMsgDoc.encrypted && lastMsgDoc.iv) {
+         try {
+           chat.lastMessage = decrypt({ content: lastMsgDoc.message, iv: lastMsgDoc.iv });
+         } catch(e) { }
+       }
+    }
+
     return { ...chat, unreadCount };
   }));
 
@@ -145,7 +157,8 @@ export const getMessagesService = async (chatId: string, userId: string, limit: 
   if (!chat) throw new CustomError('Chat not found', HTTP_STATUS.NOT_FOUND);
   assertMember(chat, userId);
 
-  return await Message.find({
+  const { decrypt } = require('../utils/crypto');
+  const messages = await Message.find({
     chatId,
     isDeleted: false,
     deletedFor: { $nin: [userId] }
@@ -156,6 +169,17 @@ export const getMessagesService = async (chatId: string, userId: string, limit: 
   .populate('replyTo')
   .select('-__v')
   .lean();
+
+  return messages.map((m: any) => {
+    if (m.encrypted && m.iv) {
+      try {
+        m.message = decrypt({ content: m.message, iv: m.iv });
+      } catch (e) {
+        m.message = '[Encrypted Message]';
+      }
+    }
+    return m;
+  });
 };
 
 // ─── DELETE MESSAGE (soft delete - shows "Message deleted") ──
@@ -227,13 +251,35 @@ export const deleteConversationService = async (chatId: string, userId: string) 
   return { success: true };
 };
 
+// ─── GROUP: UPDATE (Rename, etc.) ────────────────────────────
+export const updateChatService = async (chatId: string, data: Partial<{ name: string, avatar: string }>, userId: string) => {
+  const chat = await Chat.findById(chatId);
+  if (!chat) throw new CustomError('Chat not found', HTTP_STATUS.NOT_FOUND);
+  if (chat.type !== 'GROUP') throw new CustomError('Only group chats can be updated', HTTP_STATUS.BAD_REQUEST);
+
+  // Allow both Admin AND Creator to update
+  const isAdminOrCreator = String(chat.admin) === String(userId) || String(chat.createdBy) === String(userId);
+  if (!isAdminOrCreator) {
+    throw new CustomError('Access denied: Only Admin or Group Creator can rename the group', HTTP_STATUS.FORBIDDEN);
+  }
+
+  if (data.name) chat.name = data.name.trim();
+  if (data.avatar) chat.avatar = data.avatar;
+
+  await chat.save();
+  return await chat.populate('members', POPULATE_MEMBERS);
+};
+
 // ─── GROUP: ADD MEMBERS ─────────────────────────────────────
 export const addGroupMembersService = async (chatId: string, memberIds: string[], userId: string, orgId: string) => {
   const chat = await Chat.findById(chatId);
   if (!chat) throw new CustomError('Chat not found', HTTP_STATUS.NOT_FOUND);
   if (chat.type !== 'GROUP') throw new CustomError('Not a group chat', HTTP_STATUS.BAD_REQUEST);
-  if (String(chat.admin) !== String(userId)) {
-    throw new CustomError('Only admin can add members', HTTP_STATUS.FORBIDDEN);
+
+  // Both Admin AND Creator can add members
+  const isAdminOrCreator = String(chat.admin) === String(userId) || String(chat.createdBy) === String(userId);
+  if (!isAdminOrCreator) {
+    throw new CustomError('Access denied: Only Admin or Group Creator can add members', HTTP_STATUS.FORBIDDEN);
   }
 
   const newMembers = memberIds.filter((id: string) => !chat.members.includes(id));
@@ -262,11 +308,19 @@ export const removeGroupMemberService = async (chatId: string, targetId: string,
   const chat = await Chat.findById(chatId);
   if (!chat) throw new CustomError('Chat not found', HTTP_STATUS.NOT_FOUND);
   if (chat.type !== 'GROUP') throw new CustomError('Not a group chat', HTTP_STATUS.BAD_REQUEST);
-  if (String(chat.admin) !== String(userId)) {
-    throw new CustomError('Only admin can remove members', HTTP_STATUS.FORBIDDEN);
+
+  // Both Admin AND Creator can remove members
+  const isAdminOrCreator = String(chat.admin) === String(userId) || String(chat.createdBy) === String(userId);
+  if (!isAdminOrCreator) {
+    throw new CustomError('Access denied: Only Admin or Group Creator can remove members', HTTP_STATUS.FORBIDDEN);
   }
-  if (String(targetId) === String(chat.admin)) {
-    throw new CustomError('Admin cannot be removed. Transfer admin first.', HTTP_STATUS.BAD_REQUEST);
+
+  // Admin cannot be removed unless by Creator, and Creator cannot be removed.
+  if (String(targetId) === String(chat.createdBy)) {
+    throw new CustomError('Group Creator cannot be removed from the group.', HTTP_STATUS.BAD_REQUEST);
+  }
+  if (String(targetId) === String(chat.admin) && String(userId) !== String(chat.createdBy)) {
+    throw new CustomError('Only the Group Creator can remove an admin. Transfer admin first.', HTTP_STATUS.BAD_REQUEST);
   }
 
   chat.members = chat.members.filter((m: string) => String(m) !== String(targetId));
@@ -274,6 +328,7 @@ export const removeGroupMemberService = async (chatId: string, targetId: string,
 
   return await chat.populate('members', POPULATE_MEMBERS);
 };
+
 
 // ─── GROUP: EXIT ────────────────────────────────────────────
 export const exitGroupService = async (chatId: string, userId: string) => {

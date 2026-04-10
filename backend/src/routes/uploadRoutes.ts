@@ -40,21 +40,37 @@ const upload = multer({
     files: 10
   }
 });
+import { authMiddleware } from '../middlewares/auth';
 
-router.post('/attachments', upload.array('attachments', 10), (req, res) => {
-  try {
-    if (!req.files || !Array.isArray(req.files)) {
-      return res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'No attachments uploaded' });
+router.post('/attachments', authMiddleware, (req, res, next) => {
+  upload.array('attachments', 10)(req, res, (err) => {
+    if (err instanceof multer.MulterError) {
+      if (err.code === 'LIMIT_FILE_SIZE') {
+        return res.status(HTTP_STATUS.BAD_REQUEST).json({ 
+          success: false, 
+          message: 'The file you are trying to upload exceeds the 5MB limit. Please compress your file or choose a smaller one.' 
+        });
+      }
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ success: false, message: `Upload error: ${err.message}` });
+    } else if (err) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ success: false, message: err.message });
     }
 
-    const fileUrls = (req.files as Express.Multer.File[]).map(
-      file => `/uploads/${file.filename}`
-    );
+    try {
+      if (!req.files || !Array.isArray(req.files)) {
+        return res.status(HTTP_STATUS.BAD_REQUEST).json({ success: false, message: 'No attachments were found in the request' });
+      }
 
-    sendResponse(res, HTTP_STATUS.OK, true, 'Attachments uploaded successfully', fileUrls);
-  } catch (error: any) {
-    res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ message: error.message });
-  }
+      const fileUrls = (req.files as Express.Multer.File[]).map(
+        file => `/uploads/${file.filename}`
+      );
+
+      sendResponse(res, HTTP_STATUS.OK, true, 'Attachments uploaded successfully', fileUrls);
+    } catch (error: any) {
+      res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({ success: false, message: 'Internal server error during upload processing' });
+    }
+  });
 });
+
 
 export default router;

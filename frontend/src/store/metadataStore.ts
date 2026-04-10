@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { TicketMetadata } from '../types';
 import * as metadataService from '../services/metadata.service';
+import api from '../services/api';
 
 interface MetadataState {
   priorities: TicketMetadata[];
@@ -8,7 +9,9 @@ interface MetadataState {
   statuses: TicketMetadata[];
   isLoading: boolean;
   error: string | null;
+  members: any[];
   fetchMetadata: () => Promise<void>;
+  fetchMembers: () => Promise<void>;
   createMetadata: (data: Partial<TicketMetadata>) => Promise<void>;
   updateMetadata: (id: string, data: Partial<TicketMetadata>) => Promise<void>;
   deleteMetadata: (id: string) => Promise<void>;
@@ -19,6 +22,7 @@ export const useMetadataStore = create<MetadataState>((set, get) => ({
   priorities: [],
   scopes: [],
   statuses: [],
+  members: [],
   isLoading: false,
   error: null,
 
@@ -34,6 +38,15 @@ export const useMetadataStore = create<MetadataState>((set, get) => ({
       });
     } catch (error: any) {
       set({ error: error.message, isLoading: false });
+    }
+  },
+
+  fetchMembers: async () => {
+    try {
+      const res: any = await api.get('/organizations/members');
+      if (res.success) set({ members: res.data });
+    } catch (error) {
+      console.error('Fetch members failed', error);
     }
   },
 
