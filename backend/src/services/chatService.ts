@@ -34,9 +34,9 @@ export const getChatsService = async (orgId: string, userId: string) => {
   .select('-__v')
   .lean();
 
-  // Explicitly calculate unread counts for each chat
-  const { decrypt } = require('../utils/crypto');
+  // Calculate unread counts and fetch real last message (filtered by deletedFor)
   const chatsWithCounts = await Promise.all(chats.map(async (chat: any) => {
+    // 1. Unread count
     const unreadCount = await Message.countDocuments({
       chatId: chat._id,
       senderId: { $ne: userId },
@@ -45,12 +45,27 @@ export const getChatsService = async (orgId: string, userId: string) => {
       deletedFor: { $nin: [userId] }
     });
 
-    // Decrypt last message if encrypted using stored lastMessageIv
-    if (chat.lastMessage && chat.lastMessageIv) {
-      try {
-        const plain = decrypt({ content: chat.lastMessage, iv: chat.lastMessageIv });
-        if (plain) chat.lastMessage = plain;
-      } catch(e) { }
+    // 2. Real Last Message (User-specific)
+    // The chat.lastMessage field is a global cache, but if a user has deleted their history,
+    // they should see an empty preview until a new message arrives.
+    const latestVisibleMsg = await Message.findOne({
+      chatId: chat._id,
+      deletedFor: { $nin: [userId] }
+    })
+    .sort({ createdAt: -1 })
+    .lean();
+
+    if (latestVisibleMsg) {
+      chat.lastMessage = latestVisibleMsg.message;
+      chat.lastMessageAt = latestVisibleMsg.createdAt;
+      chat.lastMessageIv = latestVisibleMsg.iv;
+      chat.lastMessageSenderId = latestVisibleMsg.senderId;
+      chat.encrypted = latestVisibleMsg.encrypted;
+      chat.lastMessageEncryptedKeys = latestVisibleMsg.encryptedKeys;
+    } else {
+      // No visible messages for this user
+      chat.lastMessage = '';
+      // Keep chat.lastMessageAt as is for sorting, or use updatedAt
     }
 
     return { ...chat, unreadCount };

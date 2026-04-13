@@ -640,6 +640,14 @@ export const useChat = (chatId?: string) => {
 
         if (chatId) {
           socket.emit('chat:edit', socketPayload);
+          
+          // Update sidebar preview immediately
+          const previewText = stripHtml(newText).substring(0, 100) || (origMsg?.type === 'TEXT' ? 'Message' : `Sent ${origMsg?.type.toLowerCase()}`);
+          setChats(prev => prev.map(c => 
+            c._id === chatId 
+              ? { ...c, lastMessage: previewText, lastMessageAt: new Date().toISOString(), _previewDecrypted: true, lastMessageIv: undefined } 
+              : c
+          ));
         }
       }
     } catch (err) {
@@ -664,7 +672,7 @@ export const useChat = (chatId?: string) => {
         // Update sidebar preview
         setChats(prev => prev.map(c => 
           c._id === chatId 
-            ? { ...c, lastMessage: 'Message deleted', lastMessageAt: new Date().toISOString() } 
+            ? { ...c, lastMessage: 'Message deleted', lastMessageAt: new Date().toISOString(), _previewDecrypted: true, lastMessageIv: undefined } 
             : c
         ));
 
@@ -682,10 +690,13 @@ export const useChat = (chatId?: string) => {
         await chatDb.markChatDeleted(cid, ownerId);
         await chatDb.deleteMessagesForChat(cid, ownerId);
         await chatDb.removeChat(cid, ownerId);
+        
+        // Immediate local UI update
         setChats(prev => prev.filter(c => String(c._id) !== String(cid)));
         updateChatMessages(cid, () => []);
-        // Re-fetch to be absolutely sure
-        await fetchChats();
+        
+        // Background re-fetch (don't let it overwrite local filter immediately)
+        setTimeout(() => fetchChats(), 1000);
       }
     } catch (err) {
       console.error('Delete conversation failed', err);
@@ -1159,9 +1170,10 @@ export const useChat = (chatId?: string) => {
       chatDb.updateMessage(data.messageId, { message: plaintext, isEdited: true });
 
       // Update sidebar preview
+      const previewText = stripHtml(plaintext).substring(0, 100) || 'Message edited';
       setChats(prev => prev.map(c => 
         c._id === data.chatId 
-          ? { ...c, lastMessage: stripHtml(plaintext).substring(0, 100), lastMessageAt: new Date().toISOString() } 
+          ? { ...c, lastMessage: previewText, lastMessageAt: new Date().toISOString(), _previewDecrypted: true, lastMessageIv: undefined } 
           : c
       ));
     };
@@ -1176,7 +1188,7 @@ export const useChat = (chatId?: string) => {
       // Update sidebar preview
       setChats(prev => prev.map(c => 
         c._id === data.chatId 
-          ? { ...c, lastMessage: 'Message deleted', lastMessageAt: new Date().toISOString() } 
+          ? { ...c, lastMessage: 'Message deleted', lastMessageAt: new Date().toISOString(), _previewDecrypted: true, lastMessageIv: undefined } 
           : c
       ));
     };
