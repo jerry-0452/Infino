@@ -1,12 +1,11 @@
 import { useEffect, useState, useRef } from 'react';
-import { useSearchParams, useNavigate } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { verifyEmail } from '../services/auth.service';
 import { Logo } from '../components/Logo';
 import { CheckCircle2, XCircle, Loader2 } from 'lucide-react';
 
 export default function VerifyEmailPage() {
   const [params] = useSearchParams();
-  const navigate = useNavigate();
   const [status, setStatus] = useState<'loading' | 'success' | 'error'>('loading');
   const [message, setMessage] = useState('');
 
@@ -54,7 +53,7 @@ export default function VerifyEmailPage() {
                 Your Infino account is now active. <br/> You can sign in to access your workspace.
               </p>
               <button 
-                onClick={() => navigate('/login')} 
+                onClick={() => window.location.replace('/#/login')} 
                 className="w-full py-4 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-2xl text-sm transition-all shadow-lg shadow-blue-600/25"
               >
                 Sign In to Infino
@@ -75,7 +74,7 @@ export default function VerifyEmailPage() {
                 Please try signing up again or contact support.
               </p>
               <button 
-                onClick={() => navigate('/login')} 
+                onClick={() => window.location.replace('/#/login')} 
                 className="w-full py-4 bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-700 font-semibold rounded-2xl text-sm transition-all"
               >
                 Back to Sign In

@@ -12,6 +12,8 @@ const activeUserSockets = new Map<string, string>();
 
 // ─── Typing: track userId→userName per chat for proper cleanup ──
 const typingUsers = new Map<string, Map<string, string>>();
+const typingTimeouts = new Map<string, NodeJS.Timeout>(); // Key: chatId:userId
+
 const chatMembersCache = new Map<string, string[]>();
 const CACHE_TTL = 60000;
 const cacheTTLTimers = new Map<string, NodeJS.Timeout>();
@@ -131,14 +133,44 @@ export const initSocket = (server: HttpServer) => {
       currentUserName = userName;
       userNameMap.set(currentUserId, userName);
 
+      const timeoutKey = `${chatId}:${currentUserId}`;
+
       if (isTyping) {
         if (!typingUsers.has(chatId)) typingUsers.set(chatId, new Map());
         typingUsers.get(chatId)!.set(currentUserId, userName);
+
+        // Clear existing timeout if user was already typing
+        if (typingTimeouts.has(timeoutKey)) {
+          clearTimeout(typingTimeouts.get(timeoutKey)!);
+        }
+
+        // Set a 6s safety timeout to clear typing status if client stops sending events
+        const timeout = setTimeout(() => {
+          const chatTyping = typingUsers.get(chatId);
+          if (chatTyping && chatTyping.has(currentUserId!)) {
+            chatTyping.delete(currentUserId!);
+            if (chatTyping.size === 0) typingUsers.delete(chatId);
+            
+            io.to(`chat:${chatId}`).emit('chat:typing_update', {
+              chatId,
+              users: Array.from(chatTyping.values())
+            });
+          }
+          typingTimeouts.delete(timeoutKey);
+        }, 6000);
+
+        typingTimeouts.set(timeoutKey, timeout);
       } else {
         const chatTyping = typingUsers.get(chatId);
         if (chatTyping) {
           chatTyping.delete(currentUserId);
           if (chatTyping.size === 0) typingUsers.delete(chatId);
+        }
+        
+        // Clear timeout as user manually stopped typing
+        if (typingTimeouts.has(timeoutKey)) {
+          clearTimeout(typingTimeouts.get(timeoutKey)!);
+          typingTimeouts.delete(timeoutKey);
         }
       }
 
@@ -148,6 +180,7 @@ export const initSocket = (server: HttpServer) => {
         users: activeTyping ? Array.from(activeTyping.values()) : []
       });
     };
+
 
     socket.on('typing', (data) => handleTypingEvent(data.chatId, data.userName, true));
     socket.on('stop_typing', (data) => handleTypingEvent(data.chatId, data.userName, false));
@@ -315,6 +348,22 @@ export const initSocket = (server: HttpServer) => {
       // 2. ACK to sender
       ack?.({ success: true, tempId, _id: savedDoc._id });
 
+      // 4. Handle Mentions: Notify tagged users in real-time
+      if (tags && Array.isArray(tags) && tags.length > 0) {
+        tags.forEach((taggedUserId: string) => {
+          if (String(taggedUserId) !== String(senderId)) {
+            io.to(String(taggedUserId)).emit('chat:mention', {
+              chatId,
+              messageId: savedDoc._id,
+              senderName,
+              text: type === 'TEXT' ? (decryptedForBroadcast.message || '').substring(0, 100) : `Mentioned you in a ${type.toLowerCase()}`,
+              type
+            });
+          }
+        });
+      }
+
+
       // 3. FIX #6: Lightweight notifications to other members
       const members = chatMembersCache.get(chatId) || [];
       const chat = await Chat.findById(chatId).select('type members');
@@ -419,10 +468,18 @@ export const initSocket = (server: HttpServer) => {
             });
             if (chatTyping.size === 0) typingUsers.delete(chatId);
           }
+
+          // Also clear timeout
+          const timeoutKey = `${chatId}:${currentUserId}`;
+          if (typingTimeouts.has(timeoutKey)) {
+            clearTimeout(typingTimeouts.get(timeoutKey)!);
+            typingTimeouts.delete(timeoutKey);
+          }
         });
 
         // Clean up user name map
         userNameMap.delete(currentUserId);
+
       }
     });
   });

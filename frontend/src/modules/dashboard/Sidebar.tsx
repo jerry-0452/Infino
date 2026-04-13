@@ -109,14 +109,14 @@ export const Sidebar = () => {
                     <div className="flex-1 flex items-center justify-between min-w-0">
                       <span className="text-[13px] font-semibold">{item.label}</span>
                       {item.label === 'Chat' && totalUnreadCount > 0 && (
-                        <span className="bg-red-500 text-white text-[9px] px-1.5 py-0.5 rounded-full font-black min-w-[18px] text-center shadow-lg shadow-red-500/20">
+                        <span className="bg-red-500 text-white text-[9px] px-1.5 py-0.5 rounded-full font-black min-w-[18px] text-center shadow-[0_0_12px_rgba(239,68,68,0.4)] animate-pulse">
                           {totalUnreadCount > 99 ? '99+' : totalUnreadCount}
                         </span>
                       )}
                     </div>
                   )}
                   {isSidebarCollapsed && item.label === 'Chat' && totalUnreadCount > 0 && (
-                    <div className="absolute top-1.5 right-1.5 w-2 h-2 bg-red-500 rounded-full border-2 border-sidebar" />
+                    <div className="absolute top-2 right-2 w-2.5 h-2.5 bg-red-500 rounded-full border-2 border-sidebar shadow-[0_0_8px_rgba(239,68,68,0.5)] animate-pulse" />
                   )}
                 </button>
               );

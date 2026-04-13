@@ -4,7 +4,22 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>frontend</title>
+    <title>Infino | Execution Redefined</title>
+    <script>
+      (function() {
+        const path = window.location.pathname;
+        const search = window.location.search;
+        const hash = window.location.hash;
+        
+        // If we have a pathname but no hash (except root), redirect to the hash version
+        // This fixed the "white screen" issue when hitting /login directly instead of /#/login
+        if (path !== '/' && !hash) {
+          window.location.replace('/#' + path + search);
+        } else if (path === '/login' && !hash) {
+           window.location.replace('/#/login' + search);
+        }
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

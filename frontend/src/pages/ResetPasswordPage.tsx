@@ -1,12 +1,11 @@
 import { useState } from 'react';
-import { useSearchParams, useNavigate } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { resetPassword } from '../services/auth.service';
 import { Lock, Loader2, CheckCircle2, AlertCircle, ArrowLeft, Eye, EyeOff } from 'lucide-react';
 import { Logo } from '../components/Logo';
 
 export default function ResetPasswordPage() {
   const [params] = useSearchParams();
-  const navigate = useNavigate();
   const token = params.get('token') || '';
   
   const [password, setPassword] = useState('');
@@ -57,7 +56,7 @@ export default function ResetPasswordPage() {
                 Your password has been successfully reset. <br/> You can now sign in with your new credentials.
               </p>
               <button 
-                onClick={() => navigate('/login')} 
+                onClick={() => window.location.replace('/#/login')} 
                 className="w-full py-4 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-2xl text-sm transition-all shadow-lg shadow-blue-600/25"
               >
                 Sign In to Infino
@@ -142,7 +141,7 @@ export default function ResetPasswordPage() {
               </form>
 
               <button 
-                onClick={() => navigate('/login')} 
+                onClick={() => window.location.replace('/#/login')} 
                 className="w-full mt-6 py-2 text-slate-400 hover:text-slate-700 text-xs font-medium transition-colors flex items-center justify-center gap-1.5"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />

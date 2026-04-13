@@ -145,7 +145,15 @@ export const loginUserService = async (data: any) => {
     { expiresIn: '1d' }
   );
 
-  return { token, user: { userId: user._id, firstName: user.firstName, lastName: user.lastName, email: user.email, memberships: user.memberships } };
+  return { token, user: { 
+    _id: user._id, 
+    firstName: user.firstName, 
+    lastName: user.lastName, 
+    email: user.email, 
+    memberships: user.memberships,
+    avatarUrl: user.avatarUrl,
+    preferences: user.preferences
+  } };
 };
 
 export const googleLoginService = async (googleToken: string) => {
@@ -195,7 +203,15 @@ export const googleLoginService = async (googleToken: string) => {
       { expiresIn: '1d' }
     );
 
-    return { token, user: { userId: user._id, firstName: user.firstName, lastName: user.lastName, email: user.email, memberships: user.memberships } };
+    return { token, user: { 
+      _id: user._id, 
+      firstName: user.firstName, 
+      lastName: user.lastName, 
+      email: user.email, 
+      memberships: user.memberships,
+      avatarUrl: user.avatarUrl,
+      preferences: user.preferences
+    } };
   } catch (error: any) {
     throw new CustomError(error.message || 'Google synchronization failed.', HTTP_STATUS.UNAUTHORIZED);
   }

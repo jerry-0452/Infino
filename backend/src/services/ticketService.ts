@@ -300,55 +300,7 @@ export const getTicketsService = async (filters: any) => {
     .sort({ order: 1, createdAt: -1 })
     .lean();
 
-  // --- SPRINT EXPIRY LOGIC (Auto-Backlog) --- Optimized
-  const now = new Date();
-  const expiredTicketIds = tickets
-    .filter(t => t.sprintId && t.dueDate && new Date(t.dueDate) < now && !isDoneWorkflowStatus(t.status))
-    .map(t => t._id);
-  
-  if (expiredTicketIds.length > 0) {
-    // Run update in background or at least as a single operation to avoid Atlas latency loops
-    Promise.resolve().then(async () => {
-      // Find default columns for affected projects to ensure correct transition
-      const uniqueProjects = [...new Set(tickets.filter(t => expiredTicketIds.includes(t._id)).map(t => t.projectId))];
-      
-      for (const pId of uniqueProjects) {
-        let toDoColumn = await TicketColumn.findOne({
-          projectId: pId,
-          organizationId: filters.organizationId,
-          name: { $regex: /^to\s*do$/i }
-        }).lean();
 
-        if (!toDoColumn) {
-          toDoColumn = await TicketColumn.findOne({
-            projectId: pId,
-            organizationId: filters.organizationId
-          }).sort({ order: 1 }).lean();
-        }
-
-        await Ticket.updateMany(
-          { _id: { $in: expiredTicketIds }, projectId: pId },
-          { 
-            $set: { 
-              sprintId: null,
-              columnId: toDoColumn?._id || undefined,
-              backlogReason: 'REMOVED_FROM_SPRINT',
-              backlogSummary: 'Session authorization expired. Task returned to project pool.'
-            }
-          }
-        );
-      }
-    }).catch(console.error);
-
-    // Update the local list immediately for the response so we don't need to re-fetch
-    tickets.forEach(t => {
-      if (expiredTicketIds.includes(t._id)) {
-        t.sprintId = null;
-        t.backlogReason = 'REMOVED_FROM_SPRINT';
-      }
-    });
-  }
-  // ------------------------------------------
 
   const sprintIds = [...new Set(tickets.map((ticket) => ticket.sprintId).filter(Boolean).map((id) => String(id)))];
   const relatedSprints = sprintIds.length

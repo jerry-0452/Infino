@@ -229,10 +229,12 @@ export const acceptInviteService = async (token: string, firstName: string, last
   return {
     token: authToken,
     user: {
-      userId: refreshedUser!._id,
+      _id: refreshedUser!._id,
       firstName: refreshedUser!.firstName,
       lastName: refreshedUser!.lastName,
       email: refreshedUser!.email,
+      avatarUrl: refreshedUser!.avatarUrl,
+      preferences: refreshedUser!.preferences,
       memberships: refreshedUser!.memberships,
     },
     organizationId: invite.organizationId,

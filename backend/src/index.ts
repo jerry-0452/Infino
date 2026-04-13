@@ -14,7 +14,8 @@ import { initSocket } from './socket';
 import './workers/emailWorker';
 import { cleanupDeletedTicketsService } from './services/ticketService';
 import { startDueDateJob } from './jobs/dueDateJob';
-import { startCleanupJobs } from './jobs/cleanup';
+import { startCleanupJobs, startAutoBacklogJob } from './jobs/cleanup';
+
 
 const app = express();
 const server = createServer(app);
@@ -61,6 +62,8 @@ const startServer = async () => {
     
     startDueDateJob();
     startCleanupJobs();
+    startAutoBacklogJob();
+
 
     cron.schedule('0 3 * * *', async () => {
       try {

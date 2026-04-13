@@ -49,9 +49,10 @@ api.interceptors.response.use(
       localStorage.removeItem('token');
       localStorage.removeItem('user');
       
-      // Prevent infinite redirect loops
-      if (window.location.pathname !== '/login') {
-        window.location.href = '/login';
+      // Prevent infinite redirect loops by checking both hash and pathname
+      const currentPath = window.location.hash || window.location.pathname;
+      if (!currentPath.includes('/login')) {
+        window.location.href = '/#/login';
       }
       return Promise.reject(error.response?.data || error);
     }

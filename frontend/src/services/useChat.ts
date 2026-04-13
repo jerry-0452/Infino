@@ -4,7 +4,9 @@ import { chatDb } from './chatDb';
 import api from './api';
 import { useAuthStore } from '../store/authStore';
 import { useChatStore } from '../store/chatStore';
+import { useToastStore } from '../store/toastStore';
 import { v4 as uuidv4 } from 'uuid';
+
 import {
   generateKeyPair,
   encryptDirectMessage,
@@ -110,7 +112,16 @@ export const useChat = (chatId?: string) => {
     initKeys();
   }, [ownerId]);
 
+  useEffect(() => {
+    if (totalUnreadCount > 0) {
+      document.title = `(${totalUnreadCount}) Infino Chats`;
+    } else {
+      document.title = 'Infino | Project Management & Team Chat';
+    }
+  }, [totalUnreadCount]);
+
   // ─── E2E: Re-decrypt whenever E2E becomes ready ─────────────
+
   useEffect(() => {
     if (e2eReady && privateKeyRef.current) {
       const reDecryptAll = async () => {
@@ -974,10 +985,30 @@ export const useChat = (chatId?: string) => {
   }, [chatId]);
 
   // ─── Socket Event Listeners ───────────────────────────
+  // Use a global ref-like pattern to ensure we only have ONE set of global listeners
+  // even if multiple components use this hook.
   useEffect(() => {
     if (!socket || !ownerId) return;
 
+    // We only want to attach these listeners ONCE globally.
+    // However, since handleNewMessage depends on the current state/refs, 
+    // it's tricky. But for unread counts and notifications, it should be global.
+
+    const handleMention = ({ senderName, text }: any) => {
+      // Only show if not looking at the chat
+      if (document.visibilityState !== 'visible') {
+        useToastStore.getState().addToast({
+          type: 'info',
+          title: 'New Mention',
+          message: `${senderName} mentioned you: "${text}"`
+        });
+      }
+    };
+
+    socket.on('chat:mention', handleMention);
+
     const handleNewMessage = async (msg: any) => {
+
       // E2E: Decrypt incoming message
       let decrypted = msg;
       if (msg.encrypted) {
@@ -1018,13 +1049,20 @@ export const useChat = (chatId?: string) => {
         const isVisible = document.visibilityState === 'visible';
         const isCurrentChat = msg.chatId === currentChatIdRef.current;
         
-        if (!chatId && (!isVisible || !isCurrentChat)) {
+        if (!isVisible || !isCurrentChat) {
           if ('Notification' in window && Notification.permission === 'granted') {
-            new Notification(`Message from ${msg.senderName}`, {
-              body: decrypted.message || (msg.type === 'TEXT' ? 'Sent a message' : `Sent ${msg.type.toLowerCase()}`),
-              icon: '/logo.png',
-              tag: msg.chatId // Group notifications by chat
+            const notification = new Notification(`New message from ${msg.senderName}`, {
+              body: (decrypted.message && decrypted._decrypted) ? stripHtml(decrypted.message).substring(0, 100) : (msg.type === 'TEXT' ? 'Sent a message' : `Sent a ${msg.type.toLowerCase()}`),
+              icon: '/icons/icon-192x192.png',
+              tag: msg.chatId,
+              silent: false,
+              requireInteraction: false
             });
+
+            notification.onclick = () => {
+              window.focus();
+              window.location.hash = `#/chats/${msg.chatId}`;
+            };
           }
         }
       }
@@ -1168,6 +1206,7 @@ export const useChat = (chatId?: string) => {
     socket.on('chat:error', handleChatError);
 
     return () => {
+      socket.off('chat:mention', handleMention);
       socket.off('chat:message', handleNewMessage);
       socket.off('chat:typing_update', handleTypingUpdate);
       socket.off('chat:message_edited', handleMessageEdited);

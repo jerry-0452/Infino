@@ -163,8 +163,22 @@ export default function ChatPage() {
       },
     },
     onUpdate: ({ editor }) => {
-      setInputText(editor.getHTML());
+      const html = editor.getHTML();
+      setInputText(html);
       handleKeyPress();
+
+      // Detect @mention trigger
+      const { selection } = editor.state;
+      const textAfterCursor = editor.state.doc.textBetween(selection.from - 20, selection.from, "\n", "\n");
+      const mentionMatch = textAfterCursor.match(/@(\w*)$/);
+
+      if (mentionMatch) {
+        setMentionSearch(mentionMatch[1].toLowerCase());
+        setShowMentionUI('USER');
+      } else {
+        setShowMentionUI('NONE');
+        setMentionSearch('');
+      }
     },
   });
 
@@ -183,6 +197,8 @@ export default function ChatPage() {
 
   const [orgUsers, setOrgUsers] = useState<any[]>([]);
   const [userSearch, setUserSearch] = useState('');
+  const [mentionSearch, setMentionSearch] = useState('');
+
   const [showColorPicker, setShowColorPicker] = useState(false);
   const [colorMode, setColorMode] = useState<'text' | 'highlight'>('text');
 
@@ -334,20 +350,32 @@ export default function ChatPage() {
       return;
     }
 
-    // Extract @mentions
+    // Extract @mentions more reliably
+    const textContent = stripHtml(content);
     const mentionRegex = /@(\w+)/g;
     const tags: string[] = [];
     let match;
-    while ((match = mentionRegex.exec(inputText)) !== null) {
-      const mentioned = orgUsers.find(u => u.firstName.toLowerCase() === match![1].toLowerCase());
-      if (mentioned) tags.push(mentioned._id);
+    
+    // Use either org users or chat members depending on context
+    const lookupList = selectedChat?.type === 'GROUP' ? selectedChat.members : orgUsers;
+
+    while ((match = mentionRegex.exec(textContent)) !== null) {
+      const name = match[1].toLowerCase();
+      const mentioned = lookupList.find((m: any) => {
+        const u = typeof m === 'object' ? m : orgUsers.find(ou => ou._id === m);
+        return u?.firstName?.toLowerCase() === name || u?.lastName?.toLowerCase() === name;
+      });
+      if (mentioned) {
+        const uid = typeof mentioned === 'object' ? mentioned._id : mentioned;
+        if (!tags.includes(uid)) tags.push(uid);
+      }
     }
 
     const sanitizedReplyToSnippet = replyTo?.type === 'TEXT' 
-      ? replyTo?.message?.substring(0, 100) 
+      ? stripHtml(replyTo?.message || '').substring(0, 100) 
       : replyTo?.type ? `[${replyTo.type.charAt(0) + replyTo.type.slice(1).toLowerCase()}]` : 'Original message';
 
-    sendMessage(selectedChat._id, inputText, 'TEXT', { 
+    sendMessage(selectedChat._id, content, 'TEXT', { 
       replyTo: replyTo?._id || replyTo?.tempId, 
       replyToContext: replyTo ? {
         senderName: replyTo.senderName,
@@ -358,6 +386,8 @@ export default function ChatPage() {
     setInputText('');
     setReplyTo(null);
     setShowMentionUI('NONE');
+    setMentionSearch('');
+    editor?.commands.setContent('');
   };
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>, _type: 'IMAGE' | 'VIDEO' | 'FILE') => {
@@ -811,22 +841,47 @@ export default function ChatPage() {
                   <div className="p-6 bg-main shrink-0 border-t border-main">
                     <div className="bg-card rounded-2xl border border-main shadow-theme relative">
                       {/* Mention popup */}
-                      {showMentionUI !== 'NONE' && selectedChat?.type === 'GROUP' && (
-                        <div className="absolute bottom-full left-4 mb-3 w-72 bg-card border border-blue-500/30 rounded-xl shadow-theme p-2 z-[70]">
-                          <div className="flex items-center justify-between p-2 border-b border-main mb-1">
-                            <p className="text-[10px] font-black text-muted uppercase tracking-widest">{showMentionUI === 'USER' ? 'Mention User' : 'Link Ticket'}</p>
-                            <button onClick={() => setShowMentionUI('NONE')} className="text-muted hover:text-main"><X className="w-3.5 h-3.5" /></button>
+                      {showMentionUI !== 'NONE' && (
+                        <div className="absolute bottom-full left-4 mb-3 w-72 bg-card border border-blue-500/30 rounded-xl shadow-theme overflow-hidden p-1.5 z-[70] animate-in zoom-in-95 duration-200">
+                          <div className="flex items-center justify-between p-2 pb-1.5 mb-1.5 border-b border-main/50">
+                            <p className="text-[9px] font-black text-blue-500 uppercase tracking-[0.2em]">{showMentionUI === 'USER' ? 'Tag Team Member' : 'Link Resource'}</p>
+                            <button onClick={() => { setShowMentionUI('NONE'); setMentionSearch(''); }} className="text-muted hover:text-main"><X className="w-3.5 h-3.5" /></button>
                           </div>
-                          {(selectedChat.members || []).filter((m: any) => (m._id || m) !== user?._id).slice(0, 5).map((m: any) => {
-                            const memberData = typeof m === 'object' ? m : orgUsers.find(u => u._id === m);
-                            if (!memberData) return null;
-                            return (
-                              <div key={memberData._id} onClick={() => { setInputText(prev => prev + memberData.firstName + ' '); setShowMentionUI('NONE'); }} className="flex items-center gap-3 p-2 hover:bg-blue-500/10 rounded-lg cursor-pointer transition-all">
-                                <div className="w-8 h-8 rounded-lg bg-blue-500/10 flex items-center justify-center text-blue-500 font-black text-[12px]">{memberData.firstName?.[0]}</div>
-                                <span className="text-[13px] font-bold text-main">{memberData.firstName} {memberData.lastName}</span>
-                              </div>
-                            );
-                          })}
+                          <div className="max-h-52 overflow-y-auto custom-scrollbar space-y-0.5">
+                            {(() => {
+                              const list = selectedChat?.type === 'GROUP' ? selectedChat.members : orgUsers;
+                              const filtered = list.filter((m: any) => {
+                                const u = typeof m === 'object' ? m : orgUsers.find(ou => ou._id === m);
+                                if (!u || u._id === user?._id) return false;
+                                if (!mentionSearch) return true;
+                                return `${u.firstName} ${u.lastName}`.toLowerCase().includes(mentionSearch);
+                              });
+
+                              if (filtered.length === 0) return <p className="p-3 text-[11px] text-muted text-center font-bold italic">No matching members found</p>;
+
+                              return filtered.slice(0, 8).map((m: any) => {
+                                const u = typeof m === 'object' ? m : orgUsers.find(ou => ou._id === m);
+                                return (
+                                  <div key={u._id} onClick={() => { 
+                                    const currentContent = editor?.getText() || '';
+                                    const lastAtIndex = currentContent.lastIndexOf('@');
+                                    // Replace the partial typing with full name
+                                    editor?.chain().focus().deleteRange({ from: lastAtIndex + 1, to: editor.state.selection.from }).insertContent(`<strong>${u.firstName}</strong> `).run();
+                                    setShowMentionUI('NONE'); 
+                                    setMentionSearch('');
+                                  }} className="flex items-center gap-3 p-2 hover:bg-blue-500/10 rounded-lg cursor-pointer transition-all border border-transparent hover:border-blue-500/10 group">
+                                    <div className="w-8 h-8 rounded-lg overflow-hidden border border-main">
+                                      <img src={resolveAvatar(u.avatarUrl, u.firstName)} className="w-full h-full object-cover" alt="" />
+                                    </div>
+                                    <div className="flex-1 min-w-0">
+                                      <p className="text-[12px] font-black text-main truncate group-hover:text-blue-500 transition-colors uppercase tracking-tight">{u.firstName} {u.lastName}</p>
+                                      <p className="text-[9px] text-muted font-bold truncate opacity-60">@{u.firstName.toLowerCase()}</p>
+                                    </div>
+                                  </div>
+                                );
+                              });
+                            })()}
+                          </div>
                         </div>
                       )}
 
@@ -983,7 +1038,10 @@ export default function ChatPage() {
                             <input type="file" className="absolute inset-0 opacity-0 cursor-pointer" accept=".pdf,.doc,.docx,.txt" onChange={e => handleFileUpload(e, 'FILE')} />
                           </div>
                           {selectedChat?.type === 'GROUP' && (
-                            <button onClick={() => { setInputText(prev => prev + '@'); setShowMentionUI('USER'); }} className="p-2.5 text-muted hover:text-blue-500 rounded-lg transition-all"><AtSign className="w-5 h-5" /></button>
+                            <button onClick={() => { 
+                              editor?.chain().focus().insertContent('@').run();
+                              setShowMentionUI('USER'); 
+                            }} className="p-2.5 text-muted hover:text-blue-500 rounded-lg transition-all"><AtSign className="w-5 h-5" /></button>
                           )}
                         </div>
                         <button onClick={handleSend} disabled={!inputText.trim()} className="p-3 bg-blue-500 hover:bg-blue-600 text-white rounded-xl transition-all active:scale-95 disabled:opacity-30 shadow-lg shadow-blue-500/20">

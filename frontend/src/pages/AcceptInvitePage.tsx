@@ -1,12 +1,11 @@
 import { useEffect, useState } from 'react';
-import { useSearchParams, useNavigate } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { getInviteInfo, acceptInvite } from '../services/invite.service';
 import { Mail, Lock, Loader2, ArrowRight, ShieldCheck, AlertCircle, User, Eye, EyeOff, CheckCircle2, XCircle } from 'lucide-react';
 import { Logo } from '../components/Logo';
 
 export default function AcceptInvitePage() {
   const [params] = useSearchParams();
-  const navigate = useNavigate();
   const token = params.get('token') || '';
 
   const [email, setEmail] = useState('');
@@ -94,7 +93,9 @@ export default function AcceptInvitePage() {
         // We remove auto-login to force the user to login manually for the first time
         // login(res.data.token, res.data.user);
         // setOrg(res.data.organization);
-        setTimeout(() => navigate('/login'), 3000);
+        setTimeout(() => {
+          window.location.replace('/#/login');
+        }, 3000);
       } else {
         setError(res.message || 'Failed to accept invitation.');
       }

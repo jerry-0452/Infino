@@ -11,6 +11,7 @@ interface TicketState {
   activeView: 'board' | 'calendar' | 'list';
   searchQuery: string;
   selectedUserId: string | null;
+  priorityFilters: Priority[];
   
   // Actions
   setLoading: (loading: boolean) => void;
@@ -26,10 +27,34 @@ interface TicketState {
   setView: (view: 'board' | 'calendar' | 'list') => void;
   setSearchQuery: (query: string) => void;
   setSelectedUserId: (userId: string | null) => void;
-  applyFilters: (filters: { query?: string, priority?: Priority[], assignedToMe?: boolean, userId?: string, selectedUserId?: string | null }) => void;
+  setPriorityFilters: (priorities: Priority[]) => void;
+  applyFilters: () => void;
 }
 
-export const useTicketStore = create<TicketState>((set) => ({
+// Helper to filter tickets based on all state criteria
+const filterTickets = (tickets: Ticket[], query: string, userId: string | null, priorities: Priority[]) => {
+  let results = [...tickets];
+
+  if (query.trim()) {
+    const q = query.toLowerCase();
+    results = results.filter(t => 
+      t.title.toLowerCase().includes(q) || 
+      t.description?.toLowerCase().includes(q)
+    );
+  }
+
+  if (priorities.length > 0) {
+    results = results.filter(t => priorities.includes(t.priority));
+  }
+
+  if (userId) {
+    results = results.filter(t => t.assignedUsers?.some(u => u._id === userId));
+  }
+
+  return results;
+};
+
+export const useTicketStore = create<TicketState>((set, get) => ({
   tickets: [],
   filteredTickets: [],
   deletedTickets: [],
@@ -38,29 +63,37 @@ export const useTicketStore = create<TicketState>((set) => ({
   activeView: 'board',
   searchQuery: '',
   selectedUserId: null,
+  priorityFilters: [],
 
   setLoading: (loading) => set({ loading }),
   setError: (error) => set({ error }),
   setView: (activeView) => set({ activeView }),
-  setSearchQuery: (searchQuery) => set({ searchQuery }),
-  setSelectedUserId: (selectedUserId) => set((state) => {
-    const newState = { ...state, selectedUserId };
-    // Immediately apply filter when user is selected
-    let results = [...state.tickets];
-    if (selectedUserId) {
-        results = results.filter(t => t.assignedUsers?.some(u => u._id === selectedUserId));
-    }
-    return { ...newState, filteredTickets: results };
-  }),
+  
+  setSearchQuery: (searchQuery) => {
+    set({ searchQuery });
+    get().applyFilters();
+  },
 
-  setTickets: (tickets) => set({ 
-    tickets, 
-    filteredTickets: tickets,
-    loading: false 
-  }),
+  setSelectedUserId: (selectedUserId) => {
+    set({ selectedUserId });
+    get().applyFilters();
+  },
+
+  setPriorityFilters: (priorityFilters) => {
+    set({ priorityFilters });
+    get().applyFilters();
+  },
+
+  setTickets: (tickets) => {
+    const { searchQuery, selectedUserId, priorityFilters } = get();
+    set({ 
+      tickets, 
+      filteredTickets: filterTickets(tickets, searchQuery, selectedUserId, priorityFilters),
+      loading: false 
+    });
+  },
 
   fetchTickets: async (filters: any = {}) => {
-    // Don't set loading to true to prevent UI flickering on frequent fetches
     set({ error: null });
     try {
       const res = await getTickets(filters);
@@ -72,9 +105,10 @@ export const useTicketStore = create<TicketState>((set) => ({
           ticketData = res.data.columns.flatMap((c: any) => c.tickets || []);
         }
         
+        const { searchQuery, selectedUserId, priorityFilters } = get();
         set({ 
           tickets: ticketData, 
-          filteredTickets: ticketData,
+          filteredTickets: filterTickets(ticketData, searchQuery, selectedUserId, priorityFilters),
           loading: false 
         });
       } else {
@@ -98,26 +132,33 @@ export const useTicketStore = create<TicketState>((set) => ({
 
   addTicket: (ticket) => set((state) => {
     const newTickets = [ticket, ...state.tickets];
-    return { tickets: newTickets, filteredTickets: newTickets };
+    return { 
+      tickets: newTickets, 
+      filteredTickets: filterTickets(newTickets, state.searchQuery, state.selectedUserId, state.priorityFilters)
+    };
   }),
 
-  // Local-only state update (no API call — used after direct service calls in components)
   updateTicketLocal: (ticketId, data) => set((state) => {
     const updated = state.tickets.map(t => t._id === ticketId ? { ...t, ...data } : t);
-    return { tickets: updated, filteredTickets: updated };
+    return { 
+      tickets: updated, 
+      filteredTickets: filterTickets(updated, state.searchQuery, state.selectedUserId, state.priorityFilters)
+    };
   }),
 
-  // Local-only delete (removes from state — called after the component calls the API)
-  deleteTicketAction: (ticketId) => set((state) => ({
-    tickets: state.tickets.filter(t => t._id !== ticketId),
-    filteredTickets: state.filteredTickets.filter(t => t._id !== ticketId)
-  })),
+  deleteTicketAction: (ticketId) => set((state) => {
+    const updated = state.tickets.filter(t => t._id !== ticketId);
+    return {
+      tickets: updated,
+      filteredTickets: filterTickets(updated, state.searchQuery, state.selectedUserId, state.priorityFilters)
+    };
+  }),
 
   restoreTicketLocal: (ticket) => set((state) => {
     const nextTickets = [ticket, ...state.tickets.filter(t => t._id !== ticket._id)];
     return {
       tickets: nextTickets,
-      filteredTickets: nextTickets,
+      filteredTickets: filterTickets(nextTickets, state.searchQuery, state.selectedUserId, state.priorityFilters),
       deletedTickets: state.deletedTickets.filter(t => t._id !== ticket._id),
     };
   }),
@@ -126,26 +167,8 @@ export const useTicketStore = create<TicketState>((set) => ({
     deletedTickets: state.deletedTickets.filter(t => t._id !== ticketId)
   })),
 
-  applyFilters: (filters) => set((state) => {
-    let results = [...state.tickets];
-    
-    if (filters.query?.trim()) {
-      const q = filters.query.toLowerCase();
-      results = results.filter(t => t.title.toLowerCase().includes(q) || t.description?.toLowerCase().includes(q));
-    }
-
-    if (filters.priority?.length) {
-      results = results.filter(t => filters.priority!.includes(t.priority));
-    }
-
-    if (filters.assignedToMe && filters.userId) {
-      results = results.filter(t => t.assignedUsers?.some(u => u._id === filters.userId));
-    }
-
-    if (filters.selectedUserId) {
-        results = results.filter(t => t.assignedUsers?.some(u => u._id === filters.selectedUserId));
-    }
-
-    return { filteredTickets: results };
-  })
+  applyFilters: () => {
+    const { tickets, searchQuery, selectedUserId, priorityFilters } = get();
+    set({ filteredTickets: filterTickets(tickets, searchQuery, selectedUserId, priorityFilters) });
+  }
 }));
