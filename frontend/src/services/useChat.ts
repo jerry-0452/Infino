@@ -1002,7 +1002,7 @@ export const useChat = (chatId?: string) => {
     const handleReconnect = () => {
       if (user?._id) {
         // Join user-specific room for private notifications with JWT verification
-    socket.emit('join', { userId: user._id, token });
+        socket.emit('join', { userId: user._id, token });
         if (orgId) socket.emit('join-org', orgId);
       }
       if (chatId && document.visibilityState === 'visible') {
@@ -1013,10 +1013,14 @@ export const useChat = (chatId?: string) => {
       fetchChats();
     };
 
-    if (socket.connected) handleReconnect();
+    // Initial connection
+    if (socket.connected) {
+      handleReconnect();
+    }
+    
     socket.on('connect', handleReconnect);
     return () => { socket.off('connect', handleReconnect); };
-  }, [socket, user?._id, orgId, chatId, fetchMessages, fetchChats]);
+  }, [socket, user?._id, token, orgId, chatId]);
 
   useEffect(() => {
     if (chatId) {
@@ -1040,6 +1044,28 @@ export const useChat = (chatId?: string) => {
   useEffect(() => {
     currentChatIdRef.current = chatId;
   }, [chatId]);
+
+  // Use refs for functions to avoid re-running the effect
+  const decryptMsgRef = useRef(decryptMsg);
+  const fetchChatsRef = useRef(fetchChats);
+  const getGroupAESKeyRef = useRef(getGroupAESKey);
+  const updateChatMessagesRef = useRef(updateChatMessages);
+  
+  useEffect(() => {
+    decryptMsgRef.current = decryptMsg;
+  }, [decryptMsg]);
+  
+  useEffect(() => {
+    fetchChatsRef.current = fetchChats;
+  }, [fetchChats]);
+  
+  useEffect(() => {
+    getGroupAESKeyRef.current = getGroupAESKey;
+  }, [getGroupAESKey]);
+  
+  useEffect(() => {
+    updateChatMessagesRef.current = updateChatMessages;
+  }, [updateChatMessages]);
 
   // ─── Socket Event Listeners ───────────────────────────
   // Use a global ref-like pattern to ensure we only have ONE set of global listeners
@@ -1077,8 +1103,29 @@ export const useChat = (chatId?: string) => {
           }
 
           if (!exists) {
-            fetchChats();
-            return prev;
+            // Fetch chats in background but don't wait for it
+            fetchChatsRef.current();
+            // Still update with the new message to show it immediately
+            const newChat = {
+              _id: msg.chatId,
+              lastMessage: isDecrypted 
+                ? (stripHtml(displayMsg.message).substring(0, 100) || 'Message sent')
+                : (msg.encrypted ? '[Encrypted]' : (msg.message || 'New message')),
+              lastMessageAt: msg.createdAt,
+              updatedAt: msg.createdAt,
+              unreadCount: isCurrentlyOpen || msg.senderId === ownerId ? 0 : 1,
+              lastMessageIv: msg.iv,
+              lastMessageEncryptedKeys: msg.encryptedKeys,
+              type: msg.chatType || 'DIRECT',
+              members: msg.members || []
+            };
+            const newList = [newChat, ...prev];
+            const sorted = newList.sort((a, b) => {
+              const tA = new Date(a.lastMessageAt || a.updatedAt || 0).getTime();
+              const tB = new Date(b.lastMessageAt || b.updatedAt || 0).getTime();
+              return tB - tA;
+            });
+            return sorted;
           }
 
           const newList = prev.map(c =>
@@ -1113,13 +1160,13 @@ export const useChat = (chatId?: string) => {
       // E2E: Decrypt incoming message
       let decrypted = msg;
       if (msg.encrypted) {
-        decrypted = await decryptMsg(msg);
+        decrypted = await decryptMsgRef.current(msg);
         // Secondary update once decrypted (for sidebar preview)
         updateChatList(decrypted, true);
       }
 
       // Update message list and deduplicate
-      updateChatMessages(msg.chatId, prev => {
+      updateChatMessagesRef.current(msg.chatId, prev => {
         const exists = prev.some(m => (String(m._id) === String(msg._id) && msg._id) || (m.tempId === msg.tempId && msg.tempId));
         if (exists) {
           if (String(msg.senderId) === String(ownerId)) {
@@ -1173,7 +1220,7 @@ export const useChat = (chatId?: string) => {
               plaintext = await decryptMessage(data.text, data.iv, myKey, privateKeyRef.current);
             }
           } else if (data.iv) {
-            const groupKey = await getGroupAESKey(data.chatId);
+            const groupKey = await getGroupAESKeyRef.current(data.chatId);
             if (groupKey) {
               plaintext = await decryptGroupMessage(data.text, data.iv, groupKey);
             }
@@ -1183,7 +1230,7 @@ export const useChat = (chatId?: string) => {
           plaintext = '[Encrypted message]';
         }
       }
-      updateChatMessages(data.chatId, prev => prev.map(m =>
+      updateChatMessagesRef.current(data.chatId, prev => prev.map(m =>
         String(m._id) === String(data.messageId) ? { ...m, message: plaintext, isEdited: true, _decrypted: true } : m
       ));
       chatDb.updateMessage(data.messageId, { message: plaintext, isEdited: true });
@@ -1199,7 +1246,7 @@ export const useChat = (chatId?: string) => {
 
 
     const handleMessageDeleted = (data: any) => {
-      updateChatMessages(data.chatId, prev => prev.map(m =>
+      updateChatMessagesRef.current(data.chatId, prev => prev.map(m =>
         String(m._id) === String(data.messageId) ? { ...m, isDeleted: true, message: '' } : m
       ));
       chatDb.updateMessage(data.messageId, { isDeleted: true, message: '' });
@@ -1214,13 +1261,13 @@ export const useChat = (chatId?: string) => {
 
 
     const handleMembersChanged = (_data: any) => {
-      fetchChats();
+      fetchChatsRef.current();
     };
 
     const handleMessagesRead = (data: any) => {
       // Bulk update read status locally
       // data.messageIds: string[], data.readerId: string
-      updateChatMessages(data.chatId, prev => prev.map(m =>
+      updateChatMessagesRef.current(data.chatId, prev => prev.map(m =>
         data.messageIds.some((id: string) => String(id) === String(m._id))
           ? { ...m, readBy: [...new Set([...(m.readBy || []), data.readerId])] }
           : m
@@ -1286,7 +1333,7 @@ export const useChat = (chatId?: string) => {
       if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
       if (typingDebounceRef.current) clearTimeout(typingDebounceRef.current);
     };
-  }, [socket, ownerId, decryptMsg, fetchChats, getGroupAESKey, updateChatMessages]); // Remove frequently changing state Deps
+  }, [socket, ownerId]); // Only depend on socket and ownerId to prevent frequent re-runs
 
   return {
     messages,
