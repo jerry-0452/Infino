@@ -380,7 +380,7 @@ export const useChat = (chatId?: string) => {
         if (privateKeyRef.current) {
           const decrypted = await Promise.all(serverSync.map(async (c: any) => {
             // Check if message looks like encrypted text (base64-like) and has IV
-            const isEncrypted = c.lastMessageIv || (c.lastMessage && c.lastMessage.length > 20 && !c.lastMessage.includes(' '));
+            const isEncrypted = !!(c.lastMessageIv || (c.lastMessage && c.lastMessage.length > 20 && !c.lastMessage.includes(' ')));
             console.log('[fetchChats] Chat:', c._id, 'isEncrypted:', isEncrypted, 'hasIv:', !!c.lastMessageIv, 'lastMessage:', c.lastMessage?.substring(0, 30));
             
             if (isEncrypted && !c._previewDecrypted) {
@@ -392,7 +392,7 @@ export const useChat = (chatId?: string) => {
                   chatId: c._id, 
                   encryptedKeys: c.lastMessageEncryptedKeys || c.encryptedKeys 
                 });
-                console.log('[fetchChats] Decryption result:', decryptedMsg._decrypted);
+                console.log('[fetchChats] Decryption result:', decryptedMsg._decrypted, 'decryptedMessage:', decryptedMsg.message?.substring(0, 30));
                 if (decryptedMsg._decrypted) {
                   return { ...c, lastMessage: decryptedMsg.message, _previewDecrypted: true };
                 } else {
