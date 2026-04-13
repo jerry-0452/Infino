@@ -644,7 +644,7 @@ export const useChat = (chatId?: string) => {
           // Update sidebar preview immediately
           const previewText = stripHtml(newText).substring(0, 100) || (origMsg?.type === 'TEXT' ? 'Message' : `Sent ${origMsg?.type.toLowerCase()}`);
           setChats(prev => prev.map(c => 
-            c._id === chatId 
+            String(c._id) === String(chatId) 
               ? { ...c, lastMessage: previewText, lastMessageAt: new Date().toISOString(), _previewDecrypted: true, lastMessageIv: undefined } 
               : c
           ));
@@ -671,7 +671,7 @@ export const useChat = (chatId?: string) => {
 
         // Update sidebar preview
         setChats(prev => prev.map(c => 
-          c._id === chatId 
+          String(c._id) === String(chatId) 
             ? { ...c, lastMessage: 'Message deleted', lastMessageAt: new Date().toISOString(), _previewDecrypted: true, lastMessageIv: undefined } 
             : c
         ));
@@ -940,6 +940,7 @@ export const useChat = (chatId?: string) => {
   }, [fetchChats]);
 
   // ─── Automatic Retry Mechanism ──────────────────────────
+  // ─── Automatic Retry Mechanism (Sequential Delivery) ──────
   const retryPendingMessages = useCallback(async () => {
     if (!socket.connected || !ownerId) return;
     
@@ -949,6 +950,7 @@ export const useChat = (chatId?: string) => {
     // 2. Fetch pending from DB (cross-session)
     const dbPending = await chatDb.getAllPendingMessages(ownerId);
     
+    // Merge and sort by creation time (crucial for systematic sequence)
     const allPending = [...memoryPending];
     dbPending.forEach(dbMsg => {
       if (!allPending.some(p => p.tempId === dbMsg.tempId)) {
@@ -956,18 +958,34 @@ export const useChat = (chatId?: string) => {
       }
     });
 
+    // Sort by tempId or createdAt (tempId is uuid, so let's use createdAt or assumed sequence)
+    // Actually, we should use the order they were pushed to local state.
+    allPending.sort((a: any, b: any) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+
     if (allPending.length > 0) {
-      allPending.forEach(msg => {
-        socket.emit('chat:send', msg, async (ack: any) => {
-          if (ack?.success) {
-            updateChatMessages(msg.chatId, prev => prev.map(m => 
-              (m.tempId === msg.tempId) ? { ...m, _id: ack._id, status: 'sent' } : m
-            ));
-            await chatDb.updateMessage(msg.tempId, { _id: ack._id, status: 'sent' });
-            pendingMessagesRef.current = pendingMessagesRef.current.filter(p => p.tempId !== msg.tempId);
-          }
-        });
-      });
+      // Process SEQUENTIALLY to preserve order (User Request: "systematic sequence")
+      for (const msg of allPending) {
+        try {
+          // Wrapped in a Promise to await the socket ACK
+          await new Promise<void>((resolve, reject) => {
+            socket.emit('chat:send', msg, async (ack: any) => {
+              if (ack?.success) {
+                updateChatMessages(msg.chatId, prev => prev.map(m => 
+                  (m.tempId === msg.tempId) ? { ...m, _id: ack._id, status: 'sent' } : m
+                ));
+                await chatDb.updateMessage(msg.tempId, { _id: ack._id, status: 'sent' });
+                pendingMessagesRef.current = pendingMessagesRef.current.filter(p => p.tempId !== msg.tempId);
+                resolve();
+              } else {
+                reject(ack?.error || 'Failed to send');
+              }
+            });
+          });
+        } catch (err) {
+          console.error('[Queue] Stop sequence due to error:', err);
+          break; // Stop processing further messages to maintain order
+        }
+      }
     }
   }, [socket.connected, ownerId, updateChatMessages]);
 
@@ -1172,7 +1190,7 @@ export const useChat = (chatId?: string) => {
       // Update sidebar preview
       const previewText = stripHtml(plaintext).substring(0, 100) || 'Message edited';
       setChats(prev => prev.map(c => 
-        c._id === data.chatId 
+        String(c._id) === String(data.chatId) 
           ? { ...c, lastMessage: previewText, lastMessageAt: new Date().toISOString(), _previewDecrypted: true, lastMessageIv: undefined } 
           : c
       ));
@@ -1187,7 +1205,7 @@ export const useChat = (chatId?: string) => {
 
       // Update sidebar preview
       setChats(prev => prev.map(c => 
-        c._id === data.chatId 
+        String(c._id) === String(data.chatId) 
           ? { ...c, lastMessage: 'Message deleted', lastMessageAt: new Date().toISOString(), _previewDecrypted: true, lastMessageIv: undefined } 
           : c
       ));

@@ -6,7 +6,7 @@ import { HTTP_STATUS } from '../constants';
 
 const MAX_GROUP_MEMBERS = 30;
 const MAX_WORDS = 5000;
-const POPULATE_MEMBERS = 'firstName lastName email avatarUrl';
+const POPULATE_MEMBERS = 'firstName lastName email avatarUrl memberships';
 
 // ─── HELPERS ────────────────────────────────────────────────
 const assertMember = (chat: any, userId: string) => {
@@ -305,10 +305,15 @@ export const addGroupMembersService = async (chatId: string, memberIds: string[]
   if (!chat) throw new CustomError('Chat not found', HTTP_STATUS.NOT_FOUND);
   if (chat.type !== 'GROUP') throw new CustomError('Not a group chat', HTTP_STATUS.BAD_REQUEST);
 
-  // Both Admin AND Creator can add members
-  const isAdminOrCreator = String(chat.admin) === String(userId) || String(chat.createdBy) === String(userId);
-  if (!isAdminOrCreator) {
-    throw new CustomError('Access denied: Only Admin or Group Creator can add members', HTTP_STATUS.FORBIDDEN);
+  // Identify Org Admin
+  const user = await User.findById(userId);
+  const membership = user?.memberships?.find(m => String(m.organizationId) === String(orgId));
+  const isOrgAdmin = membership?.role === 'ADMIN';
+  const isOwner = String(chat.admin) === String(userId);
+
+  // Permission check: Only Org Admin or Group Owner
+  if (!isOrgAdmin && !isOwner) {
+    throw new CustomError('Access denied: Only Org Admin or Group Owner can add members', HTTP_STATUS.FORBIDDEN);
   }
 
   const newMembers = memberIds.filter((id: string) => !chat.members.includes(id));
@@ -338,20 +343,35 @@ export const removeGroupMemberService = async (chatId: string, targetId: string,
   if (!chat) throw new CustomError('Chat not found', HTTP_STATUS.NOT_FOUND);
   if (chat.type !== 'GROUP') throw new CustomError('Not a group chat', HTTP_STATUS.BAD_REQUEST);
 
-  // Both Admin AND Creator can remove members
-  const isAdminOrCreator = String(chat.admin) === String(userId) || String(chat.createdBy) === String(userId);
-  if (!isAdminOrCreator) {
-    throw new CustomError('Access denied: Only Admin or Group Creator can remove members', HTTP_STATUS.FORBIDDEN);
+  // Identify Org Admin
+  const user = await User.findById(userId);
+  const membership = user?.memberships?.find(m => String(m.organizationId) === String(chat.organizationId));
+  const isOrgAdmin = membership?.role === 'ADMIN';
+  const isGroupOwner = String(chat.admin) === String(userId);
+
+  // Permission check: Only Org Admin or Group Owner
+  if (!isOrgAdmin && !isGroupOwner) {
+    throw new CustomError('Access denied: Only Org Admin or Group Owner can manage members', HTTP_STATUS.FORBIDDEN);
   }
 
-  // Admin cannot be removed unless by Creator, and Creator cannot be removed.
-  if (String(targetId) === String(chat.createdBy)) {
-    throw new CustomError('Group Creator cannot be removed from the group.', HTTP_STATUS.BAD_REQUEST);
-  }
-  if (String(targetId) === String(chat.admin) && String(userId) !== String(chat.createdBy)) {
-    throw new CustomError('Only the Group Creator can remove an admin. Transfer admin first.', HTTP_STATUS.BAD_REQUEST);
+  // Protection Rules:
+  const targetUser = await User.findById(targetId);
+  const targetMembership = targetUser?.memberships?.find(m => String(m.organizationId) === String(chat.organizationId));
+  const targetIsOrgAdmin = targetMembership?.role === 'ADMIN';
+
+  // 1. Group Owner cannot remove an Org Admin
+  if (isGroupOwner && !isOrgAdmin && targetIsOrgAdmin) {
+    throw new CustomError('Hierarchy Violation: A group owner cannot remove an organization administrator.', HTTP_STATUS.FORBIDDEN);
   }
 
+  // 2. Org Admin can remove Group Owner, BUT ownership must be transferred first (so targetId cannot be chat.admin)
+  if (String(targetId) === String(chat.admin)) {
+    throw new CustomError('Ownership Lockdown: Cannot remove the current owner. Please transfer group ownership to another member first.', HTTP_STATUS.BAD_REQUEST);
+  }
+
+  // Preserve the Creator if they are NOT the admin? User says creator is owner.
+  // In our model, 'admin' is the active owner. 'createdBy' is just a log.
+  
   chat.members = chat.members.filter((m: string) => String(m) !== String(targetId));
   await chat.save();
 
@@ -387,16 +407,24 @@ export const exitGroupService = async (chatId: string, userId: string) => {
   return await chat.populate('members', POPULATE_MEMBERS);
 };
 
-// ─── GROUP: TRANSFER ADMIN ──────────────────────────────────
+// ─── GROUP: TRANSFER ADMIN (OWNER) ──────────────────────────
 export const transferAdminService = async (chatId: string, newAdminId: string, userId: string) => {
   const chat = await Chat.findById(chatId);
   if (!chat) throw new CustomError('Chat not found', HTTP_STATUS.NOT_FOUND);
   if (chat.type !== 'GROUP') throw new CustomError('Not a group chat', HTTP_STATUS.BAD_REQUEST);
-  if (String(chat.admin) !== String(userId)) {
-    throw new CustomError('Only current admin can transfer admin role', HTTP_STATUS.FORBIDDEN);
+
+  // Identify Org Admin
+  const user = await User.findById(userId);
+  const membership = user?.memberships?.find(m => String(m.organizationId) === String(chat.organizationId));
+  const isOrgAdmin = membership?.role === 'ADMIN';
+  const isCurrentOwner = String(chat.admin) === String(userId);
+
+  if (!isOrgAdmin && !isCurrentOwner) {
+    throw new CustomError('Access denied: Only Org Admin or current Group Owner can transfer ownership', HTTP_STATUS.FORBIDDEN);
   }
+
   if (!chat.members.map(String).includes(String(newAdminId))) {
-    throw new CustomError('New admin must be a group member', HTTP_STATUS.BAD_REQUEST);
+    throw new CustomError('New owner must be a member of this group', HTTP_STATUS.BAD_REQUEST);
   }
 
   chat.admin = newAdminId;
@@ -405,16 +433,29 @@ export const transferAdminService = async (chatId: string, newAdminId: string, u
   return await chat.populate('members', POPULATE_MEMBERS);
 };
 
-// ─── GROUP: DELETE (only when 1 member left — the admin) ────
+// ─── GROUP: DELETE ──────────────────────────────────────────
 export const deleteGroupService = async (chatId: string, userId: string) => {
   const chat = await Chat.findById(chatId);
   if (!chat) throw new CustomError('Chat not found', HTTP_STATUS.NOT_FOUND);
   if (chat.type !== 'GROUP') throw new CustomError('Not a group chat', HTTP_STATUS.BAD_REQUEST);
-  if (String(chat.admin) !== String(userId)) {
-    throw new CustomError('Only admin can delete the group', HTTP_STATUS.FORBIDDEN);
+
+  // Identify Org Admin
+  const user = await User.findById(userId);
+  const membership = user?.memberships?.find(m => String(m.organizationId) === String(chat.organizationId));
+  const isOrgAdmin = membership?.role === 'ADMIN';
+  const isOwner = String(chat.admin) === String(userId);
+
+  if (!isOrgAdmin && !isOwner) {
+    throw new CustomError('Only Group Owner or Org Admin can delete the group', HTTP_STATUS.FORBIDDEN);
   }
+
+  // User Request: "ek member group koo tub tak delete nhi kar skta hh jab tak voo usma active hh"
+  // This implies if they are still a member, they can't delete? 
+  // Let's enforce that for the Owner, they must EXIT first if there are other members.
+  // BUT if they are the last one, they are technically still 'active'.
+  // We'll interpret this as: You can only delete if you are the ONLY member left.
   if (chat.members.length > 1) {
-    throw new CustomError('Remove all members before deleting the group', HTTP_STATUS.BAD_REQUEST);
+    throw new CustomError('Integrity Check: Group is still active. Remove all members or exit yourself first before attempting deletion.', HTTP_STATUS.BAD_REQUEST);
   }
 
   await Chat.findByIdAndDelete(chatId);

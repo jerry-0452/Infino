@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
+import { useToastStore } from '../store/toastStore';
 import {
   Image as ImageIcon,
   Video,
@@ -74,6 +75,7 @@ export default function ChatPage() {
   const { user, currentOrg } = useAuthStore();
   const { projects } = useProjectStore();
   const { isAdmin: isOrgAdmin, canModify } = usePermissions();
+  const { addToast } = useToastStore();
   const [selectedChat, setSelectedChat] = useState<any>(null);
   const [isCreateModalOpen, setCreateModalOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<'All' | 'Direct' | 'Groups'>('All');
@@ -96,7 +98,7 @@ export default function ChatPage() {
   }, [mutedChatIds, user?._id]);
 
   const toggleMute = (chatId: string) => {
-    setMutedChatIds(prev => 
+    setMutedChatIds(prev =>
       prev.includes(chatId) ? prev.filter(id => id !== chatId) : [...prev, chatId]
     );
   };
@@ -130,6 +132,8 @@ export default function ChatPage() {
   const [showMentionUI, setShowMentionUI] = useState<'NONE' | 'USER' | 'TICKET'>('NONE');
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [confirmDeleteChat, setConfirmDeleteChat] = useState<string | null>(null);
+  const [confirmRemoveMember, setConfirmRemoveMember] = useState<string | null>(null);
+  const [confirmTransferAdmin, setConfirmTransferAdmin] = useState<string | null>(null);
 
   const onEmojiClick = (emojiData: any) => {
     editor?.chain().focus().insertContent(emojiData.emoji).run();
@@ -232,7 +236,8 @@ export default function ChatPage() {
   const colorPickerRef = useRef<HTMLDivElement>(null);
 
   const orgId = typeof currentOrg === 'string' ? currentOrg : (currentOrg as any)?._id;
-  const isAdmin = String(selectedChat?.admin) === String(user?._id);
+  const isGroupOwner = String(selectedChat?.admin) === String(user?._id);
+  const canManageGroup = isOrgAdmin || isGroupOwner;
 
   useEffect(() => {
     if (orgId) {
@@ -359,7 +364,7 @@ export default function ChatPage() {
     const mentionRegex = /@(\w+)/g;
     const tags: string[] = [];
     let match;
-    
+
     // Use either org users or chat members depending on context
     const lookupList = selectedChat?.type === 'GROUP' ? selectedChat.members : orgUsers;
 
@@ -375,17 +380,17 @@ export default function ChatPage() {
       }
     }
 
-    const sanitizedReplyToSnippet = replyTo?.type === 'TEXT' 
-      ? stripHtml(replyTo?.message || '').substring(0, 100) 
+    const sanitizedReplyToSnippet = replyTo?.type === 'TEXT'
+      ? stripHtml(replyTo?.message || '').substring(0, 100)
       : replyTo?.type ? `[${replyTo.type.charAt(0) + replyTo.type.slice(1).toLowerCase()}]` : 'Original message';
 
-    sendMessage(selectedChat._id, content, 'TEXT', { 
-      replyTo: replyTo?._id || replyTo?.tempId, 
+    sendMessage(selectedChat._id, content, 'TEXT', {
+      replyTo: replyTo?._id || replyTo?.tempId,
       replyToContext: replyTo ? {
         senderName: replyTo.senderName,
         message: sanitizedReplyToSnippet
       } : undefined,
-      tags 
+      tags
     });
     setInputText('');
     setReplyTo(null);
@@ -405,8 +410,8 @@ export default function ChatPage() {
     if (uploaded) {
       const msgType = file.type.startsWith('image/') ? 'IMAGE'
         : file.type.startsWith('video/') ? 'VIDEO'
-        : file.type === 'image/gif' ? 'GIF'
-        : 'FILE';
+          : file.type === 'image/gif' ? 'GIF'
+            : 'FILE';
       sendMessage(selectedChat._id, file.name, msgType, {
         mediaUrl: uploaded.url,
         fileName: uploaded.fileName,
@@ -432,8 +437,21 @@ export default function ChatPage() {
   };
 
   const handleDeleteConversation = async (chatId: string) => {
+    const chat = chats.find(c => c._id === chatId);
+    if (chat?.type === 'GROUP') {
+      const amIMember = chat.members?.some((m: any) => String(m._id || m) === String(user?._id));
+      if (amIMember) {
+        addToast({
+          title: 'Security Protocol',
+          message: 'You must "Exit" the group before removing it from your list.',
+          type: 'error'
+        });
+        setConfirmDeleteChat(null);
+        return;
+      }
+    }
     await deleteConversation(chatId);
-    setSelectedChat(null);
+    if (selectedChat?._id === chatId) setSelectedChat(null);
     setConfirmDeleteChat(null);
   };
 
@@ -460,8 +478,7 @@ export default function ChatPage() {
     u.email.toLowerCase().includes(userSearch.toLowerCase())
   );
 
-  const isGroupAdmin = selectedChat?.type === 'GROUP' && String(selectedChat?.admin) === String(user?._id);
-  const canManageGroup = isOrgAdmin || isGroupAdmin;
+  // canManageGroup already defined above
 
   return (
     <div className="flex h-screen bg-main overflow-hidden font-inter text-main">
@@ -638,16 +655,16 @@ export default function ChatPage() {
                     <p className="text-[10px] text-muted font-bold flex items-center gap-2 mt-0.5">
                       {selectedChat?.type === 'GROUP' ? (
                         <>
-                          <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />
-                          Group Chat
-                          {isGroupAdmin && <span className="text-blue-500 ml-1">· Admin</span>}
+                           <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />
+                           Group Chat
+                           {isGroupOwner && <span className="text-blue-500 ml-1">· Admin</span>}
                         </>
                       ) : (
                         (() => {
                           const other = selectedChat.members?.find((m: any) => (m._id || m) !== user?._id);
                           const presence = onlineStatuses[other?._id || other];
                           const custom = other?.customStatus;
-                          
+
                           if (custom && custom.type !== 'NONE') {
                             const icon = custom.type === 'DND' ? '🔴' : custom.type === 'BUSY' ? '🟡' : '🏠';
                             return <span className="flex items-center gap-1 text-blue-500/80">{icon} {custom.message || custom.type}</span>;
@@ -696,7 +713,7 @@ export default function ChatPage() {
                       const isMe = String(m.senderId) === String(user?._id);
                       const sender = isMe ? user : orgUsers.find(u => String(u._id) === String(m.senderId));
                       const avatarSrc = resolveAvatar(sender?.avatarUrl, m.senderName);
-                      
+
                       const replyContext = m.replyToContext || (typeof m.replyTo === 'object' ? { senderName: m.replyTo.senderName, message: m.replyTo.message } : null);
 
                       return (
@@ -712,7 +729,7 @@ export default function ChatPage() {
                                   {m.createdAt ? (() => {
                                     try {
                                       return new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-                                    } catch(e) {
+                                    } catch (e) {
                                       return '--:--';
                                     }
                                   })() : '--:--'}
@@ -730,7 +747,7 @@ export default function ChatPage() {
 
                             {/* Reply reference */}
                             {replyContext && (
-                              <button 
+                              <button
                                 onClick={() => scrollToMessage(m.replyTo?._id || m.replyTo)}
                                 className={cn(
                                   "px-4 py-2 border-l-2 text-left rounded-lg text-[11px] max-w-xs truncate transition-all active:scale-95",
@@ -752,8 +769,8 @@ export default function ChatPage() {
                             <div className="relative group/msg max-w-full">
                               <div className={cn(
                                 'relative px-5 py-3 rounded-[20px] text-[14px] font-medium leading-[1.7] transition-all shadow-sm border',
-                                m.isDeleted ? 'bg-secondary/50 border-main italic text-muted opacity-60' : 
-                                isMe ? 'bg-blue-600 text-white border-blue-500 shadow-blue-500/20' : 'bg-card border-main text-main'
+                                m.isDeleted ? 'bg-secondary/50 border-main italic text-muted opacity-60' :
+                                  isMe ? 'bg-blue-600 text-white border-blue-500 shadow-blue-500/20' : 'bg-card border-main text-main'
                               )}>
                                 {m.isDeleted ? (
                                   <span className="flex items-center gap-2 opacity-60 text-[12px]"><Trash2 className="w-3.5 h-3.5" /> Message deleted</span>
@@ -772,13 +789,13 @@ export default function ChatPage() {
                                       </a>
                                     )}
                                     {m.type === 'TEXT' && (
-                                      <div 
-                                        className="whitespace-pre-wrap break-words rich-text-content" 
-                                        dangerouslySetInnerHTML={{ 
-                                          __html: (m.encrypted && !m._decrypted) 
-                                            ? '<span class="opacity-50 italic text-[12px]">...</span>' 
-                                            : m.message 
-                                        }} 
+                                      <div
+                                        className="whitespace-pre-wrap break-words rich-text-content"
+                                        dangerouslySetInnerHTML={{
+                                          __html: (m.encrypted && !m._decrypted)
+                                            ? '<span class="opacity-50 italic text-[12px]">...</span>'
+                                            : m.message
+                                        }}
                                       />
                                     )}
 
@@ -789,16 +806,16 @@ export default function ChatPage() {
                                       <button onClick={() => setReplyTo(m)} className="p-2 text-muted hover:text-blue-500 hover:bg-white/5 rounded-lg transition-all" title="Reply"><Reply className="w-4 h-4" /></button>
                                       <button onClick={() => copyToClipboard(m.message || m.mediaUrl)} className="p-2 text-muted hover:text-emerald-500 hover:bg-white/5 rounded-lg transition-all" title="Copy"><Copy className="w-4 h-4" /></button>
                                       {m.mediaUrl && (
-                                        <button 
+                                        <button
                                           onClick={() => handleDownload(m.mediaUrl.startsWith('/') ? `${import.meta.env.VITE_API_URL}${m.mediaUrl}` : m.mediaUrl, m.fileName || 'file')}
-                                          className="p-2 text-muted hover:text-blue-500 hover:bg-white/5 rounded-lg transition-all" 
+                                          className="p-2 text-muted hover:text-blue-500 hover:bg-white/5 rounded-lg transition-all"
                                           title="Download"
                                         >
                                           <Download className="w-4 h-4" />
                                         </button>
                                       )}
                                       {isMe && m.type === 'TEXT' && <button onClick={() => setEditingMsg(m)} className="p-2 text-muted hover:text-amber-500 hover:bg-white/5 rounded-lg transition-all" title="Edit"><Edit2 className="w-4 h-4" /></button>}
-                                      {(isMe || isAdmin || isOrgAdmin) && (
+                                      {(isMe || canManageGroup) && (
                                         <button onClick={() => setConfirmDelete(m._id)} className="p-2 text-muted hover:text-red-500 hover:bg-white/5 rounded-lg transition-all" title="Delete">
                                           <Trash2 className="w-4 h-4" />
                                         </button>
@@ -872,12 +889,12 @@ export default function ChatPage() {
                               return filtered.slice(0, 8).map((m: any) => {
                                 const u = typeof m === 'object' ? m : orgUsers.find(ou => ou._id === m);
                                 return (
-                                  <div key={u._id} onClick={() => { 
+                                  <div key={u._id} onClick={() => {
                                     const currentContent = editor?.getText() || '';
                                     const lastAtIndex = currentContent.lastIndexOf('@');
                                     // Replace the partial typing with full name
                                     editor?.chain().focus().deleteRange({ from: lastAtIndex + 1, to: editor.state.selection.from }).insertContent(`<strong>${u.firstName}</strong> `).run();
-                                    setShowMentionUI('NONE'); 
+                                    setShowMentionUI('NONE');
                                     setMentionSearch('');
                                   }} className="flex items-center gap-3 p-2 hover:bg-blue-500/10 rounded-lg cursor-pointer transition-all border border-transparent hover:border-blue-500/10 group">
                                     <div className="w-8 h-8 rounded-lg overflow-hidden border border-main">
@@ -913,38 +930,38 @@ export default function ChatPage() {
 
                       {/* Rich Text Toolbar */}
                       <div className="flex items-center gap-1.5 px-4 pt-3 border-b border-main/30 pb-2">
-                        <button 
-                          onClick={() => editor?.chain().focus().toggleBold().run()} 
+                        <button
+                          onClick={() => editor?.chain().focus().toggleBold().run()}
                           className={cn("p-1.5 rounded-lg transition-all", editor?.isActive('bold') ? "bg-blue-500 text-white shadow-lg" : "text-muted hover:text-main hover:bg-white/5")}
                           title="Bold"
                         >
                           <Baseline className="w-3.5 h-3.5" />
                         </button>
-                        <button 
-                          onClick={() => editor?.chain().focus().toggleStrike().run()} 
+                        <button
+                          onClick={() => editor?.chain().focus().toggleStrike().run()}
                           className={cn("p-1.5 rounded-lg transition-all", editor?.isActive('strike') ? "bg-blue-500 text-white shadow-lg" : "text-muted hover:text-main hover:bg-white/5")}
                           title="Strikethrough"
                         >
                           <Strikethrough className="w-3.5 h-3.5" />
                         </button>
-                        <button 
-                          onClick={() => editor?.chain().focus().toggleHeading({ level: 1 }).run()} 
+                        <button
+                          onClick={() => editor?.chain().focus().toggleHeading({ level: 1 }).run()}
                           className={cn("p-1.5 rounded-lg transition-all", editor?.isActive('heading', { level: 1 }) ? "bg-blue-500 text-white shadow-lg" : "text-muted hover:text-main hover:bg-white/5")}
                           title="Heading Large"
                         >
                           <Heading1 className="w-3.5 h-3.5" />
                         </button>
-                        <button 
-                          onClick={() => editor?.chain().focus().toggleHeading({ level: 2 }).run()} 
+                        <button
+                          onClick={() => editor?.chain().focus().toggleHeading({ level: 2 }).run()}
                           className={cn("p-1.5 rounded-lg transition-all", editor?.isActive('heading', { level: 2 }) ? "bg-blue-500 text-white shadow-lg" : "text-muted hover:text-main hover:bg-white/5")}
                           title="Heading Medium"
                         >
                           <Heading2 className="w-3.5 h-3.5" />
                         </button>
                         <div className="w-[1px] h-4 bg-main/50 mx-1" />
-                        
+
                         <div className="relative" ref={colorPickerRef}>
-                          <button 
+                          <button
                             onClick={() => setShowColorPicker(!showColorPicker)}
                             className={cn(
                               "p-1.5 rounded-lg transition-all",
@@ -958,14 +975,14 @@ export default function ChatPage() {
                           {showColorPicker && (
                             <div className="absolute bottom-full left-0 mb-3 w-56 bg-card border border-main rounded-2xl shadow-2xl p-4 z-[80] animate-in fade-in slide-in-from-bottom-2 duration-200">
                               <div className="flex bg-main rounded-xl p-1 mb-4 gap-1">
-                                <button 
-                                  onClick={() => setColorMode('text')} 
+                                <button
+                                  onClick={() => setColorMode('text')}
                                   className={cn("flex-1 px-2 py-1.5 rounded-lg text-[10px] font-black uppercase transition-all", colorMode === 'text' ? "bg-card text-blue-500 shadow-sm" : "text-muted hover:text-main")}
                                 >
                                   Text
                                 </button>
-                                <button 
-                                  onClick={() => setColorMode('highlight')} 
+                                <button
+                                  onClick={() => setColorMode('highlight')}
                                   className={cn("flex-1 px-2 py-1.5 rounded-lg text-[10px] font-black uppercase transition-all", colorMode === 'highlight' ? "bg-card text-blue-500 shadow-sm" : "text-muted hover:text-main")}
                                 >
                                   Highlight
@@ -984,7 +1001,7 @@ export default function ChatPage() {
                                 ))}
                               </div>
 
-                              <button 
+                              <button
                                 onClick={() => {
                                   if (colorMode === 'text') editor?.chain().focus().unsetColor().run();
                                   else editor?.chain().focus().unsetHighlight().run();
@@ -999,12 +1016,12 @@ export default function ChatPage() {
                         </div>
 
                         <div className="w-[1px] h-4 bg-main/50 mx-1" />
-                        
+
                         <div className="relative" ref={emojiRef}>
-                          <button 
-                            onClick={() => setShowEmoji(!showEmoji)} 
+                          <button
+                            onClick={() => setShowEmoji(!showEmoji)}
                             className={cn(
-                              "p-1.5 rounded-lg transition-all transform active:scale-90", 
+                              "p-1.5 rounded-lg transition-all transform active:scale-90",
                               showEmoji ? "bg-amber-500 text-white shadow-lg shadow-amber-500/40 scale-110 -rotate-6" : "text-muted hover:text-main hover:bg-white/5"
                             )}
                             title="Emojis"
@@ -1014,18 +1031,18 @@ export default function ChatPage() {
                           {showEmoji && (
                             <div className="absolute bottom-full left-0 mb-4 z-[99999] animate-in fade-in slide-in-from-bottom-2 zoom-in-95 duration-300">
                               <div className="bg-card border border-main rounded-2xl overflow-hidden shadow-[0_20px_50px_rgba(0,0,0,0.5)] dark:shadow-[0_20px_50px_rgba(0,0,0,0.8)] glassmorphism ring-1 ring-white/5">
-                                  <EmojiPicker 
-                                    onEmojiClick={onEmojiClick}
-                                    theme={EmojiTheme.DARK}
-                                    lazyLoadEmojis={true}
-                                    searchPlaceHolder="Search emojis"
-                                    width={300}
-                                    height={380}
-                                    emojiStyle={EmojiStyle.NATIVE}
-                                    previewConfig={{ showPreview: false }}
-                                    skinTonesDisabled={false}
-                                    searchDisabled={false}
-                                  />
+                                <EmojiPicker
+                                  onEmojiClick={onEmojiClick}
+                                  theme={EmojiTheme.DARK}
+                                  lazyLoadEmojis={true}
+                                  searchPlaceHolder="Search emojis"
+                                  width={300}
+                                  height={380}
+                                  emojiStyle={EmojiStyle.NATIVE}
+                                  previewConfig={{ showPreview: false }}
+                                  skinTonesDisabled={false}
+                                  searchDisabled={false}
+                                />
                               </div>
                             </div>
                           )}
@@ -1048,9 +1065,9 @@ export default function ChatPage() {
                             <input type="file" className="absolute inset-0 opacity-0 cursor-pointer" accept=".pdf,.doc,.docx,.txt" onChange={e => handleFileUpload(e, 'FILE')} />
                           </div>
                           {selectedChat?.type === 'GROUP' && (
-                            <button onClick={() => { 
+                            <button onClick={() => {
                               editor?.chain().focus().insertContent('@').run();
-                              setShowMentionUI('USER'); 
+                              setShowMentionUI('USER');
                             }} className="p-2.5 text-muted hover:text-blue-500 rounded-lg transition-all"><AtSign className="w-5 h-5" /></button>
                           )}
                         </div>
@@ -1068,13 +1085,15 @@ export default function ChatPage() {
                     chat={selectedChat}
                     user={user}
                     orgUsers={orgUsers}
+                    orgId={orgId}
                     isAdmin={canManageGroup}
+                    isOrgAdmin={isOrgAdmin}
                     onClose={() => setShowGroupInfo(false)}
                     onExitGroup={async () => { if (!selectedChat) return; await exitGroup(selectedChat._id); setSelectedChat(null); setShowGroupInfo(false); }}
                     onDeleteGroup={async () => { if (!selectedChat) return; await deleteGroup(selectedChat._id); setSelectedChat(null); setShowGroupInfo(false); }}
-                    onRemoveMember={async (targetId: string) => { if (!selectedChat) return; await removeGroupMember(selectedChat._id, targetId); }}
-                    onTransferAdmin={async (newAdminId: string) => { await transferAdmin(selectedChat._id, newAdminId); }}
-                    onAddMembers={async (memberIds: string[]) => { await addGroupMembers(selectedChat._id, memberIds); }}
+                    onRemoveMember={(targetId: string) => setConfirmRemoveMember(targetId)}
+                    onTransferAdmin={(targetId: string) => setConfirmTransferAdmin(targetId)}
+                    onAddMembers={async (memberIds: string[]) => { if (!selectedChat) return; await addGroupMembers(selectedChat._id, memberIds); }}
                   />
                 )}
               </div>
@@ -1090,11 +1109,11 @@ export default function ChatPage() {
                   Search for a team member to start a direct conversation, or create a group chat.
                 </p>
               </div>
-                {canModify && (
-                  <button onClick={() => setCreateModalOpen(true)} className="h-14 px-12 bg-[#3e76f5] hover:bg-blue-600 text-white rounded-2xl text-[11px] font-black uppercase tracking-[0.3em] shadow-lg transition-all flex items-center gap-3 mx-auto">
-                    <Plus className="w-4 h-4" /> New Group
-                  </button>
-                )}
+              {canModify && (
+                <button onClick={() => setCreateModalOpen(true)} className="h-14 px-12 bg-[#3e76f5] hover:bg-blue-600 text-white rounded-2xl text-[11px] font-black uppercase tracking-[0.3em] shadow-lg transition-all flex items-center gap-3 mx-auto">
+                  <Plus className="w-4 h-4" /> New Group
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -1126,6 +1145,38 @@ export default function ChatPage() {
           message="This conversation will be removed from your chat list. The other person will still have their copy."
           onConfirm={() => handleDeleteConversation(confirmDeleteChat)}
           onCancel={() => setConfirmDeleteChat(null)}
+        />
+      )}
+
+      {/* Confirm remove member modal */}
+      {confirmRemoveMember && (
+        <ConfirmModal
+          title="Remove Member"
+          message={`Are you sure you want to remove ${(selectedChat?.members || []).find((m: any) => String(m._id || m) === String(confirmRemoveMember))?.firstName || 'this member'
+            } from the group? They will lose access to all messages immediately.`}
+          onConfirm={async () => {
+            if (selectedChat && confirmRemoveMember) {
+              await removeGroupMember(selectedChat._id, confirmRemoveMember);
+              setConfirmRemoveMember(null);
+            }
+          }}
+          onCancel={() => setConfirmRemoveMember(null)}
+        />
+      )}
+
+      {/* Confirm transfer admin modal */}
+      {confirmTransferAdmin && (
+        <ConfirmModal
+          title="Transfer Ownership"
+          message={`Are you sure you want to transfer group ownership to ${(selectedChat?.members || []).find((m: any) => String(m._id || m) === String(confirmTransferAdmin))?.firstName || 'this member'
+            }? You will lose admin privileges and they will gain full control over the group.`}
+          onConfirm={async () => {
+            if (selectedChat && confirmTransferAdmin) {
+              await transferAdmin(selectedChat._id, confirmTransferAdmin);
+              setConfirmTransferAdmin(null);
+            }
+          }}
+          onCancel={() => setConfirmTransferAdmin(null)}
         />
       )}
     </div>
@@ -1240,7 +1291,7 @@ function ConfirmModal({ title, message, onConfirm, onCancel }: { title: string; 
   );
 }
 
-function GroupInfoPanel({ chat, user, orgUsers, isAdmin, onClose, onExitGroup, onDeleteGroup, onRemoveMember, onTransferAdmin, onAddMembers }: any) {
+function GroupInfoPanel({ chat, user, orgUsers, orgId, isAdmin, isOrgAdmin, onClose, onExitGroup, onDeleteGroup, onRemoveMember, onTransferAdmin, onAddMembers }: any) {
   const [showAddMembers, setShowAddMembers] = useState(false);
   const [addSearch, setAddSearch] = useState('');
   const [selectedToAdd, setSelectedToAdd] = useState<string[]>([]);
@@ -1281,8 +1332,8 @@ function GroupInfoPanel({ chat, user, orgUsers, isAdmin, onClose, onExitGroup, o
           <div className="flex items-center justify-between mb-3 px-1">
             <p className="text-[10px] font-black uppercase tracking-widest text-muted opacity-50">Members</p>
             {isAdmin && (
-              <button 
-                onClick={() => setShowAddMembers(!showAddMembers)} 
+              <button
+                onClick={() => setShowAddMembers(!showAddMembers)}
                 className={cn(
                   "p-1.5 rounded-lg transition-all",
                   showAddMembers ? "bg-blue-500 text-white shadow-lg shadow-blue-500/20" : "text-blue-500 hover:bg-blue-500/10"
@@ -1331,15 +1382,19 @@ function GroupInfoPanel({ chat, user, orgUsers, isAdmin, onClose, onExitGroup, o
               if (!member) return null;
               const memberId = member._id || m;
               const isSelf = String(memberId) === String(user?._id);
-              const memberIsAdmin = String(chat?.admin) === String(memberId);
+              const isGroupOwner = String(chat?.admin) === String(memberId);
+
+              // Resolve if THIS member in the loop is an Org Admin
+              const memberMembership = (member.memberships || []).find((ms: any) => String(ms.organizationId) === String(orgId));
+              const memberIsOrgAdmin = memberMembership?.role === 'ADMIN' || member.role === 'ADMIN';
 
               return (
                 <div key={memberId} className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-white/5 transition-all group">
                   <div className="w-9 h-9 rounded-lg overflow-hidden border border-main bg-card shrink-0 shadow-sm">
-                    <img 
-                      src={resolveAvatar(member.avatarUrl, member.firstName)} 
-                      alt="" 
-                      className="w-full h-full object-cover" 
+                    <img
+                      src={resolveAvatar(member.avatarUrl, member.firstName)}
+                      alt=""
+                      className="w-full h-full object-cover"
                     />
                   </div>
                   <div className="flex-1 min-w-0">
@@ -1347,16 +1402,27 @@ function GroupInfoPanel({ chat, user, orgUsers, isAdmin, onClose, onExitGroup, o
                       {member.firstName} {member.lastName}
                       {isSelf && <span className="text-[8px] text-muted">(You)</span>}
                     </p>
-                    {memberIsAdmin && (
-                      <span className="text-[9px] text-blue-500 font-bold flex items-center gap-1 mt-0.5"><Shield className="w-3 h-3" /> Admin</span>
+                    {isGroupOwner && (
+                      <span className="text-[9px] text-blue-500 font-bold flex items-center gap-1 mt-0.5"><Shield className="w-3 h-3" /> Owner</span>
+                    )}
+                    {memberIsOrgAdmin && !isGroupOwner && (
+                      <span className="text-[9px] text-muted font-bold flex items-center gap-1 mt-0.5"><Shield className="w-3 h-3" /> Admin</span>
                     )}
                   </div>
                   {isAdmin && !isSelf && (
                     <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-all">
-                      {!memberIsAdmin && (
-                        <button onClick={() => onTransferAdmin(memberId)} className="p-1.5 text-muted hover:text-blue-500 rounded-md transition-colors" title="Make Admin"><Shield className="w-3.5 h-3.5" /></button>
+                      {!isGroupOwner && (
+                        <button onClick={() => onTransferAdmin(memberId)} className="p-1.5 text-muted hover:text-blue-500 rounded-md transition-colors" title="Make Owner"><Shield className="w-3.5 h-3.5" /></button>
                       )}
-                      <button onClick={() => onRemoveMember(memberId)} className="p-1.5 text-muted hover:text-red-500 rounded-md transition-colors" title="Remove"><UserMinus className="w-3.5 h-3.5" /></button>
+                      {/* logic: 
+                          - Current Owner CANNOT remove Org Admin.
+                          - Org Admin CAN remove anyone EXCEPT if they are current owner (must transfer first).
+                      */}
+                      {isOrgAdmin ? (
+                        !isGroupOwner && <button onClick={() => onRemoveMember(memberId)} className="p-1.5 text-muted hover:text-red-500 rounded-md transition-colors" title="Remove"><UserMinus className="w-3.5 h-3.5" /></button>
+                      ) : (
+                        !memberIsOrgAdmin && <button onClick={() => onRemoveMember(memberId)} className="p-1.5 text-muted hover:text-red-500 rounded-md transition-colors" title="Remove"><UserMinus className="w-3.5 h-3.5" /></button>
+                      )}
                     </div>
                   )}
                 </div>
