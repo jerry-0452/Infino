@@ -59,12 +59,13 @@ export const registerUserService = async (data: any) => {
   const firstName = reqFirstName || (name ? name.split(' ')[0] : '');
   const lastName = reqLastName || (name ? name.split(' ').slice(1).join(' ') : '');
 
-  const nameRegex = /^[A-Za-z\s]+$/;
+  // Updated regex to support international characters (Unicode)
+  const nameRegex = /^[\p{L}\s'-]+$/u;
   if (!firstName || !nameRegex.test(firstName)) {
-    throw new CustomError('First name must contain only standard alphabet characters', HTTP_STATUS.BAD_REQUEST);
+    throw new CustomError('First name must contain only standard alphabet characters or international letters.', HTTP_STATUS.BAD_REQUEST);
   }
   if (!lastName || !nameRegex.test(lastName)) {
-    throw new CustomError('Last name must contain only standard alphabet characters', HTTP_STATUS.BAD_REQUEST);
+    throw new CustomError('Last name must contain only standard alphabet characters or international letters.', HTTP_STATUS.BAD_REQUEST);
   }
 
   const user = await User.create({ firstName, lastName, email: lowerEmail, password: hashed, isVerified: false });

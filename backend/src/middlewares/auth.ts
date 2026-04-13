@@ -24,8 +24,19 @@ export const authMiddleware = (req: AuthRequest, res: Response, next: NextFuncti
     const secret = process.env.JWT_SECRET || 'secret';
     const decoded = jwt.verify(token, secret) as any;
     req.user = decoded;
+
     const orgId = req.header('X-Organization-Id');
-    if (orgId) req.activeOrgId = orgId;
+    if (orgId) {
+      // SECURITY FIX: Prevent Organization Data Leaks
+      // Verify the user actually belongs to the organization they are requesting data for
+      const hasMembership = decoded.memberships?.some((m: any) => String(m.organizationId) === String(orgId));
+      
+      if (!hasMembership) {
+        throw new CustomError('Security Protocol Breach: Unauthorized organization context detected. Access denied.', HTTP_STATUS.FORBIDDEN);
+      }
+      
+      req.activeOrgId = orgId;
+    }
     next();
   } catch (error) {
     if (error instanceof jwt.TokenExpiredError) {

@@ -50,7 +50,7 @@ export const useChat = (chatId?: string) => {
   const [e2eReady, setE2eReady] = useState(false);
   const [onlineStatuses, setOnlineStatuses] = useState<Record<string, {isOnline: boolean, lastActive?: Date}>>({});
 
-  const { user, currentOrg } = useAuthStore();
+  const { user, currentOrg, token } = useAuthStore();
   const socket = getSocket();
   const orgId = typeof currentOrg === 'string' ? currentOrg : (currentOrg as any)?._id;
   const ownerId = user?._id || '';
@@ -63,11 +63,19 @@ export const useChat = (chatId?: string) => {
   const publicKeyCacheRef = useRef<Map<string, string>>(new Map());
   const groupKeyCacheRef = useRef<Map<string, string>>(new Map());
 
-  // Helper to update messages for a specific chat
+  // Helper to update messages for a specific chat with state batching optimization
   const updateChatMessages = useCallback((cid: string, updater: (prev: any[]) => any[]) => {
     setMessagesMap(prevMap => {
       const currentMsgs = prevMap[cid] || [];
       const updatedMsgs = updater(currentMsgs);
+      
+      // If no actual changes in length or content of first/last message, skip update
+      if (updatedMsgs.length === currentMsgs.length && 
+          updatedMsgs[0]?._id === currentMsgs[0]?._id && 
+          updatedMsgs[updatedMsgs.length-1]?._id === currentMsgs[currentMsgs.length-1]?._id) {
+        return prevMap;
+      }
+      
       return { ...prevMap, [cid]: updatedMsgs };
     });
   }, []);
@@ -652,6 +660,14 @@ export const useChat = (chatId?: string) => {
         if (chatId) {
           socket.emit('chat:delete', { chatId, messageId, senderId: user?._id });
         }
+
+        // Update sidebar preview
+        setChats(prev => prev.map(c => 
+          c._id === chatId 
+            ? { ...c, lastMessage: 'Message deleted', lastMessageAt: new Date().toISOString() } 
+            : c
+        ));
+
       }
     } catch (err) {
       console.error('Delete message failed', err);
@@ -955,7 +971,8 @@ export const useChat = (chatId?: string) => {
   useEffect(() => {
     const handleReconnect = () => {
       if (user?._id) {
-        socket.emit('join', user._id);
+        // Join user-specific room for private notifications with JWT verification
+    socket.emit('join', { userId: user._id, token });
         if (orgId) socket.emit('join-org', orgId);
       }
       if (chatId && document.visibilityState === 'visible') {
@@ -1019,83 +1036,28 @@ export const useChat = (chatId?: string) => {
 
     const handleNewMessage = async (msg: any) => {
 
-      // E2E: Decrypt incoming message
-      let decrypted = msg;
-      if (msg.encrypted) {
-        decrypted = await decryptMsg(msg);
-      }
-
-      updateChatMessages(msg.chatId, prev => {
-        // Unified deduplication: check if this message (ID or tempId) already exists
-        const exists = prev.some(m => (m._id === msg._id && msg._id) || (m.tempId === msg.tempId && msg.tempId));
-        if (exists) {
-          // If sender, update the optimistic message with the real ID and metadata
-          if (msg.senderId === ownerId) {
-            return prev.map(m => (m.tempId === msg.tempId) ? { 
-              ...m, 
-              ...decrypted, 
-              // ALWAYS preserve local plaintext if the broadcast decryption failed
-              message: decrypted._decrypted ? decrypted.message : m.message,
-              _decrypted: true // We know it's plaintext because we sent it
-            } : m);
+      // Update chat list immediately for maximum responsiveness
+      const updateChatList = (displayMsg: any, isDecrypted: boolean) => {
+        setChats(prev => {
+          const isCurrentlyOpen = msg.chatId === currentChatIdRef.current;
+          const exists = prev.some(c => c._id === msg.chatId);
+          
+          if (isCurrentlyOpen && msg.senderId !== ownerId) {
+            socket.emit('chat:read', { chatId: msg.chatId, userId: ownerId });
           }
-          return prev;
-        }
 
-        const newList = [decrypted, ...prev];
-        return newList.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-      });
-
-      // If we have a tempId and now got a real _id, remove the tempId entry from DB
-      if (msg.tempId && msg._id && msg.senderId === ownerId) {
-        await chatDb.deleteMessage(msg.tempId);
-      }
-      await chatDb.saveMessage(decrypted, ownerId);
-
-      if (msg.chatId === chatId && msg.senderId !== ownerId && document.visibilityState === 'visible') {
-        socket.emit('chat:read', { chatId, userId: ownerId });
-      } else if (msg.senderId !== ownerId) {
-        // System Notification for hidden tab or background chat
-        const isVisible = document.visibilityState === 'visible';
-        const isCurrentChat = msg.chatId === currentChatIdRef.current;
-        
-        if (!isVisible || !isCurrentChat) {
-          if ('Notification' in window && Notification.permission === 'granted') {
-            const notification = new Notification(`New message from ${msg.senderName}`, {
-              body: (decrypted.message && decrypted._decrypted) ? stripHtml(decrypted.message).substring(0, 100) : (msg.type === 'TEXT' ? 'Sent a message' : `Sent a ${msg.type.toLowerCase()}`),
-              icon: '/icons/icon-192x192.png',
-              tag: msg.chatId,
-              silent: false,
-              requireInteraction: false
-            });
-
-            notification.onclick = () => {
-              window.focus();
-              window.location.hash = `#/chats/${msg.chatId}`;
-            };
+          if (!exists) {
+            fetchChats();
+            return prev;
           }
-        }
-      }
-      // Update chat list
-      // Update chat list and persist it
-      setChats(prev => {
-        const isCurrentlyOpen = msg.chatId === currentChatIdRef.current;
-        const exists = prev.some(c => c._id === msg.chatId);
-        
-        // If it's the active chat, reset unread count immediately
-        if (isCurrentlyOpen && msg.senderId !== ownerId) {
-          socket.emit('chat:read', { chatId: msg.chatId, userId: ownerId });
-        }
 
-        let newList;
-        if (exists) {
-          newList = prev.map(c =>
+          const newList = prev.map(c =>
             c._id === msg.chatId
               ? { 
                   ...c, 
-                  lastMessage: (msg.senderId === ownerId) 
-                    ? (msg.message && !msg.encrypted ? msg.message : (messagesMapRef.current[msg.chatId]?.find(m => m.tempId === msg.tempId || m._id === msg._id)?.message || 'Message sent'))
-                    : (decrypted._decrypted ? stripHtml(decrypted.message) : (msg.encrypted ? '' : decrypted.message)),
+                  lastMessage: isDecrypted 
+                    ? (stripHtml(displayMsg.message).substring(0, 100) || 'Message sent')
+                    : (msg.encrypted ? '[Encrypted]' : (msg.message || 'New message')),
                   lastMessageAt: msg.createdAt, 
                   updatedAt: msg.createdAt,
                   unreadCount: isCurrentlyOpen || msg.senderId === ownerId ? 0 : (c.unreadCount || 0) + 1,
@@ -1104,19 +1066,64 @@ export const useChat = (chatId?: string) => {
                 }
               : c
           );
-        } else {
-          fetchChats();
+
+          const sorted = newList.sort((a, b) => {
+            const tA = new Date(a.lastMessageAt || a.updatedAt || 0).getTime();
+            const tB = new Date(b.lastMessageAt || b.updatedAt || 0).getTime();
+            return tB - tA;
+          });
+          chatDb.saveChats(sorted, ownerId);
+          return sorted;
+        });
+      };
+
+      // Initial update (maybe encrypted)
+      updateChatList(msg, false);
+
+      // E2E: Decrypt incoming message
+      let decrypted = msg;
+      if (msg.encrypted) {
+        decrypted = await decryptMsg(msg);
+        // Secondary update once decrypted (for sidebar preview)
+        updateChatList(decrypted, true);
+      }
+
+      // Update message list and deduplicate
+      updateChatMessages(msg.chatId, prev => {
+        const exists = prev.some(m => (m._id === msg._id && msg._id) || (m.tempId === msg.tempId && msg.tempId));
+        if (exists) {
+          if (msg.senderId === ownerId) {
+            return prev.map(m => (m.tempId === msg.tempId) ? { 
+              ...m, 
+              ...decrypted, 
+              message: decrypted._decrypted ? decrypted.message : m.message,
+              _decrypted: true 
+            } : m);
+          }
           return prev;
         }
-
-        const sorted = newList.sort((a, b) => {
-          const tA = new Date(a.lastMessageAt || a.updatedAt || 0).getTime();
-          const tB = new Date(b.lastMessageAt || b.updatedAt || 0).getTime();
-          return tB - tA;
-        });
-        chatDb.saveChats(sorted, ownerId);
-        return sorted;
+        return [decrypted, ...prev].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
       });
+
+      // Cleanup temp messages and persist
+      if (msg.tempId && msg._id && msg.senderId === ownerId) {
+        await chatDb.deleteMessage(msg.tempId);
+      }
+      await chatDb.saveMessage(decrypted, ownerId);
+
+      // System Notifications
+      if (msg.chatId !== currentChatIdRef.current || document.visibilityState !== 'visible') {
+        if (msg.senderId !== ownerId && 'Notification' in window && Notification.permission === 'granted') {
+          const notification = new Notification(`New message from ${msg.senderName}`, {
+            body: (decrypted.message && decrypted._decrypted) ? stripHtml(decrypted.message).substring(0, 100) : (msg.type === 'TEXT' ? 'Sent a message' : `Sent a ${msg.type.toLowerCase()}`),
+            icon: '/icons/icon-192x192.png',
+            tag: msg.chatId,
+            silent: false,
+            requireInteraction: false
+          });
+          notification.onclick = () => { window.focus(); window.location.hash = `#/chats/${msg.chatId}`; };
+        }
+      }
     };
 
     const handleTypingUpdate = (data: any) => {
@@ -1150,14 +1157,30 @@ export const useChat = (chatId?: string) => {
         m._id === data.messageId ? { ...m, message: plaintext, isEdited: true, _decrypted: true } : m
       ));
       chatDb.updateMessage(data.messageId, { message: plaintext, isEdited: true });
+
+      // Update sidebar preview
+      setChats(prev => prev.map(c => 
+        c._id === data.chatId 
+          ? { ...c, lastMessage: stripHtml(plaintext).substring(0, 100), lastMessageAt: new Date().toISOString() } 
+          : c
+      ));
     };
+
 
     const handleMessageDeleted = (data: any) => {
       updateChatMessages(data.chatId, prev => prev.map(m =>
         m._id === data.messageId ? { ...m, isDeleted: true, message: '' } : m
       ));
       chatDb.updateMessage(data.messageId, { isDeleted: true, message: '' });
+
+      // Update sidebar preview
+      setChats(prev => prev.map(c => 
+        c._id === data.chatId 
+          ? { ...c, lastMessage: 'Message deleted', lastMessageAt: new Date().toISOString() } 
+          : c
+      ));
     };
+
 
     const handleMembersChanged = (_data: any) => {
       fetchChats();

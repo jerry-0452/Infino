@@ -102,21 +102,51 @@ import { Ticket } from '../models/Ticket';
 export const getMemberProductivityService = async (orgId: string) => {
   const users = await User.find({ 'memberships.organizationId': orgId }).select('firstName lastName email avatar memberships');
   
-  const summaries = await Promise.all(users.map(async (user) => {
-    const totalAssigned = await Ticket.countDocuments({ organizationId: orgId, assignedUsers: { $in: [user._id] }, isDeleted: false });
-    const completed = await Ticket.countDocuments({ organizationId: orgId, assignedUsers: { $in: [user._id] }, status: 'DONE', isDeleted: false });
-    const overdue = await Ticket.countDocuments({ organizationId: orgId, assignedUsers: { $in: [user._id] }, dueDate: { $lt: new Date() }, status: { $ne: 'DONE' }, isDeleted: false });
+  // Single aggregation to get stats for all users in the org at once
+  const stats = await Ticket.aggregate([
+    { 
+      $match: { 
+        organizationId: orgId, 
+        isDeleted: false 
+      } 
+    },
+    { $unwind: '$assignedUsers' },
+    {
+      $group: {
+        _id: '$assignedUsers',
+        totalAssigned: { $sum: 1 },
+        completed: { 
+          $sum: { $cond: [{ $eq: ['$status', 'DONE'] }, 1, 0] } 
+        },
+        overdue: {
+          $sum: { 
+            $cond: [
+              { 
+                $and: [
+                  { $ne: ['$status', 'DONE'] },
+                  { $lt: ['$dueDate', new Date()] }
+                ] 
+              }, 1, 0
+            ] 
+          }
+        }
+      }
+    }
+  ]);
+
+  const summaries = users.map((user) => {
+    const userStats = stats.find(s => String(s._id) === String(user._id)) || { totalAssigned: 0, completed: 0, overdue: 0 };
     
     return {
       userId: user._id,
       name: `${user.firstName} ${user.lastName}`,
       email: user.email,
-      totalAssigned,
-      completed,
-      overdue,
-      completionRate: totalAssigned > 0 ? Math.round((completed / totalAssigned) * 100) : 0
+      totalAssigned: userStats.totalAssigned,
+      completed: userStats.completed,
+      overdue: userStats.overdue,
+      completionRate: userStats.totalAssigned > 0 ? Math.round((userStats.completed / userStats.totalAssigned) * 100) : 0
     };
-  }));
+  });
 
   return summaries;
 };

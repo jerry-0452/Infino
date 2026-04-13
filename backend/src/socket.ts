@@ -7,6 +7,8 @@ import { User } from './models/User';
 export let io: Server;
 
 // ─── FIX #1-3: One socket per user ─────────────────────────────
+import jwt from 'jsonwebtoken';
+// ─── FIX #1-3: One socket per user ─────────────────────────────
 // Track userId → socketId so we can disconnect old connections
 const activeUserSockets = new Map<string, string>();
 
@@ -68,7 +70,21 @@ export const initSocket = (server: HttpServer) => {
     let currentUserName: string | null = null;
 
     // ─── FIX #1-3: Join personal room + deduplicate connections ──
-    socket.on('join', async (userId: string) => {
+    socket.on('join', async (payload: { userId: string, token: string }) => {
+      const { userId, token } = payload;
+      
+      // ─── VERIFY JWT ──────────────────────────────────────────
+      try {
+        const decoded: any = jwt.verify(token, process.env.JWT_SECRET || 'secret');
+        if (String(decoded.userId) !== String(userId)) {
+          socket.emit('error', { message: 'Security Protocol Violation: Impersonation detected.' });
+          return;
+        }
+      } catch (err) {
+        socket.emit('error', { message: 'Authentication failed. Please log in again.' });
+        return;
+      }
+
       currentUserId = userId;
 
       // Disconnect previous socket for this user (if any)
@@ -400,26 +416,60 @@ export const initSocket = (server: HttpServer) => {
     });
 
     // ─── Edit message (real-time broadcast) ──────────────────
-    socket.on('chat:edit', (payload: any) => {
-      io.to(`chat:${payload.chatId}`).emit('chat:message_edited', {
-        messageId: payload.messageId,
-        chatId: payload.chatId,
-        text: payload.text,
-        senderId: payload.senderId,
-        // E2E: relay encrypted edit fields
-        encrypted: payload.encrypted,
-        iv: payload.iv,
-        encryptedKeys: payload.encryptedKeys
-      });
+    socket.on('chat:edit', async (payload: any) => {
+      try {
+        const message = await Message.findById(payload.messageId);
+        if (!message) return;
+
+        // ONLY sender can edit
+        if (String(message.senderId) !== String(currentUserId)) {
+          socket.emit('chat:error', { message: 'Authorization Breach: Only the sender can modify this transmission.' });
+          return;
+        }
+
+        io.to(`chat:${payload.chatId}`).emit('chat:message_edited', {
+          messageId: payload.messageId,
+          chatId: payload.chatId,
+          text: payload.text,
+          senderId: payload.senderId,
+          // E2E: relay encrypted edit fields
+          encrypted: payload.encrypted,
+          iv: payload.iv,
+          encryptedKeys: payload.encryptedKeys
+        });
+      } catch (e) {
+        console.error('[SOCKET] Edit validation failed:', e);
+      }
     });
 
     // ─── Delete message (real-time broadcast) ────────────────
-    socket.on('chat:delete', (payload: { chatId: string; messageId: string; senderId: string }) => {
-      io.to(`chat:${payload.chatId}`).emit('chat:message_deleted', {
-        messageId: payload.messageId,
-        chatId: payload.chatId,
-        senderId: payload.senderId
-      });
+    socket.on('chat:delete', async (payload: { chatId: string; messageId: string; senderId: string }) => {
+      try {
+        const message = await Message.findById(payload.messageId);
+        const chat = await Chat.findById(payload.chatId);
+        if (!message || !chat || !currentUserId) return;
+
+        const isSender = String(message.senderId) === String(currentUserId);
+        
+        // ADMIN/OWNER Check: Infino Admin or Group Admin
+        const userObj = await User.findById(currentUserId);
+        const membership = userObj?.memberships?.find(m => String(m.organizationId) === String(chat.organizationId));
+        const isOrgAdmin = membership?.role === 'ADMIN';
+        const isGroupAdmin = chat.type === 'GROUP' && String(chat.admin) === String(currentUserId);
+
+        if (!isSender && !isOrgAdmin && !isGroupAdmin) {
+          socket.emit('chat:error', { message: 'Security Restriction: You do not have the clearance level to purge this message.' });
+          return;
+        }
+
+        io.to(`chat:${payload.chatId}`).emit('chat:message_deleted', {
+          messageId: payload.messageId,
+          chatId: payload.chatId,
+          senderId: payload.senderId
+        });
+      } catch (e) {
+        console.error('[SOCKET] Delete validation failed:', e);
+      }
     });
 
     // ─── FIX #11: Group exit — remove user from socket room ──

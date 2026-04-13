@@ -69,7 +69,9 @@ export const sendInviteService = async (
   const existing = await User.findOne({ email: normalizedEmail });
   if (existing) {
     const isMember = existing.memberships?.some(m => m.organizationId.toString() === organizationId);
-    if (isMember) throw new CustomError('User is already a member of this organization', HTTP_STATUS.BAD_REQUEST);
+    if (isMember) {
+      throw new CustomError('Protocol Denied: User is already an active member of this sector.', HTTP_STATUS.BAD_REQUEST);
+    }
   }
 
   const existingInvite = await Invite.findOne({ email: normalizedEmail, organizationId, status: 'PENDING' }).sort({ createdAt: -1 });
@@ -155,9 +157,10 @@ export const acceptInviteService = async (token: string, firstName: string, last
         }
       },
       $set: {
-        firstName: firstName.trim(),
-        lastName: lastName.trim(),
         isVerified: true,
+        // Only set names if they were missing (security fallback)
+        ...( (!user.firstName || user.firstName === 'Inbound') && { firstName: firstName.trim() }),
+        ...( (!user.lastName || user.lastName === 'Node') && { lastName: lastName.trim() })
       }
     });
     user = await User.findById(user._id);

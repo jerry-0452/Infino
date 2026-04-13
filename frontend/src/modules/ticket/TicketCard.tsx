@@ -160,26 +160,32 @@ export const TicketCard = ({ ticket, onClick }: Props) => {
              </div>
           </div>
           
-          <div className="flex -space-x-2.5 justify-end">
+          <div className="flex -space-x-2.5 justify-end items-center">
             {(ticket.assignedUsers || []).slice(0, 3).map((u, i) => (
               <div 
-                key={i} 
-                className="w-7 h-7 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-700 border-2 border-card flex items-center justify-center text-[9px] font-black text-white uppercase shadow-md overflow-hidden transition-transform hover:scale-110"
+                key={u._id || i}
+                className="relative"
+                style={{ zIndex: 10 - i }}
                 title={`${u.firstName} ${u.lastName}`}
               >
-                 {u.avatarUrl ? (
-                   <img src={u.avatarUrl} alt={u.firstName} className="w-full h-full object-cover" />
-                 ) : (
-                   u.firstName?.[0]
-                 )}
+                <div className="w-[26px] h-[26px] rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 border-2 border-card flex items-center justify-center text-[9px] font-black text-white uppercase shadow-md overflow-hidden transition-transform hover:-translate-y-1 hover:scale-110">
+                   {u.avatarUrl ? (
+                     <img src={u.avatarUrl} alt={u.firstName} className="w-full h-full object-cover" />
+                   ) : (
+                     u.firstName?.[0] || '?'
+                   )}
+                </div>
               </div>
             ))}
             {(ticket.assignedUsers?.length || 0) > 3 && (
-              <div className="w-7 h-7 rounded-xl bg-input border-2 border-card flex items-center justify-center text-[8px] font-black text-muted uppercase shadow-sm">
-                 +{(ticket.assignedUsers?.length || 0) - 3}
+              <div className="relative z-0">
+                <div className="w-[26px] h-[26px] rounded-full bg-input border-2 border-card flex items-center justify-center text-[8px] font-black text-muted uppercase shadow-sm">
+                   +{(ticket.assignedUsers?.length || 0) - 3}
+                </div>
               </div>
             )}
           </div>
+
         </div>
       </div>
     </div>

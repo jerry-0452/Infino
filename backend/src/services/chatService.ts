@@ -188,8 +188,20 @@ export const getMessagesService = async (chatId: string, userId: string, limit: 
 export const deleteMessageService = async (messageId: string, userId: string) => {
   const message = await Message.findById(messageId);
   if (!message) throw new CustomError('Message not found', HTTP_STATUS.NOT_FOUND);
-  if (String(message.senderId) !== String(userId)) {
-    throw new CustomError('Only sender can delete a message', HTTP_STATUS.FORBIDDEN);
+  
+  const chat = await Chat.findById(message.chatId);
+  if (!chat) throw new CustomError('Chat not found', HTTP_STATUS.NOT_FOUND);
+
+  const isSender = String(message.senderId) === String(userId);
+  
+  // ADMIN/OWNER Check: Infino Admin or Group Admin
+  const user = await User.findById(userId);
+  const membership = user?.memberships?.find(m => String(m.organizationId) === String(chat.organizationId));
+  const isOrgAdmin = membership?.role === 'ADMIN';
+  const isGroupAdmin = chat.type === 'GROUP' && String(chat.admin) === String(userId);
+
+  if (!isSender && !isOrgAdmin && !isGroupAdmin) {
+    throw new CustomError('Security Protocol Violation: Only the sender or an administrator can purge this record.', HTTP_STATUS.FORBIDDEN);
   }
 
   message.isDeleted = true;

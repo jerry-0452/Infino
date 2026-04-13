@@ -232,6 +232,7 @@ export default function ChatPage() {
   const colorPickerRef = useRef<HTMLDivElement>(null);
 
   const orgId = typeof currentOrg === 'string' ? currentOrg : (currentOrg as any)?._id;
+  const isAdmin = String(selectedChat?.admin) === String(user?._id);
 
   useEffect(() => {
     if (orgId) {
@@ -347,8 +348,11 @@ export default function ChatPage() {
     if (editingMsg) {
       await editMessage(editingMsg._id, content);
       setEditingMsg(null);
+      editor?.commands.setContent('');
+      setInputText('');
       return;
     }
+
 
     // Extract @mentions more reliably
     const textContent = stripHtml(content);
@@ -546,7 +550,7 @@ export default function ChatPage() {
                   <UsersIcon className="w-3 h-3" /> Team Members
                 </p>
                 {filteredUsers.length > 0 ? filteredUsers.map(u => (
-                  <div key={u._id} onClick={(e) => { e.preventDefault(); e.stopPropagation(); startDirectMessage(u._id); }} className="group flex items-center gap-4 px-4 py-3 hover:bg-blue-500/5 rounded-2xl cursor-pointer transition-all border border-transparent hover:border-blue-500/10">
+                  <div key={u._id} onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); startDirectMessage(u._id); }} className="group flex items-center gap-4 px-4 py-3 hover:bg-blue-500/5 rounded-2xl cursor-pointer transition-all border border-transparent hover:border-blue-500/10">
 
                     <div className="w-10 h-10 rounded-xl overflow-hidden border border-white/10 bg-[#0d0e12]">
                       <img src={u.avatarUrl || `https://api.dicebear.com/7.x/initials/svg?seed=${u.firstName}`} alt="" className="w-full h-full object-cover" />
@@ -794,7 +798,11 @@ export default function ChatPage() {
                                         </button>
                                       )}
                                       {isMe && m.type === 'TEXT' && <button onClick={() => setEditingMsg(m)} className="p-2 text-muted hover:text-amber-500 hover:bg-white/5 rounded-lg transition-all" title="Edit"><Edit2 className="w-4 h-4" /></button>}
-                                      {isMe && <button onClick={() => setConfirmDelete(m._id)} className="p-2 text-muted hover:text-red-500 hover:bg-white/5 rounded-lg transition-all" title="Delete"><Trash2 className="w-4 h-4" /></button>}
+                                      {(isMe || isAdmin || isOrgAdmin) && (
+                                        <button onClick={() => setConfirmDelete(m._id)} className="p-2 text-muted hover:text-red-500 hover:bg-white/5 rounded-lg transition-all" title="Delete">
+                                          <Trash2 className="w-4 h-4" />
+                                        </button>
+                                      )}
                                     </div>
                                   </>
                                 )}

@@ -58,7 +58,8 @@ export const useNotificationSocket = () => {
     const socket = getSocket();
     
     // Join user-specific room for private notifications
-    socket.emit('join', user._id);
+    // Join user-specific room for private notifications with JWT verification
+    socket.emit('join', { userId: user._id, token });
     
     // Also join organization room for org-wide sync if needed
     const orgId = user.memberships?.[0]?.organizationId;

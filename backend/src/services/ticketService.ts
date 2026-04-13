@@ -214,19 +214,23 @@ export const createTicketService = async (data: any, userId: string, orgId: stri
       }
       
       if (!defaultColumn) {
-        // Create default columns for the PROJECT if somehow missing
-        defaultColumn = await TicketColumn.create({ 
-          name: 'To Do', 
-          projectId: data.projectId,
-          boardId: data.boardId,
-          organizationId: orgId, 
-          order: 0 
-        });
-        await TicketColumn.create({ name: 'In Progress', projectId: data.projectId, boardId: data.boardId, organizationId: orgId, order: 1 });
-        await TicketColumn.create({ name: 'QA', projectId: data.projectId, boardId: data.boardId, organizationId: orgId, order: 2 });
-        await TicketColumn.create({ name: 'Done', projectId: data.projectId, boardId: data.boardId, organizationId: orgId, order: 3 });
+        try {
+          const defaultColumns = [
+            { name: 'To Do', order: 0, color: '#005bc4', boardId: data.boardId, projectId: data.projectId, organizationId: orgId },
+            { name: 'In Progress', order: 1, color: '#f59e0b', boardId: data.boardId, projectId: data.projectId, organizationId: orgId },
+            { name: 'Done', order: 2, color: '#10b981', boardId: data.boardId, projectId: data.projectId, organizationId: orgId },
+          ];
+          
+          await TicketColumn.insertMany(defaultColumns, { ordered: false }).catch(() => {});
+          defaultColumn = await TicketColumn.findOne({ boardId: data.boardId, name: 'To Do' });
+        } catch (err) {
+          defaultColumn = await TicketColumn.findOne({ boardId: data.boardId, name: 'To Do' });
+        }
       }
-      
+
+      if (!defaultColumn) {
+         throw new CustomError('Failed to initialize board sectors. Please retry.', HTTP_STATUS.INTERNAL_SERVER_ERROR);
+      }
       columnId = defaultColumn._id;
     }
   } else {
@@ -296,9 +300,10 @@ export const getTicketsService = async (filters: any) => {
   }
 
   const tickets = await Ticket.find(query)
-    .populate('assignedUsers', 'firstName lastName email')
+    .populate('assignedUsers', 'firstName lastName email avatarUrl')
     .sort({ order: 1, createdAt: -1 })
     .lean();
+
 
 
 
@@ -341,8 +346,9 @@ export const getCalendarTicketsService = async (params: { fromDate: Date, toDate
 
   return await Ticket.find(query)
     .select('title dueDate priority assignedUsers')
-    .populate('assignedUsers', 'firstName lastName email')
+    .populate('assignedUsers', 'firstName lastName email avatarUrl')
     .lean();
+
 };
 
 export const assignUsersService = async (ticketId: string, userIds: string[], userId: string, orgId: string) => {
