@@ -681,22 +681,32 @@ export const useChat = (chatId?: string) => {
     try {
       // Check if already exists locally
       const existing = chats.find(c =>
-        c.type === 'DIRECT' && c.members?.some((m: any) => (m._id || m) === targetUserId)
+        c.type === 'DIRECT' && c.members?.some((m: any) => String(m._id || m) === String(targetUserId))
       );
       if (existing) return existing;
 
       const res: any = await api.post('/chats/direct', { targetUserId }, { params: { organizationId: orgId } });
       if (res.success) {
-        await chatDb.unmarkChatDeleted(res.data._id, ownerId);
-        // Background fetch chats to update list without blocking UI transition
+        const newChat = res.data;
+        await chatDb.unmarkChatDeleted(newChat._id, ownerId);
+        
+        // Fix double-click bug: Manually inject the new chat into the store immediately
+        setChats(prev => {
+          const exists = prev.some(c => c._id === newChat._id);
+          if (exists) return prev;
+          return [newChat, ...prev];
+        });
+
+        // Trigger background sync but don't wait for it
         fetchChats(); 
-        return res.data;
+        return newChat;
       }
     } catch (err) {
       console.error('Create direct chat failed', err);
     }
     return null;
-  }, [chats, orgId, ownerId, fetchChats]);
+  }, [chats, orgId, ownerId, fetchChats, setChats]);
+
 
   // ─── Create Group Chat (+ generate group E2E key) ──────────
   const createGroupChat = useCallback(async (name: string, memberIds: string[], projectId?: string) => {

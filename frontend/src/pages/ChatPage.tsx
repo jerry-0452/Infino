@@ -415,13 +415,14 @@ export default function ChatPage() {
   const startDirectMessage = async (targetUserId: string) => {
     const chat = await createDirectChat(targetUserId);
     if (chat) {
+      setUserSearch(''); // Clear search first to close the list
       selectChat(chat);
-      setUserSearch('');
     }
   };
 
 
   const handleDeleteMsg = async (msgId: string) => {
+
     await deleteMessage(msgId);
     setConfirmDelete(null);
   };
@@ -545,7 +546,8 @@ export default function ChatPage() {
                   <UsersIcon className="w-3 h-3" /> Team Members
                 </p>
                 {filteredUsers.length > 0 ? filteredUsers.map(u => (
-                  <div key={u._id} onClick={() => startDirectMessage(u._id)} className="group flex items-center gap-4 px-4 py-3 hover:bg-blue-500/5 rounded-2xl cursor-pointer transition-all border border-transparent hover:border-blue-500/10">
+                  <div key={u._id} onClick={(e) => { e.preventDefault(); e.stopPropagation(); startDirectMessage(u._id); }} className="group flex items-center gap-4 px-4 py-3 hover:bg-blue-500/5 rounded-2xl cursor-pointer transition-all border border-transparent hover:border-blue-500/10">
+
                     <div className="w-10 h-10 rounded-xl overflow-hidden border border-white/10 bg-[#0d0e12]">
                       <img src={u.avatarUrl || `https://api.dicebear.com/7.x/initials/svg?seed=${u.firstName}`} alt="" className="w-full h-full object-cover" />
                     </div>
