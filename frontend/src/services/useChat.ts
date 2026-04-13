@@ -409,19 +409,21 @@ export const useChat = (chatId?: string) => {
             return c;
           }));
           setChats(decrypted);
+          // Sync the DECRYPTED chats to IndexedDB, not the original encrypted data
+          await chatDb.syncChats(decrypted, ownerId);
         } else {
           // If no private key yet, still show placeholder for encrypted messages
           console.log('[fetchChats] No private key, showing placeholders');
           const withPlaceholders = serverSync.map((c: any) => {
-            const isEncrypted = c.lastMessageIv || (c.lastMessage && c.lastMessage.length > 20 && !c.lastMessage.includes(' '));
+            const isEncrypted = !!(c.lastMessageIv || (c.lastMessage && c.lastMessage.length > 20 && !c.lastMessage.includes(' ')));
             if (isEncrypted && !c._previewDecrypted) {
               return { ...c, lastMessage: '[Encrypted]', _previewDecrypted: true };
             }
             return c;
           });
           setChats(withPlaceholders);
+          await chatDb.syncChats(withPlaceholders, ownerId);
         }
-        await chatDb.syncChats(res.data || [], ownerId);
       }
     } catch (err) {
       console.error('Fetch chats failed', err);
