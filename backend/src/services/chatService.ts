@@ -109,11 +109,32 @@ export const createDirectChatService = async (targetUserId: string, creatorId: s
 
   if (existing) {
     // Re-activate for this user if they had deleted it
+    // Re-activate for this user if they had deleted it
     if (existing.deletedFor?.includes(String(creatorId))) {
       existing.deletedFor = existing.deletedFor.filter((id: string) => id !== String(creatorId));
       await existing.save();
     }
-    return await existing.populate('members', POPULATE_MEMBERS);
+
+    // Calculate user-specific preview for existing chat
+    const latestVisibleMsg = await Message.findOne({
+      chatId: String(existing._id),
+      deletedFor: { $ne: String(creatorId) }
+    }).sort({ createdAt: -1 }).lean();
+
+    const chatObj = existing.toObject() as any;
+    if (latestVisibleMsg) {
+      chatObj.lastMessage = latestVisibleMsg.message;
+      chatObj.lastMessageAt = latestVisibleMsg.createdAt;
+      chatObj.lastMessageIv = latestVisibleMsg.iv;
+      chatObj.lastMessageSenderId = latestVisibleMsg.senderId;
+      chatObj.encrypted = latestVisibleMsg.encrypted;
+      chatObj.lastMessageEncryptedKeys = latestVisibleMsg.encryptedKeys;
+    } else {
+      chatObj.lastMessage = '';
+    }
+
+    const populated = await User.populate(chatObj, { path: 'members', select: POPULATE_MEMBERS });
+    return populated;
   }
 
   const newChat = await Chat.create({
@@ -263,7 +284,11 @@ export const editMessageService = async (messageId: string, editData: any, userI
 export const deleteConversationService = async (chatId: string, userId: string) => {
   const chat = await Chat.findById(chatId);
   if (!chat) throw new CustomError('Chat not found', HTTP_STATUS.NOT_FOUND);
-  assertMember(chat, userId);
+
+  // User Request #7: Must exit group before deleting from personal end
+  if (chat.type === 'GROUP' && chat.members.includes(String(userId) as any)) {
+    throw new CustomError('Security Protocol: You must "Exit" the group before removing it from your chat list.', HTTP_STATUS.FORBIDDEN);
+  }
 
   // Add userId to deletedFor on chat
   if (!chat.deletedFor.includes(String(userId))) {

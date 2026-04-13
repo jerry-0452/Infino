@@ -66,7 +66,8 @@ export const useChat = (chatId?: string) => {
   // Helper to update messages for a specific chat with state batching optimization
   const updateChatMessages = useCallback((cid: string, updater: (prev: any[]) => any[]) => {
     setMessagesMap(prevMap => {
-      const currentMsgs = prevMap[cid] || [];
+      const targetCid = cid ? String(cid) : '';
+      const currentMsgs = prevMap[targetCid] || [];
       const updatedMsgs = updater(currentMsgs);
       
       // If no actual changes in length or content of first/last message, skip update
@@ -634,7 +635,7 @@ export const useChat = (chatId?: string) => {
       const res: any = await api.patch(`/chats/messages/${messageId}`, editPayload);
       if (res.success) {
         updateChatMessages(chatId!, prev => prev.map(m =>
-          (m._id === messageId) ? { ...m, message: newText, isEdited: true, _decrypted: true } : m
+          String(m._id) === String(messageId) ? { ...m, message: newText, isEdited: true, _decrypted: true } : m
         ));
         await chatDb.updateMessage(messageId, { message: newText, isEdited: true, _decrypted: true });
 
@@ -661,7 +662,7 @@ export const useChat = (chatId?: string) => {
       const res: any = await api.delete(`/chats/messages/${messageId}`);
       if (res.success) {
         updateChatMessages(chatId!, prev => prev.map(m =>
-          (m._id === messageId) ? { ...m, isDeleted: true, message: '' } : m
+          String(m._id) === String(messageId) ? { ...m, isDeleted: true, message: '' } : m
         ));
         await chatDb.updateMessage(messageId, { isDeleted: true, message: '' });
 
@@ -1119,9 +1120,9 @@ export const useChat = (chatId?: string) => {
 
       // Update message list and deduplicate
       updateChatMessages(msg.chatId, prev => {
-        const exists = prev.some(m => (m._id === msg._id && msg._id) || (m.tempId === msg.tempId && msg.tempId));
+        const exists = prev.some(m => (String(m._id) === String(msg._id) && msg._id) || (m.tempId === msg.tempId && msg.tempId));
         if (exists) {
-          if (msg.senderId === ownerId) {
+          if (String(msg.senderId) === String(ownerId)) {
             return prev.map(m => (m.tempId === msg.tempId) ? { 
               ...m, 
               ...decrypted, 
@@ -1183,7 +1184,7 @@ export const useChat = (chatId?: string) => {
         }
       }
       updateChatMessages(data.chatId, prev => prev.map(m =>
-        m._id === data.messageId ? { ...m, message: plaintext, isEdited: true, _decrypted: true } : m
+        String(m._id) === String(data.messageId) ? { ...m, message: plaintext, isEdited: true, _decrypted: true } : m
       ));
       chatDb.updateMessage(data.messageId, { message: plaintext, isEdited: true });
 
@@ -1199,7 +1200,7 @@ export const useChat = (chatId?: string) => {
 
     const handleMessageDeleted = (data: any) => {
       updateChatMessages(data.chatId, prev => prev.map(m =>
-        m._id === data.messageId ? { ...m, isDeleted: true, message: '' } : m
+        String(m._id) === String(data.messageId) ? { ...m, isDeleted: true, message: '' } : m
       ));
       chatDb.updateMessage(data.messageId, { isDeleted: true, message: '' });
 
@@ -1217,12 +1218,13 @@ export const useChat = (chatId?: string) => {
     };
 
     const handleMessagesRead = (data: any) => {
-      updateChatMessages(data.chatId, prev => prev.map(m => {
-        if (m.senderId !== data.userId && !m.readBy?.includes(data.userId)) {
-          return { ...m, readBy: [...(m.readBy || []), data.userId] };
-        }
-        return m;
-      }));
+      // Bulk update read status locally
+      // data.messageIds: string[], data.readerId: string
+      updateChatMessages(data.chatId, prev => prev.map(m =>
+        data.messageIds.some((id: string) => String(id) === String(m._id))
+          ? { ...m, readBy: [...new Set([...(m.readBy || []), data.readerId])] }
+          : m
+      ));
     };
 
     const handleUserStatus = (data: any) => {

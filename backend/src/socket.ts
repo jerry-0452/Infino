@@ -207,10 +207,19 @@ export const initSocket = (server: HttpServer) => {
 
     socket.on('chat:read', async ({ chatId, userId }: { chatId: string; userId: string }) => {
       if (!userId || !chatId) return;
+      
+      // Find IDs of messages about to be marked as read
+      const unreadMessages = await Message.find(
+        { chatId, isDeleted: false, senderId: { $ne: userId }, readBy: { $ne: userId } },
+        { _id: 1 }
+      );
+      const messageIds = unreadMessages.map(m => String(m._id));
+
       await Message.updateMany(
         { chatId, isDeleted: false, senderId: { $ne: userId }, readBy: { $ne: userId } },
         { $push: { readBy: userId } }
       );
+
       // Also update the chat model's lastMessageReadBy for instant list updates
       await Chat.findByIdAndUpdate(chatId, {
         $addToSet: { lastMessageReadBy: userId }
@@ -220,7 +229,7 @@ export const initSocket = (server: HttpServer) => {
       const { cancelUnreadMessageReminder } = require('./services/emailService');
       cancelUnreadMessageReminder(userId, chatId).catch(console.error);
 
-      io.to(`chat:${chatId}`).emit('chat:messages_read', { chatId, userId });
+      io.to(`chat:${chatId}`).emit('chat:messages_read', { chatId, readerId: userId, messageIds });
     });
 
     // ─── Send message ────────────────────────────────────────
