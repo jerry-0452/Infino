@@ -340,15 +340,25 @@ export const useChat = (chatId?: string) => {
       if (privateKeyRef.current) {
         setTimeout(async () => {
           const updated = await Promise.all(filteredLocal.map(async c => {
-            if (c.lastMessageIv && !c._previewDecrypted) {
-              const res = await decryptMsg({ 
-                message: c.lastMessage, 
-                iv: c.lastMessageIv, 
-                encrypted: true, 
-                chatId: c._id, 
-                encryptedKeys: c.lastMessageEncryptedKeys || c.encryptedKeys 
-              });
-              if (res._decrypted) return { ...c, lastMessage: res.message, _previewDecrypted: true };
+            // Check if message looks like encrypted text
+            const isEncrypted = c.lastMessageIv || (c.lastMessage && c.lastMessage.length > 20 && !c.lastMessage.includes(' '));
+            if (isEncrypted && !c._previewDecrypted) {
+              try {
+                const res = await decryptMsg({ 
+                  message: c.lastMessage, 
+                  iv: c.lastMessageIv, 
+                  encrypted: true, 
+                  chatId: c._id, 
+                  encryptedKeys: c.lastMessageEncryptedKeys || c.encryptedKeys 
+                });
+                if (res._decrypted) {
+                  return { ...c, lastMessage: res.message, _previewDecrypted: true };
+                } else {
+                  return { ...c, lastMessage: '[Encrypted]', _previewDecrypted: true };
+                }
+              } catch(e) {
+                return { ...c, lastMessage: '[Encrypted]', _previewDecrypted: true };
+              }
             }
             return c;
           }));
@@ -362,29 +372,55 @@ export const useChat = (chatId?: string) => {
       const res: any = await api.get(`/chats?organizationId=${orgId}`);
       if (res.success) {
         const serverSync = deduplicate(res.data || []);
-        // Decrypt previews for server chats
+        
+        console.log('[fetchChats] Server chats:', serverSync.length);
+        console.log('[fetchChats] Private key available:', !!privateKeyRef.current);
+        
+        // Decrypt previews for server chats (await all decryption before setting state)
         if (privateKeyRef.current) {
-          for (const c of serverSync) {
-            if (c.lastMessage && c.lastMessageIv && !c._previewDecrypted) {
+          const decrypted = await Promise.all(serverSync.map(async (c: any) => {
+            // Check if message looks like encrypted text (base64-like) and has IV
+            const isEncrypted = c.lastMessageIv || (c.lastMessage && c.lastMessage.length > 20 && !c.lastMessage.includes(' '));
+            console.log('[fetchChats] Chat:', c._id, 'isEncrypted:', isEncrypted, 'hasIv:', !!c.lastMessageIv, 'lastMessage:', c.lastMessage?.substring(0, 30));
+            
+            if (isEncrypted && !c._previewDecrypted) {
               try {
-                const res = await decryptMsg({ 
+                const decryptedMsg = await decryptMsg({ 
                   message: c.lastMessage, 
                   iv: c.lastMessageIv, 
                   encrypted: true, 
                   chatId: c._id, 
                   encryptedKeys: c.lastMessageEncryptedKeys || c.encryptedKeys 
                 });
-                if (res._decrypted) {
-                  c.lastMessage = res.message;
-                  c._previewDecrypted = true;
-                } else if (c.encrypted) {
-                  c.lastMessage = 'Decrypting...';
+                console.log('[fetchChats] Decryption result:', decryptedMsg._decrypted);
+                if (decryptedMsg._decrypted) {
+                  return { ...c, lastMessage: decryptedMsg.message, _previewDecrypted: true };
+                } else {
+                  // If decryption fails, show placeholder instead of raw encrypted text
+                  console.log('[fetchChats] Decryption failed, showing placeholder');
+                  return { ...c, lastMessage: '[Encrypted]', _previewDecrypted: true };
                 }
-              } catch(e) {}
+              } catch(e) {
+                // If decryption throws error, show placeholder
+                console.log('[fetchChats] Decryption error:', e);
+                return { ...c, lastMessage: '[Encrypted]', _previewDecrypted: true };
+              }
             }
-          }
+            return c;
+          }));
+          setChats(decrypted);
+        } else {
+          // If no private key yet, still show placeholder for encrypted messages
+          console.log('[fetchChats] No private key, showing placeholders');
+          const withPlaceholders = serverSync.map((c: any) => {
+            const isEncrypted = c.lastMessageIv || (c.lastMessage && c.lastMessage.length > 20 && !c.lastMessage.includes(' '));
+            if (isEncrypted && !c._previewDecrypted) {
+              return { ...c, lastMessage: '[Encrypted]', _previewDecrypted: true };
+            }
+            return c;
+          });
+          setChats(withPlaceholders);
         }
-        setChats(serverSync);
         await chatDb.syncChats(res.data || [], ownerId);
       }
     } catch (err) {
@@ -1106,18 +1142,22 @@ export const useChat = (chatId?: string) => {
             // Fetch chats in background but don't wait for it
             fetchChatsRef.current();
             // Still update with the new message to show it immediately
+            // For encrypted messages, show placeholder instead of raw encrypted text
+            const displayMessage = isDecrypted 
+              ? (stripHtml(displayMsg.message).substring(0, 100) || 'Message sent')
+              : (msg.encrypted ? '[Encrypted]' : (msg.message || 'New message'));
+            
             const newChat = {
               _id: msg.chatId,
-              lastMessage: isDecrypted 
-                ? (stripHtml(displayMsg.message).substring(0, 100) || 'Message sent')
-                : (msg.encrypted ? '[Encrypted]' : (msg.message || 'New message')),
+              lastMessage: displayMessage,
               lastMessageAt: msg.createdAt,
               updatedAt: msg.createdAt,
               unreadCount: isCurrentlyOpen || msg.senderId === ownerId ? 0 : 1,
               lastMessageIv: msg.iv,
               lastMessageEncryptedKeys: msg.encryptedKeys,
               type: msg.chatType || 'DIRECT',
-              members: msg.members || []
+              members: msg.members || [],
+              _previewDecrypted: isDecrypted
             };
             const newList = [newChat, ...prev];
             const sorted = newList.sort((a, b) => {

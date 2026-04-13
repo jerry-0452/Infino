@@ -1244,7 +1244,12 @@ function ChatListItem({ chat, isSelected, isMuted, onClick, toggleMute, getChatN
             {chat.lastMessage ? (
               (chat.lastMessageIv && !chat._previewDecrypted) ? (
                 <span className="opacity-50 italic">...</span>
-              ) : stripHtml(chat.lastMessage)
+              ) : (
+                // Check if message looks like encrypted text (base64-like, long string without spaces)
+                (chat.lastMessage.length > 20 && !chat.lastMessage.includes(' ') && !chat._previewDecrypted) ? (
+                  <span className="opacity-50 italic">[Encrypted]</span>
+                ) : stripHtml(chat.lastMessage)
+              )
             ) : 'No messages yet'}
           </p>
           <div className="flex items-center gap-2 shrink-0">
