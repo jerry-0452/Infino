@@ -664,16 +664,46 @@ export const useChat = (chatId?: string) => {
 
     // Update chat list optimistically to move this chat to the top
     setChats(prev => {
-      const updated = prev.map(c => 
-        String(c._id) === String(cid) 
-          ? { ...c, lastMessage: processedMessage, lastMessageAt: payload.createdAt, updatedAt: payload.createdAt, _previewDecrypted: true } 
-          : c
-      ).sort((a, b) => {
+      const exists = prev.some(c => String(c._id) === String(cid));
+      
+      let updated;
+      if (exists) {
+        updated = prev.map(c => 
+          String(c._id) === String(cid) 
+            ? { 
+                ...c, 
+                lastMessage: processedMessage, 
+                lastMessageAt: payload.createdAt, 
+                updatedAt: payload.createdAt, 
+                lastMessageSenderId: ownerId,
+                _previewDecrypted: true 
+              } 
+            : c
+        );
+      } else {
+        // NEW CHAT CASE: If it's not in the sidebar, we find it from stable chats or create a placeholder
+        const chatInfo = currentChat || chats.find(c => String(c._id) === String(cid));
+        if (chatInfo) {
+          updated = [{
+            ...chatInfo,
+            lastMessage: processedMessage,
+            lastMessageAt: payload.createdAt,
+            updatedAt: payload.createdAt,
+            lastMessageSenderId: ownerId,
+            _previewDecrypted: true
+          }, ...prev];
+        } else {
+          updated = prev; // Fallback
+        }
+      }
+
+      updated.sort((a: any, b: any) => {
         const tA = new Date(a.lastMessageAt || a.updatedAt || 0).getTime();
         const tB = new Date(b.lastMessageAt || b.updatedAt || 0).getTime();
         return tB - tA;
       });
-      // Persist to IndexedDB immediately (Local-First: ensures refresh shows correct data)
+
+      // Persist to IndexedDB immediately
       chatDb.saveChats(updated, ownerId);
       return updated;
     });
