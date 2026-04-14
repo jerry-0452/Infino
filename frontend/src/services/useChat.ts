@@ -62,6 +62,7 @@ export const useChat = (chatId?: string) => {
   const publicKeyRef = useRef<string | null>(null);
   const publicKeyCacheRef = useRef<Map<string, string>>(new Map());
   const groupKeyCacheRef = useRef<Map<string, string>>(new Map());
+  const fetchingMsgsRef = useRef<Set<string>>(new Set());
 
   // Helper to update messages for a specific chat with state batching optimization
   const updateChatMessages = useCallback((cid: string, updater: (prev: any[]) => any[]) => {
@@ -453,33 +454,20 @@ export const useChat = (chatId?: string) => {
             chatDb.saveChats(sorted, ownerId);
             return sorted;
           });
-        } else {
-          // Even if no new chats, sync metadata silently
-          setChats(prev => {
-            let changed = false;
-            const updated = prev.map(c => {
-              const sc = serverChats.find(s => s._id === c._id);
-              if (sc) {
-                const needsUpdate = JSON.stringify(sc.members) !== JSON.stringify(c.members) || sc.name !== c.name;
-                if (needsUpdate) {
-                  changed = true;
-                  return {
-                    ...c,
-                    members: sc.members || c.members,
-                    admin: sc.admin || c.admin,
-                    name: sc.name || c.name,
-                    avatar: sc.avatar || c.avatar,
-                  };
-                }
-              }
-              return c;
-            });
-            if (changed) {
-              chatDb.saveChats(updated, ownerId);
-              return updated;
-            }
-            return prev;
-          });
+        }
+        
+        // ─── SELF-HEALING: Remove stale local chats ──────────
+        // If a chat exists locally but was deleted from the server (MongoDB), remove it.
+        const serverIds = new Set(serverChats.map(sc => String(sc._id)));
+        const staleChats = Array.from(localMap.values()).filter(lc => !serverIds.has(String(lc._id)));
+        
+        if (staleChats.length > 0) {
+          console.log(`[Self-Healing] Removing ${staleChats.length} stale chats from local storage`);
+          for (const sc of staleChats) {
+            await chatDb.removeChat(sc._id, ownerId);
+            await chatDb.deleteMessagesForChat(sc._id, ownerId);
+          }
+          setChats(prev => prev.filter(c => serverIds.has(String(c._id))));
         }
       }
     } catch (err) {
@@ -491,8 +479,12 @@ export const useChat = (chatId?: string) => {
   // Local IndexedDB already has decrypted messages. Load them instantly.
   // Server is only for NEW messages that arrived while offline.
   const fetchMessages = useCallback(async (cid: string) => {
-    if (!ownerId) return;
+    if (!ownerId || !cid) return;
     
+    // Deduplicate: Don't start multiple parallel fetches for the same chat
+    if (fetchingMsgsRef.current.has(String(cid))) return;
+    fetchingMsgsRef.current.add(String(cid));
+
     // Check if we already have these messages and stay silent to avoid flicker
     const existing = messagesMap[cid] || [];
     if (existing.length === 0) setLoading(true);
@@ -562,9 +554,18 @@ export const useChat = (chatId?: string) => {
           await chatDb.saveMessages(newDecrypted, ownerId);
         }
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error('Fetch messages failed', err);
+      // ─── SELF-HEALING: Chat not found ─────────────────────
+      if (err.response?.status === 404 || err.message?.includes('404') || err.data?.message === 'Chat not found') {
+        console.warn(`[Self-Healing] Syncing deletion: Chat ${cid} not found on server. Clearing local.`);
+        setChats(prev => prev.filter(c => String(c._id) !== String(cid)));
+        updateChatMessages(cid, () => []);
+        await chatDb.removeChat(cid, ownerId);
+        await chatDb.deleteMessagesForChat(cid, ownerId);
+      }
     } finally {
+      fetchingMsgsRef.current.delete(String(cid));
       if (localMsgs.length === 0) setLoading(false);
     }
   }, [ownerId, orgId, updateChatMessages]);
@@ -809,7 +810,7 @@ export const useChat = (chatId?: string) => {
 
     try {
       const res: any = await api.delete(`/chats/${cid}/conversation`);
-      if (res.success) {
+      if (res.success || res.status === 200) {
         await chatDb.markChatDeleted(cid, ownerId);
         await chatDb.deleteMessagesForChat(cid, ownerId);
         await chatDb.removeChat(cid, ownerId);
@@ -817,8 +818,14 @@ export const useChat = (chatId?: string) => {
         // Background re-fetch (don't let it overwrite local filter immediately)
         setTimeout(() => fetchChats(), 2000);
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error('Delete conversation failed', err);
+      // Even if API fails (e.g. 404 already deleted), clean up locally
+      if (err.response?.status === 404 || err.data?.message === 'Chat not found') {
+        await chatDb.markChatDeleted(cid, ownerId);
+        await chatDb.deleteMessagesForChat(cid, ownerId);
+        await chatDb.removeChat(cid, ownerId);
+      }
     }
   }, [ownerId, updateChatMessages, setChats, fetchChats]);
 
