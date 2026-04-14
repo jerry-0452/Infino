@@ -32,7 +32,9 @@ export const getChatsService = async (orgId: string, userId: string) => {
   .populate('members', POPULATE_MEMBERS)
   .sort({ lastMessageAt: -1, updatedAt: -1 })
   .select('-__v')
-  .lean();
+  .lean({ flattenMaps: true });
+
+  const { decrypt } = require('../utils/crypto');
 
   // Calculate unread counts and fetch real last message (filtered by deletedFor)
   const chatsWithCounts = await Promise.all(chats.map(async (chat: any) => {
@@ -56,7 +58,16 @@ export const getChatsService = async (orgId: string, userId: string) => {
     .lean();
 
     if (latestVisibleMsg) {
-      chat.lastMessage = latestVisibleMsg.message;
+      // Decrypt preview if server-encrypted
+      let previewText = latestVisibleMsg.message;
+      if (latestVisibleMsg.encrypted && latestVisibleMsg.iv && !latestVisibleMsg.encryptedKeys) {
+        try {
+          const decrypted = decrypt({ content: latestVisibleMsg.message, iv: latestVisibleMsg.iv });
+          if (decrypted) previewText = decrypted;
+        } catch (e) {}
+      }
+      
+      chat.lastMessage = previewText;
       chat.lastMessageAt = latestVisibleMsg.createdAt;
       chat.lastMessageIv = latestVisibleMsg.iv;
       chat.lastMessageSenderId = latestVisibleMsg.senderId;
@@ -202,7 +213,7 @@ export const getMessagesService = async (chatId: string, userId: string, limit: 
   .limit(limit)
   .populate('replyTo')
   .select('-__v')
-  .lean();
+  .lean({ flattenMaps: true });
 
   return messages.map((m: any) => {
     // SECURITY: Only decrypt server-side encrypted messages (encryption-at-rest).

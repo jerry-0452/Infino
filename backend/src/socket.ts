@@ -382,7 +382,7 @@ export const initSocket = (server: HttpServer) => {
       }
 
 
-      const savedMessage = savedDoc.toObject();
+      const savedMessage = savedDoc.toJSON() as any;
       savedMessage.tempId = tempId;
 
       // 1. Broadcast instantly to chat room (with DB inserted _id)
