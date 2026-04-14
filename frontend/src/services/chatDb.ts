@@ -78,6 +78,12 @@ export class ChatDB {
       const transaction = this.db!.transaction(['messages'], 'readwrite');
       const store = transaction.objectStore('messages');
       const localId = message._id || message.tempId;
+      
+      // If we now have an _id, cleanup the old tempId entry to prevent duplicates
+      if (message._id && message.tempId && message._id !== message.tempId) {
+        store.delete(message.tempId);
+      }
+      
       store.put({ ...message, ownerId, localId });
       transaction.oncomplete = () => resolve();
       transaction.onerror = (e: any) => reject(e.target.error);
@@ -90,7 +96,12 @@ export class ChatDB {
       const transaction = this.db!.transaction(['messages'], 'readwrite');
       const store = transaction.objectStore('messages');
       messages.forEach(m => {
-        store.put({ ...m, ownerId, localId: m._id || m.tempId });
+        const localId = m._id || m.tempId;
+        // cleanup temp duplicates
+        if (m._id && m.tempId && m._id !== m.tempId) {
+          store.delete(m.tempId);
+        }
+        store.put({ ...m, ownerId, localId });
       });
       transaction.oncomplete = () => resolve();
       transaction.onerror = (e: any) => reject(e.target.error);

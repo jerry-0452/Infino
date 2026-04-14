@@ -113,7 +113,9 @@ export const useChat = (chatId?: string) => {
           await api.put('/keys/public-key', { publicKey: keyPair.publicKey });
           await chatDb.savePublicKey(ownerId, keyPair.publicKey);
           publicKeyRef.current = keyPair.publicKey;
+          console.log('[E2E-INIT] NEW keypair generated and saved for', ownerId);
         } else {
+          console.log('[E2E-INIT] Existing private key unmasked successfully for', ownerId);
           // IMPORTANT: If we have a local private key, we MUST use the public key that matches it.
           // Fetching from the server is only a fallback or for verification.
           const localPubKey = await chatDb.getPublicKey(ownerId);
@@ -262,10 +264,10 @@ export const useChat = (chatId?: string) => {
   const decryptMsg = useCallback(async (msg: any): Promise<any> => {
     if (!msg.encrypted || msg._decrypted) return msg;
     
-    // Resilient E2E Initialization: Wait up to 3000ms for keys to load
-    // before giving up. Solves race conditions on refresh or instantaneous socket events.
+    // Resilient E2E Initialization: Wait up to 15 seconds for keys to load
+    // Slow unmasking (PBKDF2) or heavy main-thread load can cause delays.
     let waitAttempts = 0;
-    while (!privateKeyRef.current && waitAttempts < 30) {
+    while (!privateKeyRef.current && waitAttempts < 150) {
       await new Promise(r => setTimeout(r, 100));
       waitAttempts++;
     }
@@ -550,13 +552,16 @@ export const useChat = (chatId?: string) => {
     const localMap = new Map<string, any>();
     localMsgs.forEach(m => localMap.set(m._id || m.tempId, m));
     
-    // Set local into state immediately — no decryption needed
+    // Set local into state immediately — decrypt what we can from local storage
+    const localDecrypted = await Promise.all(localMsgs.map(m => decryptMsg(m)));
     updateChatMessages(cid, prev => {
       const mergedMap = new Map();
       prev.forEach(m => mergedMap.set(m._id || m.tempId, m));
-      localMsgs.forEach(m => {
+      localDecrypted.forEach(m => {
         const key = m._id || m.tempId;
-        if (!mergedMap.has(key)) mergedMap.set(key, m);
+        if (!mergedMap.has(key) || (m._decrypted && !mergedMap.get(key)._decrypted)) {
+          mergedMap.set(key, m);
+        }
       });
       return Array.from(mergedMap.values())
         .sort((a: any, b: any) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
@@ -615,16 +620,16 @@ export const useChat = (chatId?: string) => {
             if (existing) {
               // Only overwrite if server message is decrypted OR local is missing decryption
               // If local message is already decrypted, WE KEEP IT (it's the source of truth)
-              if (!existing._decrypted && sm._decrypted) {
-                const updated = { ...existing, ...sm };
-                if (sid) mergedMap.set(sid, updated);
-                if (tid) mergedMap.set(tid, updated);
-              } else if (existing.status === 'pending' || !existing._id) {
-                // Just update the ID/status if it was an optimistic message
-                const updated = { ...existing, ...sm, message: existing.message, _decrypted: existing._decrypted }; // KEEP local message/decryption
-                if (sid) mergedMap.set(sid, updated);
-                if (tid) mergedMap.set(tid, updated);
-              }
+              // Merging server data into existing local message
+              // Strategy: Keep local decryption (plaintext) if better than server (ciphertext)
+              const updated = { 
+                ...existing, 
+                ...sm, 
+                message: (existing._decrypted && !sm._decrypted) ? existing.message : sm.message,
+                _decrypted: existing._decrypted || sm._decrypted
+              };
+              if (sid) mergedMap.set(sid, updated);
+              if (tid) mergedMap.set(tid, updated);
             } else {
               // Truly new message from server
               if (sid) mergedMap.set(sid, sm);
