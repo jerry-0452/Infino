@@ -428,7 +428,7 @@ export const initSocket = (server: HttpServer) => {
       // who had previously "deleted" it (WhatsApp behavior: new message = chat reappears)
       await Chat.findByIdAndUpdate(chatId, {
         lastMessage: type === 'TEXT'
-          ? (previewText?.substring(0, 100) || '')
+          ? (previewText && previewText.length > 0 ? previewText.substring(0, 100) : 'New message')
           : `Sent ${type.toLowerCase()}`,
         lastMessageSenderId: senderId,
         lastMessageReadBy: [senderId],

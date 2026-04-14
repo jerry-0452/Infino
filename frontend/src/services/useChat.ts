@@ -90,13 +90,24 @@ export const useChat = (chatId?: string) => {
         let privKey: string | null = null;
         
         if (storedKey) {
-          // Try to unmask. If it fails, assume it's a legacy plain-text key
+          // Try to unmask with current 100k iterations
           privKey = await unmaskKeyFromStorage(storedKey, ownerId);
+          
           if (!privKey) {
-            console.log('[E2E] Legacy key found, migrating to masked storage...');
-            privKey = storedKey;
-            const masked = await maskKeyForStorage(privKey, ownerId);
-            await chatDb.savePrivateKey(ownerId, masked);
+            // Check if it's a legacy unmasked key (plain text)
+            const isLegacyPlain = storedKey.includes('-----') || storedKey.includes('BEGIN') || storedKey.length > 500;
+            
+            if (isLegacyPlain) {
+              console.log('[E2E] Legacy plain key found, migrating to masked storage...');
+              privKey = storedKey;
+              const masked = await maskKeyForStorage(privKey, ownerId);
+              await chatDb.savePrivateKey(ownerId, masked);
+            } else {
+              // It's likely an old masked key (1k iterations) which we can't unmask.
+              // We MUST generate a new key for this device instead of using corrupted data.
+              console.warn('[E2E] Incompatible masked key found (new iteration count). Regenerating...');
+              privKey = null;
+            }
           }
         }
 
@@ -224,11 +235,11 @@ export const useChat = (chatId?: string) => {
       // 1. Decrypt main message
       if (msg.encryptedKeys) {
         // Robust key lookup: try direct index, String index, and Map.get if available
-        const keys = msg.encryptedKeys;
+        const keys = typeof msg.encryptedKeys === 'string' ? JSON.parse(msg.encryptedKeys) : msg.encryptedKeys;
         const myEncKey = keys[ownerId] || 
                          keys[String(ownerId)] || 
                          keys[ownerId.toString()] ||
-                         (typeof keys.get === 'function' ? (keys.get(ownerId) || keys.get(String(ownerId)) || keys.get(ownerId.toString())) : null);
+                         (keys.get && typeof keys.get === 'function' ? (keys.get(ownerId) || keys.get(String(ownerId)) || keys.get(ownerId.toString())) : null);
                          
         if (myEncKey) {
           plaintext = await decryptMessage(msg.message, msg.iv, myEncKey, privateKeyRef.current);
@@ -245,10 +256,8 @@ export const useChat = (chatId?: string) => {
         }
       }
 
-      // 2. Decrypt replyToContext if present
-      if (plaintext && (plaintext.startsWith('<p>') || plaintext.includes('<'))) {
-        // Only strip if it's a simple preview context elsewhere, 
-        // but here we keep it as is for the bubble.
+      if (!decrypted && msg.encrypted) {
+        plaintext = '...';
       }
 
       const updatedMsg = { ...msg, message: plaintext, _decrypted: decrypted };
@@ -363,10 +372,11 @@ export const useChat = (chatId?: string) => {
           }
         }
 
-        // Decrypt only NEW chat previews (not everything)
         const processNewOrUpdated = async (chatList: any[]) => {
           return Promise.all(chatList.map(async (c: any) => {
             const isEncrypted = !!(c.lastMessageIv || (c.lastMessage && c.lastMessage.length > 20 && !c.lastMessage.includes(' ') && /^[A-Za-z0-9+/=]+$/.test(c.lastMessage.substring(0, 40))));
+            
+            // IF keys are ready, try to decrypt. IF NOT, keep it encrypted so leftovers effect can pick it up.
             if (isEncrypted && !c._previewDecrypted && privateKeyRef.current) {
               try {
                 const decryptedMsg = await decryptMsg({ 
@@ -376,12 +386,15 @@ export const useChat = (chatId?: string) => {
                   chatId: c._id, 
                   encryptedKeys: c.lastMessageEncryptedKeys || c.encryptedKeys 
                 });
-                if (decryptedMsg._decrypted) {
+                if (decryptedMsg && (decryptedMsg._decrypted || decryptedMsg.isDecrypted)) {
+                  // SUCCESS: return decrypted preview
                   return { ...c, lastMessage: decryptedMsg.message, _previewDecrypted: true };
                 }
-              } catch(e) { /* fall through */ }
-              return { ...c, lastMessage: 'Message', _previewDecrypted: true };
+              } catch(e) {
+                console.warn('[E2E] Background decryption failed for chat', c._id);
+              }
             }
+            // NO SUCCESS OR KEYS NOT READY: return as-is (Leftovers effect will retry later)
             return { ...c, _previewDecrypted: c._previewDecrypted || !isEncrypted };
           }));
         };
@@ -393,23 +406,23 @@ export const useChat = (chatId?: string) => {
           setChats(prev => {
             const merged = new Map<string, any>();
             // Start with LOCAL state (already decrypted, already correct)
-            prev.forEach(c => merged.set(c._id, c));
+            prev.forEach(c => merged.set(String(c._id), c));
 
             // Add truly new chats
-            processedNew.forEach(nc => merged.set(nc._id, nc));
+            processedNew.forEach(nc => merged.set(String(nc._id), nc));
 
             // For updated chats: merge metadata but preserve local lastMessage if local was decrypted
             processedUpdated.forEach(uc => {
-              const existing = merged.get(uc._id);
+              const sid = String(uc._id);
+              const existing = merged.get(sid);
               if (existing) {
-                merged.set(uc._id, {
+                merged.set(sid, {
                   ...existing,
                   // Sync metadata from server
                   members: uc.members || existing.members,
                   admin: uc.admin || existing.admin,
                   name: uc.name || existing.name,
                   avatar: uc.avatar || existing.avatar,
-                  // Only update message preview if server has newer data
                   lastMessage: uc._previewDecrypted ? uc.lastMessage : existing.lastMessage,
                   lastMessageAt: uc.lastMessageAt,
                   lastMessageSenderId: uc.lastMessageSenderId,
@@ -418,22 +431,21 @@ export const useChat = (chatId?: string) => {
                   updatedAt: uc.updatedAt,
                 });
               } else {
-                merged.set(uc._id, uc);
+                merged.set(sid, uc);
               }
             });
 
-            // Also sync metadata for chats that exist both locally and on server
-            // (e.g., member list changes, name changes) WITHOUT touching lastMessage
+            // Sync metadata for existence both locally and server-wide
             serverChats.forEach(sc => {
-              const existing = merged.get(sc._id);
-              if (existing && !processedUpdated.some(u => u._id === sc._id) && !processedNew.some(n => n._id === sc._id)) {
-                merged.set(sc._id, {
+              const sid = String(sc._id);
+              const existing = merged.get(sid);
+              if (existing && !processedUpdated.some(u => String(u._id) === sid) && !processedNew.some(n => String(n._id) === sid)) {
+                merged.set(sid, {
                   ...existing,
                   members: sc.members || existing.members,
                   admin: sc.admin || existing.admin,
                   name: sc.name || existing.name,
                   avatar: sc.avatar || existing.avatar,
-                  // Keep local lastMessage — it's already decrypted
                 });
               }
             });
@@ -770,39 +782,38 @@ export const useChat = (chatId?: string) => {
     }
   }, [chatId, socket, user, messages, chats, ownerId, getPublicKey, getGroupAESKey, updateChatMessages]);
 
-  // ─── Delete Message (soft) ────────────────────────────────
   const deleteMessage = useCallback(async (messageId: string) => {
+    if (!chatId) return;
+
+    // OPTIMISTIC UPDATE: Instant UI feedback
+    updateChatMessages(chatId, prev => prev.filter(m => String(m._id) !== String(messageId)));
+    setChats(prev => {
+      const updated = prev.map(c => 
+        String(c._id) === String(chatId) 
+          ? { ...c, lastMessage: 'Message deleted', lastMessageAt: new Date().toISOString(), _previewDecrypted: true, lastMessageIv: undefined } 
+          : c
+      );
+      chatDb.saveChats(updated, ownerId);
+      return updated;
+    });
+
     try {
+      // Backend calls in background
       const res: any = await api.delete(`/chats/messages/${messageId}`);
       if (res.success) {
-        updateChatMessages(chatId!, prev => prev.map(m =>
-          String(m._id) === String(messageId) ? { ...m, isDeleted: true, message: '' } : m
-        ));
-        await chatDb.updateMessage(messageId, { isDeleted: true, message: '' });
-
-        if (chatId) {
-          socket.emit('chat:delete', { chatId, messageId, senderId: user?._id });
-        }
-
-        // Update sidebar preview
-        setChats(prev => {
-          const updated = prev.map(c => 
-            String(c._id) === String(chatId) 
-              ? { ...c, lastMessage: 'Message deleted', lastMessageAt: new Date().toISOString(), _previewDecrypted: true, lastMessageIv: undefined } 
-              : c
-          );
-          chatDb.saveChats(updated, ownerId);
-          return updated;
-        });
-
+        await chatDb.deleteMessage(messageId);
+        socket.emit('chat:delete', { chatId, messageId, senderId: user?._id });
       }
     } catch (err) {
       console.error('Delete message failed', err);
     }
-  }, [chatId, socket, user, updateChatMessages]);
+  }, [chatId, socket, user, updateChatMessages, ownerId, setChats]);
 
-  // ─── Delete Conversation (per-user) ───────────────────────
   const deleteConversation = useCallback(async (cid: string) => {
+    // OPTIMISTIC UPDATE: Instant disappearance
+    setChats(prev => prev.filter(c => String(c._id) !== String(cid)));
+    updateChatMessages(cid, () => []);
+
     try {
       const res: any = await api.delete(`/chats/${cid}/conversation`);
       if (res.success) {
@@ -810,17 +821,13 @@ export const useChat = (chatId?: string) => {
         await chatDb.deleteMessagesForChat(cid, ownerId);
         await chatDb.removeChat(cid, ownerId);
         
-        // Immediate local UI update
-        setChats(prev => prev.filter(c => String(c._id) !== String(cid)));
-        updateChatMessages(cid, () => []);
-        
         // Background re-fetch (don't let it overwrite local filter immediately)
-        setTimeout(() => fetchChats(), 1000);
+        setTimeout(() => fetchChats(), 2000);
       }
     } catch (err) {
       console.error('Delete conversation failed', err);
     }
-  }, [ownerId, updateChatMessages, fetchChats]);
+  }, [ownerId, updateChatMessages, setChats, fetchChats]);
 
   // ─── Create Direct Chat ───────────────────────────────────
   const createDirectChat = useCallback(async (targetUserId: string) => {
@@ -995,18 +1002,20 @@ export const useChat = (chatId?: string) => {
 
   // ─── Group: Delete ────────────────────────────────────────
   const deleteGroup = useCallback(async (cid: string) => {
+    // OPTIMISTIC UPDATE
+    setChats(prev => prev.filter(c => String(c._id) !== String(cid)));
+    updateChatMessages(cid, () => []);
+
     try {
       const res: any = await api.delete(`/chats/${cid}/group`);
       if (res.success) {
-        setChats(prev => prev.filter(c => c._id !== cid));
         await chatDb.removeChat(cid, ownerId);
         await chatDb.deleteMessagesForChat(cid, ownerId);
-        updateChatMessages(cid, () => []);
       }
     } catch (err) {
       console.error('Delete group failed', err);
     }
-  }, [ownerId, updateChatMessages]);
+  }, [ownerId, updateChatMessages, setChats]);
 
   // ─── Upload File ──────────────────────────────────────────
   const uploadFile = useCallback(async (file: File) => {
