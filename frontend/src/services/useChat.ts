@@ -129,50 +129,42 @@ export const useChat = (chatId?: string) => {
     }
   }, [totalUnreadCount]);
 
-  // ─── E2E: Re-decrypt whenever E2E becomes ready ─────────────
-
+  // ─── E2E: Re-decrypt ONLY undecrypted items when keys become ready ───
+  // Local-First: IndexedDB stores decrypted data. This only runs for edge
+  // cases where local DB had encrypted leftovers (e.g., app crashed mid-decrypt).
   useEffect(() => {
     if (e2eReady && privateKeyRef.current) {
-      const reDecryptAll = async () => {
-        // 1. Re-decrypt messages Map
-
-        // Correct way:
-        const currentCids = Object.keys(messagesMap);
-        let mapChanged = false;
-        const nextMap = { ...messagesMap };
-        
-        for (const cid of currentCids) {
-          const msgs = nextMap[cid] || [];
-          const decrypted = await Promise.all(msgs.map(m => decryptMsg(m)));
-          if (decrypted.some((m, i) => m.message !== msgs[i].message)) {
-            nextMap[cid] = decrypted;
-            mapChanged = true;
-          }
-        }
-        if (mapChanged) setMessagesMap(nextMap);
-
-        // 2. Re-decrypt Chat Previews
+      const decryptLeftovers = async () => {
+        // Only decrypt chat previews that are still encrypted in local state
         let chatsChanged = false;
         const nextChats = await Promise.all(chats.map(async (c) => {
           if (c.lastMessage && c.lastMessageIv && !c._previewDecrypted) {
-            const res = await decryptMsg({ 
-              message: c.lastMessage, 
-              iv: c.lastMessageIv, 
-              encrypted: true, 
-              chatId: c._id, 
-              encryptedKeys: c.encryptedKeys 
-            });
-            if (res._decrypted) {
-              chatsChanged = true;
-              return { ...c, lastMessage: res.message, _previewDecrypted: true };
+            try {
+              const res = await decryptMsg({ 
+                message: c.lastMessage, 
+                iv: c.lastMessageIv, 
+                encrypted: true, 
+                chatId: c._id, 
+                encryptedKeys: c.lastMessageEncryptedKeys || c.encryptedKeys 
+              });
+              if (res._decrypted) {
+                chatsChanged = true;
+                return { ...c, lastMessage: res.message, _previewDecrypted: true };
+              }
+            } catch(e) {
+              return { ...c, lastMessage: 'Message', _previewDecrypted: true };
             }
           }
           return c;
         }));
         
-        if (chatsChanged) setChats(nextChats);
+        if (chatsChanged) {
+          setChats(nextChats);
+          // Persist decrypted previews back to IndexedDB so next refresh is instant
+          await chatDb.saveChats(nextChats, ownerId);
+        }
       };
-      reDecryptAll();
+      decryptLeftovers();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [e2eReady]); // Only trigger when readiness shifts
@@ -289,11 +281,13 @@ export const useChat = (chatId?: string) => {
     }
   }, [ownerId, getGroupAESKey]);
 
-  // ─── Fetch Chats (local-first, then server merge) ─────────
+  // ─── Fetch Chats (LOCAL-FIRST — WhatsApp-style) ────────────
+  // Local IndexedDB = source of truth for previously decrypted data.
+  // Server = only consulted for NEW chats not in local.
   const fetchChats = useCallback(async () => {
     if (!ownerId) return;
     try {
-      // 1. Load from Local DB immediately
+      // 1. Load from Local DB immediately (this is instant, already decrypted)
       const localChats = await chatDb.getChats(ownerId);
       const deletedIds = await chatDb.getDeletedChatIds(ownerId);
       
@@ -307,7 +301,6 @@ export const useChat = (chatId?: string) => {
             const memberIds = (c.members || [])
               .map((m: any) => String(m._id || m))
               .sort();
-            // Create a stable key for direct messages regardless of who initiated it
             key = `dm:${memberIds.join(':')}`;
           }
           
@@ -333,54 +326,48 @@ export const useChat = (chatId?: string) => {
           });
       };
 
+      // Build local map for fast lookup
+      const localMap = new Map<string, any>();
       const filteredLocal = deduplicate(localChats);
+      filteredLocal.forEach(c => localMap.set(c._id, c));
+
+      // Show local data INSTANTLY — no decryption needed (already stored decrypted)
       setChats(filteredLocal);
 
-      // Decrypt previews for local chats in background
-      if (privateKeyRef.current) {
-        setTimeout(async () => {
-          const updated = await Promise.all(filteredLocal.map(async c => {
-            // Check if message looks like encrypted text
-            const isEncrypted = c.lastMessageIv || (c.lastMessage && c.lastMessage.length > 20 && !c.lastMessage.includes(' '));
-            if (isEncrypted && !c._previewDecrypted) {
-              try {
-                const res = await decryptMsg({ 
-                  message: c.lastMessage, 
-                  iv: c.lastMessageIv, 
-                  encrypted: true, 
-                  chatId: c._id, 
-                  encryptedKeys: c.lastMessageEncryptedKeys || c.encryptedKeys 
-                });
-                if (res._decrypted) {
-                  return { ...c, lastMessage: res.message, _previewDecrypted: true };
-                } else {
-                  return { ...c, lastMessage: '[Encrypted]', _previewDecrypted: true };
-                }
-              } catch(e) {
-                return { ...c, lastMessage: '[Encrypted]', _previewDecrypted: true };
-              }
-            }
-            return c;
-          }));
-          setChats(updated);
-        }, 0);
-      }
-
-      // 2. Only fetch from server if we have a valid orgId
+      // 2. Background server sync — only for NEW chats not in local
       if (!orgId) return;
 
       const res: any = await api.get(`/chats?organizationId=${orgId}`);
       if (res.success) {
-        const serverSync = deduplicate(res.data || []);
+        const serverChats = deduplicate(res.data || []);
         
-        console.log('[fetchChats] Server chats:', serverSync.length);
-        console.log('[fetchChats] Private key available:', !!privateKeyRef.current);
-        
-        // Decrypt previews for server chats (await all decryption before setting state)
-        if (privateKeyRef.current) {
-          const decrypted = await Promise.all(serverSync.map(async (c: any) => {
-            const isEncrypted = !!(c.lastMessageIv || (c.lastMessage && c.lastMessage.length > 20 && !c.lastMessage.includes(' ')));
-            if (isEncrypted && !c._previewDecrypted) {
+        // Separate: new chats (not in local) vs existing chats
+        const newChats: any[] = [];
+        const updatedMetadata: any[] = [];
+
+        for (const sc of serverChats) {
+          const local = localMap.get(sc._id);
+          if (!local) {
+            // Completely new chat — need to decrypt preview
+            newChats.push(sc);
+          } else {
+            // Existing chat — only update metadata (members, admin, etc.)
+            // NEVER overwrite local lastMessage if it's already decrypted
+            const serverTime = new Date(sc.lastMessageAt || sc.updatedAt || 0).getTime();
+            const localTime = new Date(local.lastMessageAt || local.updatedAt || 0).getTime();
+            if (serverTime > localTime) {
+              // Server has a NEWER message than local — this means a message arrived
+              // while we were offline. Decrypt that new preview.
+              updatedMetadata.push(sc);
+            }
+          }
+        }
+
+        // Decrypt only NEW chat previews (not everything)
+        const processNewOrUpdated = async (chatList: any[]) => {
+          return Promise.all(chatList.map(async (c: any) => {
+            const isEncrypted = !!(c.lastMessageIv || (c.lastMessage && c.lastMessage.length > 20 && !c.lastMessage.includes(' ') && /^[A-Za-z0-9+/=]+$/.test(c.lastMessage.substring(0, 40))));
+            if (isEncrypted && !c._previewDecrypted && privateKeyRef.current) {
               try {
                 const decryptedMsg = await decryptMsg({ 
                   message: c.lastMessage, 
@@ -391,75 +378,102 @@ export const useChat = (chatId?: string) => {
                 });
                 if (decryptedMsg._decrypted) {
                   return { ...c, lastMessage: decryptedMsg.message, _previewDecrypted: true };
-                } else {
-                  return { ...c, lastMessage: '[Encrypted]', _previewDecrypted: true };
                 }
-              } catch(e) {
-                return { ...c, lastMessage: '[Encrypted]', _previewDecrypted: true };
-              }
+              } catch(e) { /* fall through */ }
+              return { ...c, lastMessage: 'Message', _previewDecrypted: true };
             }
-            return c;
+            return { ...c, _previewDecrypted: c._previewDecrypted || !isEncrypted };
           }));
+        };
 
-          // MERGE with current state to avoid overwriting real-time updates
+        const processedNew = await processNewOrUpdated(newChats);
+        const processedUpdated = await processNewOrUpdated(updatedMetadata);
+
+        if (processedNew.length > 0 || processedUpdated.length > 0) {
           setChats(prev => {
-            const merged = new Map();
-            // Start with current state (which might have very recent real-time updates)
+            const merged = new Map<string, any>();
+            // Start with LOCAL state (already decrypted, already correct)
             prev.forEach(c => merged.set(c._id, c));
-            // Layer in server data IF it's newer OR if the chat doesn't exist locally
-            decrypted.forEach(sc => {
-              const existing = merged.get(sc._id);
-              if (!existing) {
-                merged.set(sc._id, sc);
+
+            // Add truly new chats
+            processedNew.forEach(nc => merged.set(nc._id, nc));
+
+            // For updated chats: merge metadata but preserve local lastMessage if local was decrypted
+            processedUpdated.forEach(uc => {
+              const existing = merged.get(uc._id);
+              if (existing) {
+                merged.set(uc._id, {
+                  ...existing,
+                  // Sync metadata from server
+                  members: uc.members || existing.members,
+                  admin: uc.admin || existing.admin,
+                  name: uc.name || existing.name,
+                  avatar: uc.avatar || existing.avatar,
+                  // Only update message preview if server has newer data
+                  lastMessage: uc._previewDecrypted ? uc.lastMessage : existing.lastMessage,
+                  lastMessageAt: uc.lastMessageAt,
+                  lastMessageSenderId: uc.lastMessageSenderId,
+                  lastMessageReadBy: uc.lastMessageReadBy,
+                  _previewDecrypted: uc._previewDecrypted || existing._previewDecrypted,
+                  updatedAt: uc.updatedAt,
+                });
               } else {
-                const existingTime = new Date(existing.lastMessageAt || existing.updatedAt || 0).getTime();
-                const serverTime = new Date(sc.lastMessageAt || sc.updatedAt || 0).getTime();
-                // Only overwrite if server has NEWER info, or if we need to sync metadata
-                if (serverTime >= existingTime) {
-                   merged.set(sc._id, { 
-                     ...existing, 
-                     ...sc,
-                     // Preserve local decryption state if server is at same timestamp
-                     lastMessage: (serverTime === existingTime && existing._previewDecrypted) ? existing.lastMessage : sc.lastMessage,
-                     _previewDecrypted: (serverTime === existingTime) ? (existing._previewDecrypted || sc._previewDecrypted) : sc._previewDecrypted
-                   });
-                }
+                merged.set(uc._id, uc);
               }
             });
+
+            // Also sync metadata for chats that exist both locally and on server
+            // (e.g., member list changes, name changes) WITHOUT touching lastMessage
+            serverChats.forEach(sc => {
+              const existing = merged.get(sc._id);
+              if (existing && !processedUpdated.some(u => u._id === sc._id) && !processedNew.some(n => n._id === sc._id)) {
+                merged.set(sc._id, {
+                  ...existing,
+                  members: sc.members || existing.members,
+                  admin: sc.admin || existing.admin,
+                  name: sc.name || existing.name,
+                  avatar: sc.avatar || existing.avatar,
+                  // Keep local lastMessage — it's already decrypted
+                });
+              }
+            });
+
             const sorted = Array.from(merged.values()).sort((a: any, b: any) => {
               const tA = new Date(a.lastMessageAt || a.updatedAt || 0).getTime();
               const tB = new Date(b.lastMessageAt || b.updatedAt || 0).getTime();
               return tB - tA;
             });
-            chatDb.syncChats(sorted, ownerId);
+
+            // Persist merged state back to IndexedDB
+            chatDb.saveChats(sorted, ownerId);
             return sorted;
           });
         } else {
-          // If no private key yet, still show placeholder for encrypted messages
-          const withPlaceholders = serverSync.map((c: any) => {
-            const isEncrypted = !!(c.lastMessageIv || (c.lastMessage && c.lastMessage.length > 20 && !c.lastMessage.includes(' ')));
-            if (isEncrypted && !c._previewDecrypted) {
-              return { ...c, lastMessage: '[Encrypted]', _previewDecrypted: true };
-            }
-            return c;
-          });
-          
+          // Even if no new chats, sync metadata silently
           setChats(prev => {
-            const merged = new Map();
-            prev.forEach(c => merged.set(c._id, c));
-            withPlaceholders.forEach(sc => {
-               const existing = merged.get(sc._id);
-               if (!existing || new Date(sc.lastMessageAt || sc.updatedAt || 0).getTime() >= new Date(existing.lastMessageAt || existing.updatedAt || 0).getTime()) {
-                 merged.set(sc._id, sc);
-               }
+            let changed = false;
+            const updated = prev.map(c => {
+              const sc = serverChats.find(s => s._id === c._id);
+              if (sc) {
+                const needsUpdate = JSON.stringify(sc.members) !== JSON.stringify(c.members) || sc.name !== c.name;
+                if (needsUpdate) {
+                  changed = true;
+                  return {
+                    ...c,
+                    members: sc.members || c.members,
+                    admin: sc.admin || c.admin,
+                    name: sc.name || c.name,
+                    avatar: sc.avatar || c.avatar,
+                  };
+                }
+              }
+              return c;
             });
-            const sorted = Array.from(merged.values()).sort((a: any, b: any) => {
-              const tA = new Date(a.lastMessageAt || a.updatedAt || 0).getTime();
-              const tB = new Date(b.lastMessageAt || b.updatedAt || 0).getTime();
-              return tB - tA;
-            });
-            chatDb.syncChats(sorted, ownerId);
-            return sorted;
+            if (changed) {
+              chatDb.saveChats(updated, ownerId);
+              return updated;
+            }
+            return prev;
           });
         }
       }
@@ -468,8 +482,9 @@ export const useChat = (chatId?: string) => {
     }
   }, [orgId, ownerId]);
 
-  // ─── Fetch Messages (local-first with server merge) ───────
-  // ─── Fetch Messages (local-first with server merge) ───────
+  // ─── Fetch Messages (LOCAL-FIRST — WhatsApp-style) ────────
+  // Local IndexedDB already has decrypted messages. Load them instantly.
+  // Server is only for NEW messages that arrived while offline.
   const fetchMessages = useCallback(async (cid: string) => {
     if (!ownerId) return;
     
@@ -477,15 +492,15 @@ export const useChat = (chatId?: string) => {
     const existing = messagesMap[cid] || [];
     if (existing.length === 0) setLoading(true);
     
-    // Check local first
+    // 1. Load local messages instantly (already decrypted from IndexedDB)
     const localMsgs = await chatDb.getMessages(cid, ownerId);
+    const localMap = new Map<string, any>();
+    localMsgs.forEach(m => localMap.set(m._id || m.tempId, m));
     
-    // Load local into state immediately if it's the current chat
+    // Set local into state immediately — no decryption needed
     updateChatMessages(cid, prev => {
       const mergedMap = new Map();
-      // Existing state messages (might have optimistic ones)
       prev.forEach(m => mergedMap.set(m._id || m.tempId, m));
-      // Local DB messages
       localMsgs.forEach(m => {
         const key = m._id || m.tempId;
         if (!mergedMap.has(key)) mergedMap.set(key, m);
@@ -497,32 +512,50 @@ export const useChat = (chatId?: string) => {
     try {
       if (!orgId) return;
 
+      // 2. Background server sync — only decrypt NEW messages not in local
       const res: any = await api.get(`/chats/${cid}/messages?limit=100`);
       if (res.success) {
         const serverMsgs = res.data;
-        // E2E: Decrypt all messages from server
-        const decryptedMsgs = await Promise.all(serverMsgs.map((m: any) => decryptMsg(m)));
+        
+        // Split: find messages NOT in local (new ones) vs already in local
+        const newServerMsgs: any[] = [];
+        serverMsgs.forEach((sm: any) => {
+          const key = sm._id || sm.tempId;
+          const localVersion = localMap.get(key);
+          if (!localVersion) {
+            // Brand new message from server — needs decryption
+            newServerMsgs.push(sm);
+          }
+          // If local version exists and is already decrypted → keep local, skip server version
+        });
 
+        // Only decrypt the truly new messages (not everything)
+        let newDecrypted: any[] = [];
+        if (newServerMsgs.length > 0) {
+          newDecrypted = await Promise.all(newServerMsgs.map((m: any) => decryptMsg(m)));
+        }
+
+        // Merge: LOCAL wins for existing messages, add new ones from server
         updateChatMessages(cid, prev => {
           const mergedMap = new Map();
-          const seenIds = new Set();
           
-          decryptedMsgs.forEach((m: any) => {
+          // LOCAL state first (already decrypted, source of truth)
+          prev.forEach(m => mergedMap.set(m._id || m.tempId, m));
+          
+          // Add only NEW messages from server
+          newDecrypted.forEach(m => {
             const key = m._id || m.tempId;
-            mergedMap.set(key, m);
-            seenIds.add(key);
-          });
-
-          prev.forEach(m => {
-            const key = m._id || m.tempId;
-            if (!seenIds.has(key)) mergedMap.set(key, m);
+            if (!mergedMap.has(key)) mergedMap.set(key, m);
           });
 
           return Array.from(mergedMap.values())
             .sort((a: any, b: any) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
         });
 
-        await chatDb.saveMessages(decryptedMsgs, ownerId);
+        // Persist new messages to IndexedDB (already decrypted)
+        if (newDecrypted.length > 0) {
+          await chatDb.saveMessages(newDecrypted, ownerId);
+        }
       }
     } catch (err) {
       console.error('Fetch messages failed', err);
@@ -603,12 +636,8 @@ export const useChat = (chatId?: string) => {
       fileSize: extras.fileSize,
       tags: extras.tags || [],
       links: extras.links || [],
-      replyTo: extras.replyTo?._id || extras.replyTo,
-      replyToContext: extras.replyTo ? {
-        messageId: extras.replyTo._id || extras.replyTo.tempId,
-        senderName: extras.replyTo.senderName,
-        message: stripHtml(extras.replyTo.message || 'Original message').substring(0, 100)
-      } : undefined,
+      replyTo: extras.replyTo,
+      replyToContext: extras.replyToContext || undefined,
       isEdited: false,
       isDeleted: false,
       encrypted: !!encryptedPayload.encrypted,
@@ -628,15 +657,20 @@ export const useChat = (chatId?: string) => {
     await chatDb.saveMessage(localMsg, ownerId);
 
     // Update chat list optimistically to move this chat to the top
-    setChats(prev => prev.map(c => 
-      c._id === cid 
-        ? { ...c, lastMessage: processedMessage, lastMessageAt: payload.createdAt, updatedAt: payload.createdAt, _previewDecrypted: true } 
-        : c
-    ).sort((a, b) => {
-      const tA = new Date(a.lastMessageAt || a.updatedAt || 0).getTime();
-      const tB = new Date(b.lastMessageAt || b.updatedAt || 0).getTime();
-      return tB - tA;
-    }));
+    setChats(prev => {
+      const updated = prev.map(c => 
+        c._id === cid 
+          ? { ...c, lastMessage: processedMessage, lastMessageAt: payload.createdAt, updatedAt: payload.createdAt, _previewDecrypted: true } 
+          : c
+      ).sort((a, b) => {
+        const tA = new Date(a.lastMessageAt || a.updatedAt || 0).getTime();
+        const tB = new Date(b.lastMessageAt || b.updatedAt || 0).getTime();
+        return tB - tA;
+      });
+      // Persist to IndexedDB immediately (Local-First: ensures refresh shows correct data)
+      chatDb.saveChats(updated, ownerId);
+      return updated;
+    });
 
     // FIX #8: Socket emit with ACK + retry on failure
     const emitWithRetry = (msgPayload: any) => {
@@ -720,11 +754,15 @@ export const useChat = (chatId?: string) => {
           
           // Update sidebar preview immediately
           const previewText = stripHtml(newText).substring(0, 100) || (origMsg?.type === 'TEXT' ? 'Message' : `Sent ${origMsg?.type.toLowerCase()}`);
-          setChats(prev => prev.map(c => 
-            String(c._id) === String(chatId) 
-              ? { ...c, lastMessage: previewText, lastMessageAt: new Date().toISOString(), _previewDecrypted: true, lastMessageIv: undefined } 
-              : c
-          ));
+          setChats(prev => {
+            const updated = prev.map(c => 
+              String(c._id) === String(chatId) 
+                ? { ...c, lastMessage: previewText, lastMessageAt: new Date().toISOString(), _previewDecrypted: true, lastMessageIv: undefined } 
+                : c
+            );
+            chatDb.saveChats(updated, ownerId);
+            return updated;
+          });
         }
       }
     } catch (err) {
@@ -747,11 +785,15 @@ export const useChat = (chatId?: string) => {
         }
 
         // Update sidebar preview
-        setChats(prev => prev.map(c => 
-          String(c._id) === String(chatId) 
-            ? { ...c, lastMessage: 'Message deleted', lastMessageAt: new Date().toISOString(), _previewDecrypted: true, lastMessageIv: undefined } 
-            : c
-        ));
+        setChats(prev => {
+          const updated = prev.map(c => 
+            String(c._id) === String(chatId) 
+              ? { ...c, lastMessage: 'Message deleted', lastMessageAt: new Date().toISOString(), _previewDecrypted: true, lastMessageIv: undefined } 
+              : c
+          );
+          chatDb.saveChats(updated, ownerId);
+          return updated;
+        });
 
       }
     } catch (err) {
@@ -1166,7 +1208,19 @@ export const useChat = (chatId?: string) => {
 
     socket.on('chat:mention', handleMention);
 
+    // Deduplication: prevent processing the same message twice 
+    // (received from both chat room and personal room)
+    const processedMsgIds = new Set<string>();
+    const DEDUP_CLEANUP_INTERVAL = 30000; // Clean up every 30s
+    const dedupCleanup = setInterval(() => processedMsgIds.clear(), DEDUP_CLEANUP_INTERVAL);
+
     const handleNewMessage = async (msg: any) => {
+      // Dedup: use _id or tempId as unique key
+      const dedupKey = msg._id || msg.tempId;
+      if (dedupKey && processedMsgIds.has(dedupKey)) {
+        return; // Already processed this message
+      }
+      if (dedupKey) processedMsgIds.add(dedupKey);
 
       // Update chat list immediately for maximum responsiveness
       const updateChatList = async (displayMsg: any, isDecrypted: boolean) => {
@@ -1245,15 +1299,35 @@ export const useChat = (chatId?: string) => {
         }, 0);
       };
 
-      // Initial update (maybe encrypted)
-      updateChatList(msg, false);
-
-      // E2E: Decrypt incoming message
+      // E2E: Decrypt incoming message FIRST before any UI updates
       let decrypted = msg;
       if (msg.encrypted) {
         decrypted = await decryptMsgRef.current(msg);
-        // Secondary update once decrypted (for sidebar preview)
-        updateChatList(decrypted, true);
+      }
+
+      // Now update sidebar with the FINAL decrypted text (no flicker)
+      // For sender's own messages: skip sidebar update (optimistic update already did it)
+      if (String(msg.senderId) !== String(ownerId)) {
+        updateChatList(decrypted, decrypted._decrypted || !msg.encrypted);
+      } else {
+        // For own messages, still update to sync _id and metadata but keep the existing preview text
+        setChats(prev => {
+          const updated = prev.map(c =>
+            c._id === msg.chatId
+              ? { 
+                  ...c, 
+                  lastMessageAt: msg.createdAt, 
+                  updatedAt: msg.createdAt,
+                  // Don't overwrite lastMessage — optimistic update already set it correctly
+                }
+              : c
+          );
+          return updated.sort((a, b) => {
+            const tA = new Date(a.lastMessageAt || a.updatedAt || 0).getTime();
+            const tB = new Date(b.lastMessageAt || b.updatedAt || 0).getTime();
+            return tB - tA;
+          });
+        });
       }
 
       // Update message list and deduplicate
@@ -1328,11 +1402,15 @@ export const useChat = (chatId?: string) => {
 
       // Update sidebar preview
       const previewText = stripHtml(plaintext).substring(0, 100) || 'Message edited';
-      setChats(prev => prev.map(c => 
-        String(c._id) === String(data.chatId) 
-          ? { ...c, lastMessage: previewText, lastMessageAt: new Date().toISOString(), _previewDecrypted: true, lastMessageIv: undefined } 
-          : c
-      ));
+      setChats(prev => {
+        const updated = prev.map(c => 
+          String(c._id) === String(data.chatId) 
+            ? { ...c, lastMessage: previewText, lastMessageAt: new Date().toISOString(), _previewDecrypted: true, lastMessageIv: undefined } 
+            : c
+        );
+        chatDb.saveChats(updated, ownerId);
+        return updated;
+      });
     };
 
 
@@ -1343,11 +1421,15 @@ export const useChat = (chatId?: string) => {
       chatDb.updateMessage(data.messageId, { isDeleted: true, message: '' });
 
       // Update sidebar preview
-      setChats(prev => prev.map(c => 
-        String(c._id) === String(data.chatId) 
-          ? { ...c, lastMessage: 'Message deleted', lastMessageAt: new Date().toISOString(), _previewDecrypted: true, lastMessageIv: undefined } 
-          : c
-      ));
+      setChats(prev => {
+        const updated = prev.map(c => 
+          String(c._id) === String(data.chatId) 
+            ? { ...c, lastMessage: 'Message deleted', lastMessageAt: new Date().toISOString(), _previewDecrypted: true, lastMessageIv: undefined } 
+            : c
+        );
+        chatDb.saveChats(updated, ownerId);
+        return updated;
+      });
     };
 
 
@@ -1423,6 +1505,7 @@ export const useChat = (chatId?: string) => {
       window.removeEventListener('blur', updatePresence);
       if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
       if (typingDebounceRef.current) clearTimeout(typingDebounceRef.current);
+      clearInterval(dedupCleanup);
     };
   }, [socket, ownerId]); // Only depend on socket and ownerId to prevent frequent re-runs
 

@@ -275,11 +275,13 @@ export async function maskKeyForStorage(rawKeyBase64: string, userId: string): P
     false,
     ['deriveKey']
   );
+  // Use userId-derived salt (not static) + high iteration count for brute-force resistance
+  const derivedSalt = encoder.encode(`infino_kdf_${userId.slice(-8)}`);
   const derivedKey = await crypto.subtle.deriveKey(
     {
       name: 'PBKDF2',
-      salt: encoder.encode('infino_static_salt'),
-      iterations: 1000,
+      salt: derivedSalt,
+      iterations: 100000, // Industry-standard PBKDF2 iteration count
       hash: 'SHA-256'
     },
     keyMaterial,
@@ -320,11 +322,13 @@ export async function unmaskKeyFromStorage(maskedKeyBase64: string, userId: stri
       false,
       ['deriveKey']
     );
+    // Must use same per-user derived salt and iteration count as maskKeyForStorage
+    const derivedSalt = encoder.encode(`infino_kdf_${userId.slice(-8)}`);
     const derivedKey = await crypto.subtle.deriveKey(
       {
         name: 'PBKDF2',
-        salt: encoder.encode('infino_static_salt'),
-        iterations: 1000,
+        salt: derivedSalt,
+        iterations: 100000,
         hash: 'SHA-256'
       },
       keyMaterial,
@@ -341,6 +345,8 @@ export async function unmaskKeyFromStorage(maskedKeyBase64: string, userId: stri
 
     return decoder.decode(decrypted);
   } catch (err) {
+    // If unmask fails (e.g., legacy key with old salt), return null
+    // Caller should handle by treating as legacy plain key or regenerating
     console.error('Failed to unmask key:', err);
     return null;
   }

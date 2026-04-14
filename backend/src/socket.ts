@@ -74,9 +74,10 @@ export const initSocket = (server: HttpServer) => {
       const { userId, token } = payload;
       
       // ─── VERIFY JWT ──────────────────────────────────────────
+      let decodedToken: any = null;
       try {
-        const decoded: any = jwt.verify(token, process.env.JWT_SECRET || 'secret');
-        if (String(decoded.userId) !== String(userId)) {
+        decodedToken = jwt.verify(token, process.env.JWT_SECRET || 'secret');
+        if (String(decodedToken.userId) !== String(userId)) {
           socket.emit('error', { message: 'Security Protocol Violation: Impersonation detected.' });
           return;
         }
@@ -86,6 +87,16 @@ export const initSocket = (server: HttpServer) => {
       }
 
       currentUserId = userId;
+      // Store verified memberships for org-level validation
+      (socket as any)._verifiedMemberships = decodedToken.memberships || [];
+
+      // Fetch and cache the user's real name (server-authoritative)
+      try {
+        const dbUser = await User.findById(userId).select('firstName lastName');
+        if (dbUser) {
+          currentUserName = `${dbUser.firstName} ${dbUser.lastName}`;
+        }
+      } catch (e) { /* non-critical */ }
 
       // Disconnect previous socket for this user (if any)
       const existingSocketId = activeUserSockets.get(userId);
@@ -104,7 +115,19 @@ export const initSocket = (server: HttpServer) => {
       io.emit('user:status_change', { userId, isOnline: true });
     });
 
+    // ─── SECURITY FIX: Validate org membership before joining org room ──
     socket.on('join-org', (orgId: string) => {
+      if (!currentUserId) {
+        socket.emit('error', { message: 'Authentication required before joining organization.' });
+        return;
+      }
+      // Check verified JWT memberships (set during 'join')
+      const memberships = (socket as any)._verifiedMemberships || [];
+      const isMemberOfOrg = memberships.some((m: any) => String(m.organizationId) === String(orgId));
+      if (!isMemberOfOrg) {
+        socket.emit('error', { message: 'Access denied: Not a member of this organization.' });
+        return;
+      }
       socket.join(orgId);
     });
 
@@ -234,12 +257,33 @@ export const initSocket = (server: HttpServer) => {
 
     // ─── Send message ────────────────────────────────────────
     socket.on('chat:send', async (payload: any, ack?: Function) => {
+      // ─── SECURITY FIX #5: IDENTITY ENFORCEMENT ─────────────
+      // NEVER trust client-supplied senderId. Always use server-verified identity.
+      if (!currentUserId) {
+        socket.emit('chat:error', { message: 'Authentication required.' });
+        ack?.({ error: 'unauthenticated' });
+        return;
+      }
+      const senderId = currentUserId; // Server-authoritative identity
+      const senderName = currentUserName || payload.senderName || 'Unknown'; // Server-verified name
+
       const {
-        chatId, senderId, senderName, message, type, mediaUrl, fileName, fileSize,
+        chatId, message, type, mediaUrl, fileName, fileSize,
         tags, links, replyTo, replyToContext, tempId,
         // E2E encryption fields — server relays these without reading
         encrypted, iv, encryptedKeys
       } = payload;
+
+      // ─── SECURITY FIX #4: MEDIA URL VALIDATION ─────────────
+      // Only allow media URLs from our own upload endpoint
+      if (mediaUrl && typeof mediaUrl === 'string') {
+        const isLocalUpload = mediaUrl.startsWith('/uploads/') || mediaUrl.startsWith(process.env.API_URL || 'http://localhost');
+        if (!isLocalUpload) {
+          socket.emit('chat:error', { message: 'Invalid media source. Only Infino-hosted files are allowed.' });
+          ack?.({ error: 'invalid_media_url' });
+          return;
+        }
+      }
 
       // FIX #7: Rate limit — 3 messages per second per user
       const count = userMessageCounts.get(senderId) || 0;
@@ -338,7 +382,9 @@ export const initSocket = (server: HttpServer) => {
       const { decrypt } = require('./utils/crypto');
       const decryptedForBroadcast = { ...savedMessage };
       
-      if (savedMessage.encrypted && savedMessage.iv) {
+      // SECURITY: Only decrypt server-side encrypted messages for broadcast.
+      // E2E messages (with encryptedKeys) are relayed as-is — only clients can decrypt them.
+      if (savedMessage.encrypted && savedMessage.iv && !savedMessage.encryptedKeys) {
         try {
           const plain = decrypt({ content: savedMessage.message, iv: savedMessage.iv });
           if (plain) {
@@ -346,17 +392,40 @@ export const initSocket = (server: HttpServer) => {
             decryptedForBroadcast.encrypted = false;
           }
         } catch (e) {
-          console.error('[SOCKET] Decryption failed for broadcast (likely E2E):', e);
+          console.error('[SOCKET] Server decryption failed for broadcast:', e);
         }
       }
 
+      // Broadcast to chat room (for users who have this chat open)
       io.to(`chat:${chatId}`).emit('chat:message', decryptedForBroadcast);
+
+      // ─── PERFORMANCE FIX #3: Only broadcast to personal rooms for
+      // members NOT currently in the chat room (avoids redundant events)
+      const allMembers = chatMembersCache.get(chatId) || [];
+      const chatRoomName = `chat:${chatId}`;
+      const chatRoomSockets = await io.in(chatRoomName).fetchSockets();
+      const usersInChatRoom = new Set<string>();
+      chatRoomSockets.forEach(s => {
+        // Find which userId this socket belongs to
+        for (const [uid, sid] of activeUserSockets.entries()) {
+          if (sid === s.id) usersInChatRoom.add(uid);
+        }
+      });
+      allMembers.forEach((memberId: string) => {
+        // Only send to personal room if user is NOT already in the chat room
+        if (!usersInChatRoom.has(memberId)) {
+          io.to(memberId).emit('chat:message', decryptedForBroadcast);
+        }
+      });
 
       // 3. Update chat summary with latest message
       const previewText = (decryptedForBroadcast && decryptedForBroadcast.encrypted === false && decryptedForBroadcast.type === 'TEXT') 
         ? decryptedForBroadcast.message 
         : newMessage.message;
 
+      // ─── FLOW FIX #2a: Clear deletedFor on new message ─────
+      // When a new message arrives, re-surface the chat for all members
+      // who had previously "deleted" it (WhatsApp behavior: new message = chat reappears)
       await Chat.findByIdAndUpdate(chatId, {
         lastMessage: type === 'TEXT'
           ? (previewText?.substring(0, 100) || '')
@@ -366,7 +435,7 @@ export const initSocket = (server: HttpServer) => {
         lastMessageAt: savedDoc.createdAt,
         lastMessageIv: newMessage.iv,
         lastMessageEncryptedKeys: newMessage.encryptedKeys,
-        deletedFor: [],
+        deletedFor: [],  // Clear: new message re-surfaces chat for everyone
         updatedAt: new Date()
       });
 
@@ -426,11 +495,12 @@ export const initSocket = (server: HttpServer) => {
 
     // ─── Edit message (real-time broadcast) ──────────────────
     socket.on('chat:edit', async (payload: any) => {
+      if (!currentUserId) return;
       try {
         const message = await Message.findById(payload.messageId);
         if (!message) return;
 
-        // ONLY sender can edit
+        // ONLY sender can edit — use server-verified identity
         if (String(message.senderId) !== String(currentUserId)) {
           socket.emit('chat:error', { message: 'Authorization Breach: Only the sender can modify this transmission.' });
           return;
@@ -440,7 +510,7 @@ export const initSocket = (server: HttpServer) => {
           messageId: payload.messageId,
           chatId: payload.chatId,
           text: payload.text,
-          senderId: payload.senderId,
+          senderId: currentUserId, // Server-verified, not client-supplied
           // E2E: relay encrypted edit fields
           encrypted: payload.encrypted,
           iv: payload.iv,
@@ -453,10 +523,11 @@ export const initSocket = (server: HttpServer) => {
 
     // ─── Delete message (real-time broadcast) ────────────────
     socket.on('chat:delete', async (payload: { chatId: string; messageId: string; senderId: string }) => {
+      if (!currentUserId) return;
       try {
         const message = await Message.findById(payload.messageId);
         const chat = await Chat.findById(payload.chatId);
-        if (!message || !chat || !currentUserId) return;
+        if (!message || !chat) return;
 
         const isSender = String(message.senderId) === String(currentUserId);
         
@@ -474,7 +545,7 @@ export const initSocket = (server: HttpServer) => {
         io.to(`chat:${payload.chatId}`).emit('chat:message_deleted', {
           messageId: payload.messageId,
           chatId: payload.chatId,
-          senderId: payload.senderId
+          senderId: currentUserId // Server-verified, not client-supplied
         });
       } catch (e) {
         console.error('[SOCKET] Delete validation failed:', e);

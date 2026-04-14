@@ -205,15 +205,18 @@ export const getMessagesService = async (chatId: string, userId: string, limit: 
   .lean();
 
   return messages.map((m: any) => {
-    if (m.encrypted && m.iv) {
+    // SECURITY: Only decrypt server-side encrypted messages (encryption-at-rest).
+    // E2E messages (identified by having `encryptedKeys`) are NEVER touched by the server.
+    // They remain encrypted and are decrypted client-side by the recipient's private key.
+    if (m.encrypted && m.iv && !m.encryptedKeys) {
       try {
         const decrypted = decrypt({ content: m.message, iv: m.iv });
         if (decrypted) {
           m.message = decrypted;
-          m.encrypted = false; // Flag as no longer encrypted for the client
+          m.encrypted = false;
         }
       } catch (e) {
-        // Fallback to current message string if decryption fails (likely E2E)
+        // Decryption failed — leave message as-is for client to handle
       }
     }
     return m;

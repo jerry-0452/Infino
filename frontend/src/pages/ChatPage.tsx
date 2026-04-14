@@ -295,10 +295,18 @@ export default function ChatPage() {
     const element = document.getElementById(`msg-${msgId}`);
     if (element) {
       element.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      element.classList.add('ring-4', 'ring-blue-500/50', 'ring-offset-4', 'scale-[1.02]', 'z-50');
+      // Highlight with a pulse animation
+      element.style.transition = 'all 0.3s ease';
+      element.style.backgroundColor = 'rgba(59, 130, 246, 0.15)';
+      element.style.borderRadius = '12px';
+      element.style.transform = 'scale(1.01)';
       setTimeout(() => {
-        element.classList.remove('ring-4', 'ring-blue-500/50', 'ring-offset-4', 'scale-[1.02]', 'z-50');
-      }, 2000);
+        element.style.backgroundColor = 'transparent';
+        element.style.transform = 'scale(1)';
+        setTimeout(() => {
+          element.style.transition = '';
+        }, 300);
+      }, 1500);
     }
   };
 
@@ -381,12 +389,13 @@ export default function ChatPage() {
     }
 
     const sanitizedReplyToSnippet = replyTo?.type === 'TEXT'
-      ? stripHtml(replyTo?.message || '').substring(0, 100)
-      : replyTo?.type ? `[${replyTo.type.charAt(0) + replyTo.type.slice(1).toLowerCase()}]` : 'Original message';
+      ? stripHtml(replyTo?.message || '').substring(0, 100) || 'Message'
+      : replyTo?.type ? `[${replyTo.type.charAt(0) + replyTo.type.slice(1).toLowerCase()}]` : 'Message';
 
     sendMessage(selectedChat._id, content, 'TEXT', {
       replyTo: replyTo?._id || replyTo?.tempId,
       replyToContext: replyTo ? {
+        messageId: replyTo._id || replyTo.tempId,
         senderName: replyTo.senderName,
         message: sanitizedReplyToSnippet
       } : undefined,
@@ -748,18 +757,25 @@ export default function ChatPage() {
                             {/* Reply reference */}
                             {replyContext && (
                               <button
-                                onClick={() => scrollToMessage(m.replyTo?._id || m.replyTo)}
+                                onClick={() => scrollToMessage(replyContext.messageId || m.replyTo?._id || m.replyTo)}
                                 className={cn(
-                                  "px-4 py-2 border-l-2 text-left rounded-lg text-[11px] max-w-xs truncate transition-all active:scale-95",
+                                  "px-4 py-2 border-l-2 text-left rounded-lg text-[11px] max-w-xs truncate transition-all active:scale-95 cursor-pointer hover:opacity-80",
                                   isMe ? "bg-white/10 border-white/40 text-white/70" : "bg-blue-500/5 border-blue-500/40 text-muted"
                                 )}
                               >
                                 <div className="flex flex-col gap-0.5">
                                   <span className={cn("text-[10px] font-bold leading-tight opacity-70", isMe ? "text-blue-200" : "text-blue-600")}>
-                                    {replyContext.senderName}
+                                    {replyContext.senderName || 'User'}
                                   </span>
                                   <div className="text-[11px] leading-relaxed opacity-90 truncate max-w-[200px]">
-                                    {(replyContext.encrypted && !replyContext._decrypted) ? '...' : stripHtml(replyContext.message)}
+                                    {(() => {
+                                      const msg = replyContext.message;
+                                      if (!msg || msg === 'Original message') return 'Message';
+                                      if (replyContext.encrypted && !replyContext._decrypted) return 'Message';
+                                      // Check if it looks like encrypted base64 text
+                                      if (msg.length > 20 && !msg.includes(' ') && /^[A-Za-z0-9+/=]+$/.test(msg.substring(0, 30))) return 'Message';
+                                      return stripHtml(msg);
+                                    })()}
                                   </div>
                                 </div>
                               </button>
@@ -1241,16 +1257,22 @@ function ChatListItem({ chat, isSelected, isMuted, onClick, toggleMute, getChatN
         <div className="flex items-center gap-1.5 min-w-0">
           <p className="text-[11px] text-muted font-medium truncate flex-1 leading-relaxed">
             {chat.type === 'GROUP' && <span className="text-blue-500/50 text-[9px] mr-1.5 font-black uppercase tracking-widest">{chat.members?.length || 0}m</span>}
-            {chat.lastMessage ? (
-              (chat.lastMessageIv && !chat._previewDecrypted) ? (
-                <span className="opacity-50 italic">...</span>
-              ) : (
-                // Check if message looks like encrypted text (base64-like, long string without spaces)
-                (chat.lastMessage.length > 20 && !chat.lastMessage.includes(' ') && !chat._previewDecrypted) ? (
-                  <span className="opacity-50 italic">[Encrypted]</span>
-                ) : stripHtml(chat.lastMessage)
-              )
-            ) : 'No messages yet'}
+            {chat.lastMessage ? (() => {
+              // NEVER show encrypted text to users — robust detection
+              const hasEncryptionMarkers = chat.lastMessageIv || chat.lastMessageEncryptedKeys || chat.encrypted;
+              const looksEncrypted = chat.lastMessage.length > 20 && !chat.lastMessage.includes(' ') && /^[A-Za-z0-9+/=]+$/.test(chat.lastMessage.substring(0, 40));
+              
+              if (chat._previewDecrypted) {
+                // Already decrypted — safe to show
+                return stripHtml(chat.lastMessage);
+              }
+              if (hasEncryptionMarkers || looksEncrypted) {
+                // Still encrypted — show safe placeholder
+                return <span className="opacity-50 italic">New message</span>;
+              }
+              // Plain text message
+              return stripHtml(chat.lastMessage);
+            })() : 'No messages yet'}
           </p>
           <div className="flex items-center gap-2 shrink-0">
             {chat.lastMessageSenderId === user?._id && chat.lastMessage && !chat.unreadCount && (
