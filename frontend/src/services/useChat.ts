@@ -168,6 +168,33 @@ export const useChat = (chatId?: string) => {
           // Persist decrypted previews back to IndexedDB so next refresh is instant
           await chatDb.saveChats(nextChats, ownerId);
         }
+
+        // Also decrypt any open messages that were fetched before keys were ready
+        let msgsChanged = false;
+        const newMsgMap = { ...messagesMapRef.current };
+        
+        for (const [cid, msgs] of Object.entries(newMsgMap)) {
+          let cidChanged = false;
+          const nextMsgs = await Promise.all(msgs.map(async (m: any) => {
+            if (m.encrypted && !m._decrypted) {
+              const res = await decryptMsg(m);
+              if (res._decrypted) {
+                cidChanged = true;
+                return res;
+              }
+            }
+            return m;
+          }));
+          if (cidChanged) {
+            newMsgMap[cid] = nextMsgs;
+            msgsChanged = true;
+            await chatDb.saveMessages(nextMsgs, ownerId);
+          }
+        }
+        
+        if (msgsChanged) {
+          setMessagesMap(newMsgMap);
+        }
       };
       decryptLeftovers();
     }
@@ -219,6 +246,14 @@ export const useChat = (chatId?: string) => {
   const decryptMsg = useCallback(async (msg: any): Promise<any> => {
     if (!msg.encrypted || msg._decrypted) return msg;
     
+    // Resilient E2E Initialization: Wait up to 3000ms for keys to load
+    // before giving up. Solves race conditions on refresh or instantaneous socket events.
+    let waitAttempts = 0;
+    while (!privateKeyRef.current && waitAttempts < 30) {
+      await new Promise(r => setTimeout(r, 100));
+      waitAttempts++;
+    }
+
     // If keys aren't ready yet, don't try to decrypt but don't mark as failed either
     if (!privateKeyRef.current) return msg;
 
@@ -519,8 +554,8 @@ export const useChat = (chatId?: string) => {
         serverMsgs.forEach((sm: any) => {
           const key = sm._id || sm.tempId;
           const localVersion = localMap.get(key);
-          if (!localVersion) {
-            // Brand new message from server — needs decryption
+          if (!localVersion || (localVersion.encrypted && !localVersion._decrypted)) {
+            // Brand new message from server or local version failed to decrypt — needs decryption
             newServerMsgs.push(sm);
           }
           // If local version exists and is already decrypted → keep local, skip server version
@@ -529,6 +564,12 @@ export const useChat = (chatId?: string) => {
         // Only decrypt the truly new messages (not everything)
         let newDecrypted: any[] = [];
         if (newServerMsgs.length > 0) {
+          // Ensure keys are ready before decrypting (wait up to 3 seconds)
+          let waitAttempts = 0;
+          while (!privateKeyRef.current && waitAttempts < 30) {
+            await new Promise(resolve => setTimeout(resolve, 100));
+            waitAttempts++;
+          }
           newDecrypted = await Promise.all(newServerMsgs.map((m: any) => decryptMsg(m)));
         }
 
@@ -539,10 +580,11 @@ export const useChat = (chatId?: string) => {
           // LOCAL state first (already decrypted, source of truth)
           prev.forEach(m => mergedMap.set(m._id || m.tempId, m));
           
-          // Add only NEW messages from server
+          // Add only NEW or newly decrypted messages from server
           newDecrypted.forEach(m => {
             const key = m._id || m.tempId;
-            if (!mergedMap.has(key)) mergedMap.set(key, m);
+            // If we bothered to process it in newDecrypted, it should overwrite the local state
+            mergedMap.set(key, m);
           });
 
           return Array.from(mergedMap.values())
