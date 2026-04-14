@@ -21,6 +21,7 @@ export interface IUser extends Document<string> {
   publicKey?: string;
   isOnline: boolean;
   lastActive: Date;
+  lastChatEmailsTracker?: Date[];
   preferences: {
     theme: string;
     language: string;

@@ -70,14 +70,7 @@ export const useChat = (chatId?: string) => {
       const currentMsgs = prevMap[targetCid] || [];
       const updatedMsgs = updater(currentMsgs);
       
-      // If no actual changes in length or content of first/last message, skip update
-      if (updatedMsgs.length === currentMsgs.length && 
-          updatedMsgs[0]?._id === currentMsgs[0]?._id && 
-          updatedMsgs[updatedMsgs.length-1]?._id === currentMsgs[currentMsgs.length-1]?._id) {
-        return prevMap;
-      }
-      
-      return { ...prevMap, [cid]: updatedMsgs };
+      return { ...prevMap, [targetCid]: updatedMsgs };
     });
   }, []);
 
@@ -246,7 +239,7 @@ export const useChat = (chatId?: string) => {
           decrypted = true;
         }
       } else {
-        const chat = chatsRef.current.find(c => c._id === msg.chatId);
+        const chat = chatsRef.current.find(c => String(c._id) === String(msg.chatId));
         if (chat?.type === 'GROUP') {
           const groupKey = await getGroupAESKey(msg.chatId);
           if (groupKey) {
@@ -671,7 +664,7 @@ export const useChat = (chatId?: string) => {
     // Update chat list optimistically to move this chat to the top
     setChats(prev => {
       const updated = prev.map(c => 
-        c._id === cid 
+        String(c._id) === String(cid) 
           ? { ...c, lastMessage: processedMessage, lastMessageAt: payload.createdAt, updatedAt: payload.createdAt, _previewDecrypted: true } 
           : c
       ).sort((a, b) => {
@@ -1236,8 +1229,8 @@ export const useChat = (chatId?: string) => {
         let needsFetch = false;
         
         setChats(prev => {
-          const isCurrentlyOpen = msg.chatId === currentChatIdRef.current;
-          const exists = prev.some(c => c._id === msg.chatId);
+          const isCurrentlyOpen = String(msg.chatId) === String(currentChatIdRef.current);
+          const exists = prev.some(c => String(c._id) === String(msg.chatId));
           
           if (isCurrentlyOpen && msg.senderId !== ownerId) {
             socket.emit('chat:read', { chatId: msg.chatId, userId: ownerId });
@@ -1272,7 +1265,7 @@ export const useChat = (chatId?: string) => {
           }
 
           const newList = prev.map(c =>
-            c._id === msg.chatId
+            String(c._id) === String(msg.chatId)
               ? { 
                   ...c, 
                   lastMessage: isDecrypted 
@@ -1322,7 +1315,7 @@ export const useChat = (chatId?: string) => {
         // For own messages, still update to sync _id and metadata but keep the existing preview text
         setChats(prev => {
           const updated = prev.map(c =>
-            c._id === msg.chatId
+            String(c._id) === String(msg.chatId)
               ? { 
                   ...c, 
                   lastMessageAt: msg.createdAt, 

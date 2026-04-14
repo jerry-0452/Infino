@@ -723,7 +723,17 @@ export default function ChatPage() {
                       const sender = isMe ? user : orgUsers.find(u => String(u._id) === String(m.senderId));
                       const avatarSrc = resolveAvatar(sender?.avatarUrl, m.senderName);
 
-                      const replyContext = m.replyToContext || (typeof m.replyTo === 'object' ? { senderName: m.replyTo.senderName, message: m.replyTo.message } : null);
+                      let replyContext: any = null;
+                      const replyId = typeof m.replyTo === 'object' ? m.replyTo?._id : m.replyTo;
+                      const localOriginal = replyId ? messages.find(msg => String(msg._id) === String(replyId) || String(msg.tempId) === String(replyId)) : null;
+                      
+                      if (localOriginal) {
+                        replyContext = { senderName: localOriginal.senderName, message: localOriginal.message, encrypted: localOriginal.encrypted, _decrypted: localOriginal._decrypted, messageId: replyId };
+                      } else if (m.replyToContext) {
+                        replyContext = { ...m.replyToContext, messageId: replyId };
+                      } else if (typeof m.replyTo === 'object') {
+                        replyContext = { senderName: m.replyTo.senderName, message: m.replyTo.message, messageId: replyId };
+                      }
 
                       return (
                         <div key={m._id || m.tempId} id={`msg-${m._id || m.tempId}`} className={cn('flex gap-4 max-w-[80%] transition-all duration-300', isMe ? 'ml-auto flex-row-reverse' : 'mr-auto')}>
@@ -770,8 +780,8 @@ export default function ChatPage() {
                                   <div className="text-[11px] leading-relaxed opacity-90 truncate max-w-[200px]">
                                     {(() => {
                                       const msg = replyContext.message;
-                                      if (!msg || msg === 'Original message') return 'Message';
-                                      if (replyContext.encrypted && !replyContext._decrypted) return 'Message';
+                                      if (!msg) return 'Message';
+                                      if (replyContext.encrypted && replyContext._decrypted === false) return 'Message';
                                       // Check if it looks like encrypted base64 text
                                       if (msg.length > 20 && !msg.includes(' ') && /^[A-Za-z0-9+/=]+$/.test(msg.substring(0, 30))) return 'Message';
                                       return stripHtml(msg);

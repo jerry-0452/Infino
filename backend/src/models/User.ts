@@ -22,6 +22,7 @@ const UserSchema = new Schema(
     publicKey: { type: String },
     lastActive: { type: Date, default: Date.now },
     isOnline: { type: Boolean, default: false },
+    lastChatEmailsTracker: [{ type: Date }],
     preferences: {
       theme: { 
         type: String, 

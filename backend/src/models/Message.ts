@@ -26,6 +26,7 @@ export interface IMessage extends Document {
   iv?: string;
   encryptedKeys?: Map<string, string>;
   readBy: string[];
+  emailSent?: boolean;
   createdAt: Date;
 }
 
@@ -65,7 +66,8 @@ const MessageSchema: Schema = new Schema({
   readBy: [{ type: String }],
   encrypted: { type: Boolean, default: false },
   iv: { type: String },
-  encryptedKeys: { type: Map, of: String }
+  encryptedKeys: { type: Map, of: String },
+  emailSent: { type: Boolean, default: false }
 }, { timestamps: true });
 
 MessageSchema.index({ chatId: 1, createdAt: -1 });
