@@ -6,11 +6,11 @@ import { sendEmail } from '../services/emailService';
 
 // Runs every 35 minutes
 export const startMissedChatJob = () => {
-  cron.schedule('*/1 * * * *', async () => {
-    console.log('--- [CRON] Checking for unread missed chats (1-min test mode) ---');
+  cron.schedule('*/30 * * * *', async () => {
+    console.log('--- [CRON] Checking for unread missed chats (30-min interval) ---');
     try {
-      // For testing: changed to 1 minute, will revert to 2 hours later
-      const threshold = new Date(Date.now() - 1 * 60 * 1000); 
+      // Threshold: 2 hours ago
+      const threshold = new Date(Date.now() - 2 * 60 * 60 * 1000); 
       const now = Date.now();
       const oneDayAgo = now - 24 * 60 * 60 * 1000;
 
@@ -94,6 +94,29 @@ export const startMissedChatJob = () => {
 
         // We can send the email
         const senderName = senderData ? `${senderData.firstName} ${senderData.lastName}` : messages[0].senderName;
+        
+        // Try to get a decrypted snippet of the latest message
+        let latestSnippet = 'New messages are waiting for you.';
+        const latestMsg = trulyUnreadMessages[trulyUnreadMessages.length - 1];
+        
+        if (latestMsg.type === 'TEXT' && latestMsg.message) {
+            if (latestMsg.encrypted && latestMsg.iv && !latestMsg.encryptedKeys) {
+                try {
+                    const { decrypt } = require('../utils/crypto');
+                    const plain = decrypt({ content: latestMsg.message, iv: latestMsg.iv });
+                    if (plain) latestSnippet = plain.substring(0, 150) + (plain.length > 150 ? '...' : '');
+                } catch (e) {
+                    latestSnippet = 'You have received an encrypted message.';
+                }
+            } else if (!latestMsg.encrypted) {
+                latestSnippet = latestMsg.message.substring(0, 150) + (latestMsg.message.length > 150 ? '...' : '');
+            } else if (latestMsg.encryptedKeys) {
+                latestSnippet = 'You have received an end-to-end encrypted message.';
+            }
+        } else if (latestMsg.type !== 'TEXT') {
+            latestSnippet = `Sent you a ${latestMsg.type.toLowerCase()}.`;
+        }
+
         console.log(`[CRON] Sending notification to ${receiver.email} for messages from ${senderName}...`);
         
         const htmlBody = `
@@ -113,12 +136,15 @@ export const startMissedChatJob = () => {
                 <h3 style="margin-top: 0; color: #1f2937; font-size: 22px; font-weight: 700;">You have unread messages 📩</h3>
                 <p style="color: #4b5563; font-size: 16px; line-height: 1.6; margin-top: 24px;">Hi <strong>${receiver.firstName}</strong>,</p>
                 <div style="background-color: #f8fafc; border-left: 4px solid #3b82f6; padding: 20px; border-radius: 0 8px 8px 0; margin: 24px 0;">
-                  <p style="color: #334155; font-size: 16px; line-height: 1.6; margin: 0;">
-                    You have received new direct messages from <strong style="color: #111827;">${senderName}</strong>. You haven't seen them yet.
+                  <p style="color: #334155; font-size: 16px; line-height: 1.6; margin: 0; font-style: italic;">
+                    "${latestSnippet.replace(/<[^>]*>?/gm, '').trim()}"
+                  </p>
+                  <p style="color: #64748b; font-size: 12px; margin-top: 10px; font-weight: 600;">
+                    — ${senderName}
                   </p>
                 </div>
-                <p style="color: #4b5563; font-size: 16px; line-height: 1.6;">
-                  For your privacy and security, message contents are end-to-end encrypted. Please log in to Infino to read your messages.
+                <p style="color: #4b5563; font-size: 14px; line-height: 1.6;">
+                  Log in to Infino to see the full conversation and reply.
                 </p>
                 <div style="text-align: center; margin-top: 40px; margin-bottom: 10px;">
                   <a href="${process.env.FRONTEND_URL || 'https://app.infino.in'}/#/chats" style="display: inline-block; background-color: #2563eb; color: #ffffff; text-decoration: none; padding: 14px 32px; border-radius: 8px; font-weight: bold; font-size: 16px; box-shadow: 0 4px 6px -1px rgba(37, 99, 235, 0.2);">

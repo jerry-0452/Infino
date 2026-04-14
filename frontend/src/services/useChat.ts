@@ -1267,9 +1267,10 @@ export const useChat = (chatId?: string) => {
         
         setChats(prev => {
           const isCurrentlyOpen = String(msg.chatId) === String(currentChatIdRef.current);
+          const isVisible = document.visibilityState === 'visible';
           const exists = prev.some(c => String(c._id) === String(msg.chatId));
           
-          if (isCurrentlyOpen && msg.senderId !== ownerId) {
+          if (isCurrentlyOpen && msg.senderId !== ownerId && isVisible) {
             socket.emit('chat:read', { chatId: msg.chatId, userId: ownerId });
           }
 
@@ -1486,6 +1487,19 @@ export const useChat = (chatId?: string) => {
       ));
     };
 
+    const handleUnreadReset = (data: any) => {
+      // Clear unreadCount for the reader in real-time
+      setChats(prev => prev.map(c => 
+        String(c._id) === String(data.chatId) ? { ...c, unreadCount: 0 } : c
+      ));
+      
+      // Update IndexedDB as well
+      setTimeout(async () => {
+        const currentChats = useChatStore.getState().chats;
+        await chatDb.saveChats(currentChats, ownerId);
+      }, 0);
+    };
+
     const handleUserStatus = (data: any) => {
       setOnlineStatuses(prev => ({
         ...prev,
@@ -1526,6 +1540,7 @@ export const useChat = (chatId?: string) => {
     socket.on('chat:message_deleted', handleMessageDeleted);
     socket.on('chat:members_changed', handleMembersChanged);
     socket.on('chat:messages_read', handleMessagesRead);
+    socket.on('chat:unread_reset', handleUnreadReset);
     socket.on('user:status_change', handleUserStatus);
     socket.on('chat:error', handleChatError);
 
@@ -1537,6 +1552,7 @@ export const useChat = (chatId?: string) => {
       socket.off('chat:message_deleted', handleMessageDeleted);
       socket.off('chat:members_changed', handleMembersChanged);
       socket.off('chat:messages_read', handleMessagesRead);
+      socket.off('chat:unread_reset', handleUnreadReset);
       socket.off('user:status_change', handleUserStatus);
       socket.off('chat:error', handleChatError);
       document.removeEventListener('visibilitychange', updatePresence);

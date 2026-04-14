@@ -238,6 +238,8 @@ export const initSocket = (server: HttpServer) => {
       );
       const messageIds = unreadMessages.map(m => String(m._id));
 
+      if (messageIds.length === 0) return; // Nothing to mark
+
       await Message.updateMany(
         { chatId, isDeleted: false, senderId: { $ne: userId }, readBy: { $ne: userId } },
         { $push: { readBy: userId } }
@@ -252,7 +254,12 @@ export const initSocket = (server: HttpServer) => {
       const { cancelUnreadMessageReminder } = require('./services/emailService');
       cancelUnreadMessageReminder(userId, chatId).catch(console.error);
 
+      // Broadcast read receipt to chat room (for tick marks)
       io.to(`chat:${chatId}`).emit('chat:messages_read', { chatId, readerId: userId, messageIds });
+
+      // FIX: Also emit unread_reset to the READER's personal room
+      // This ensures their sidebar unread count updates in real-time
+      io.to(userId).emit('chat:unread_reset', { chatId, userId });
     });
 
     // ─── Send message ────────────────────────────────────────
@@ -419,22 +426,34 @@ export const initSocket = (server: HttpServer) => {
       });
 
       // 3. Update chat summary with latest message
-      const previewText = (decryptedForBroadcast && decryptedForBroadcast.encrypted === false && decryptedForBroadcast.type === 'TEXT') 
-        ? decryptedForBroadcast.message 
-        : newMessage.message;
+      // ALWAYS use decrypted text for lastMessage preview so sidebar never shows encrypted text
+      let previewText: string;
+      if (type === 'TEXT') {
+        if (decryptedForBroadcast && decryptedForBroadcast.encrypted === false && decryptedForBroadcast.message) {
+          previewText = decryptedForBroadcast.message.substring(0, 100);
+        } else {
+          // Fallback: try server-side decryption of original message
+          try {
+            const plain = decrypt({ content: newMessage.message, iv: newMessage.iv });
+            previewText = plain ? plain.substring(0, 100) : 'New message';
+          } catch {
+            previewText = 'New message';
+          }
+        }
+      } else {
+        previewText = `Sent ${type.toLowerCase()}`;
+      }
 
       // ─── FLOW FIX #2a: Clear deletedFor on new message ─────
       // When a new message arrives, re-surface the chat for all members
       // who had previously "deleted" it (WhatsApp behavior: new message = chat reappears)
       await Chat.findByIdAndUpdate(chatId, {
-        lastMessage: type === 'TEXT'
-          ? (previewText && previewText.length > 0 ? previewText.substring(0, 100) : 'New message')
-          : `Sent ${type.toLowerCase()}`,
+        lastMessage: previewText || 'New message',
         lastMessageSenderId: senderId,
         lastMessageReadBy: [senderId],
         lastMessageAt: savedDoc.createdAt,
-        lastMessageIv: newMessage.iv,
-        lastMessageEncryptedKeys: newMessage.encryptedKeys,
+        lastMessageIv: undefined,  // Clear IV — preview is now stored decrypted
+        lastMessageEncryptedKeys: undefined,  // Clear — preview is decrypted
         deletedFor: [],  // Clear: new message re-surfaces chat for everyone
         updatedAt: new Date()
       });
@@ -475,17 +494,36 @@ export const initSocket = (server: HttpServer) => {
              }
           }
 
+          // FIX: Always show decrypted text in notification, never encrypted
+          let notifMessage: string;
+          if (type === 'TEXT') {
+            // Use decrypted broadcast text (server already decrypted it)
+            const plainText = (decryptedForBroadcast && decryptedForBroadcast.encrypted === false)
+              ? decryptedForBroadcast.message
+              : null;
+            if (plainText) {
+              const stripped = plainText.replace(/<[^>]*>?/gm, '').trim();
+              notifMessage = stripped.substring(0, 50) + (stripped.length > 50 ? '...' : '');
+            } else {
+              // Last resort: try server-side decrypt
+              try {
+                const plain = decrypt({ content: newMessage.message, iv: newMessage.iv });
+                notifMessage = plain ? (plain.substring(0, 50) + (plain.length > 50 ? '...' : '')) : 'Sent a message';
+              } catch {
+                notifMessage = 'Sent a message';
+              }
+            }
+          } else {
+            notifMessage = `Sent ${(type || 'file').toLowerCase()}`;
+          }
+
           io.to(memberId).emit('notification', {
             type: 'message',
             chatId,
             senderId,
             senderName,
             title: `New Message from ${senderName}`,
-            message: encrypted
-              ? 'Sent an encrypted message'
-              : type === 'TEXT'
-                ? (message?.substring(0, 50) + (message?.length > 50 ? '...' : ''))
-                : `Sent ${(type || 'file').toLowerCase()}`,
+            message: notifMessage,
             link: `/#/chat?chatId=${chatId}`
           });
 
