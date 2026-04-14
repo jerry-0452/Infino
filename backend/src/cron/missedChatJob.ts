@@ -6,21 +6,28 @@ import { sendEmail } from '../services/emailService';
 
 // Runs every 35 minutes
 export const startMissedChatJob = () => {
-  cron.schedule('*/35 * * * *', async () => {
+  cron.schedule('*/1 * * * *', async () => {
+    console.log('--- [CRON] Checking for unread missed chats (1-min test mode) ---');
     try {
-      // Current time minus 2 hours
-      const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000);
+      // For testing: changed to 1 minute, will revert to 2 hours later
+      const threshold = new Date(Date.now() - 1 * 60 * 1000); 
+      const now = Date.now();
+      const oneDayAgo = now - 24 * 60 * 60 * 1000;
 
-      // Find all messages that were sent before 2 hours, are unread, and email hasn't been sent.
+      // Find all messages that were sent before threshold, are unread, and email hasn't been sent.
       const unreadMessages = await Message.find({
-        createdAt: { $lt: twoHoursAgo },
+        createdAt: { $lt: threshold },
         emailSent: false,
       });
 
-      if (unreadMessages.length === 0) return;
+      if (unreadMessages.length === 0) {
+        console.log('[CRON] No unread messages found older than 1 minute.');
+        return;
+      }
+
+      console.log(`[CRON] Found ${unreadMessages.length} potential messages to notify.`);
 
       // Group messages by Chat ID to identify receiver
-      // Since it's direct chat, the members array will contain senderId and receiverId
       const groupedByChatId: Record<string, typeof unreadMessages> = {};
       
       for (const msg of unreadMessages) {
@@ -36,7 +43,7 @@ export const startMissedChatJob = () => {
         
         // Ensure it's a DIRECT chat
         if (!chat || chat.type !== 'DIRECT') {
-          // If it's a group, we just mark as true to prevent re-evaluating
+          console.log(`[CRON] Skipping Chat ${chatId} (Not Direct)`);
           await Message.updateMany(
             { _id: { $in: messages.map(m => m._id) } },
             { $set: { emailSent: true } }
@@ -53,10 +60,10 @@ export const startMissedChatJob = () => {
         if (!receiverMember) continue;
 
         // Is the receiver in the readBy array of these messages? 
-        // We only care about messages where receiver hasn't read them.
         const trulyUnreadMessages = messages.filter(m => !m.readBy.some(id => String(id) === String(receiverMember)));
 
         if (trulyUnreadMessages.length === 0) {
+           console.log(`[CRON] Chat ${chatId}: Messages already read by recipient.`);
            await Message.updateMany(
             { _id: { $in: messages.map(m => m._id) } },
             { $set: { emailSent: true } }
@@ -67,17 +74,17 @@ export const startMissedChatJob = () => {
         const receiverId = String(receiverMember);
         const receiver = await User.findById(receiverId);
 
-        if (!receiver) continue;
+        if (!receiver || !receiver.email) {
+          console.log(`[CRON] Chat ${chatId}: Recipient not found or no email.`);
+          await Message.updateMany({ _id: { $in: trulyUnreadMessages.map(m => m._id) } }, { $set: { emailSent: true } });
+          continue;
+        }
 
         // Check the daily limits
-        const now = Date.now();
-        const oneDayAgo = now - 24 * 60 * 60 * 1000;
-        
-        // Clean up tracker array to only include last 24h
         const recentEmails = (receiver.lastChatEmailsTracker || []).filter((date: Date) => new Date(date).getTime() > oneDayAgo);
         
         if (recentEmails.length >= 3) {
-           // Limit reached for today. We mark the messages as sent so they don't spam tomorrow.
+           console.log(`[CRON] Chat ${chatId}: Daily email limit (3) reached for ${receiver.email}.`);
            await Message.updateMany(
             { _id: { $in: trulyUnreadMessages.map(m => m._id) } },
             { $set: { emailSent: true } }
@@ -87,6 +94,7 @@ export const startMissedChatJob = () => {
 
         // We can send the email
         const senderName = senderData ? `${senderData.firstName} ${senderData.lastName}` : messages[0].senderName;
+        console.log(`[CRON] Sending notification to ${receiver.email} for messages from ${senderName}...`);
         
         const htmlBody = `
           <!DOCTYPE html>
@@ -97,48 +105,25 @@ export const startMissedChatJob = () => {
           </head>
           <body style="margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f3f4f6;">
             <div style="max-width: 600px; margin: 40px auto; background-color: #ffffff; border-radius: 16px; overflow: hidden; box-shadow: 0 10px 25px rgba(0,0,0,0.05); border: 1px solid #e5e7eb;">
-              
-              <!-- Header with Logo -->
               <div style="background-color: #ffffff; padding: 30px; text-align: center; border-bottom: 1px solid #f3f4f6;">
-                <img src="https://i.ibb.co/KV05pBM/logo.png" alt="Infino Logo" style="height: 48px; width: auto; margin-bottom: 10px;" onerror="this.onerror=null; this.src='https://infino-frontend.onrender.com/icons/icon-192x192.png'; this.style.height='48px';">
-                <h2 style="margin: 0; color: #111827; font-size: 24px; font-weight: 800; letter-spacing: -0.5px;">Infino Workspace</h2>
+                <img src="https://infino.in/wp-content/uploads/2024/07/Infino_Logo_Blue-1.png" alt="Infino Logo" style="height: 42px; width: auto; margin-bottom: 10px;">
+                <h2 style="margin: 0; color: #111827; font-size: 24px; font-weight: 800; letter-spacing: -0.5px;">Workspace Activity</h2>
               </div>
-              
-              <!-- Content Body -->
               <div style="padding: 40px 30px; background-color: #ffffff;">
                 <h3 style="margin-top: 0; color: #1f2937; font-size: 22px; font-weight: 700;">You have unread messages 📩</h3>
-                
-                <p style="color: #4b5563; font-size: 16px; line-height: 1.6; margin-top: 24px;">
-                  Hi <strong>${receiver.firstName}</strong>,
-                </p>
-                
+                <p style="color: #4b5563; font-size: 16px; line-height: 1.6; margin-top: 24px;">Hi <strong>${receiver.firstName}</strong>,</p>
                 <div style="background-color: #f8fafc; border-left: 4px solid #3b82f6; padding: 20px; border-radius: 0 8px 8px 0; margin: 24px 0;">
                   <p style="color: #334155; font-size: 16px; line-height: 1.6; margin: 0;">
-                    You have received new direct messages from <strong style="color: #111827;">${senderName}</strong> roughly 2 hours ago. You haven't seen or replied to them yet.
+                    You have received new direct messages from <strong style="color: #111827;">${senderName}</strong>. You haven't seen them yet.
                   </p>
                 </div>
-                
                 <p style="color: #4b5563; font-size: 16px; line-height: 1.6;">
-                  For your privacy and security, message contents are end-to-end encrypted and are not included in this email. Please log in to Infino to decrypt and read your messages securely.
+                  For your privacy and security, message contents are end-to-end encrypted. Please log in to Infino to read your messages.
                 </p>
-                
-                <!-- Call to Action -->
                 <div style="text-align: center; margin-top: 40px; margin-bottom: 10px;">
-                  <a href="${process.env.FRONTEND_URL || 'https://infino-frontend.onrender.com'}/#/chats" style="display: inline-block; background-color: #2563eb; color: #ffffff; text-decoration: none; padding: 14px 32px; border-radius: 8px; font-weight: bold; font-size: 16px; box-shadow: 0 4px 6px -1px rgba(37, 99, 235, 0.2); transition: all 0.2s;">
+                  <a href="${process.env.FRONTEND_URL || 'https://app.infino.in'}/#/chats" style="display: inline-block; background-color: #2563eb; color: #ffffff; text-decoration: none; padding: 14px 32px; border-radius: 8px; font-weight: bold; font-size: 16px; box-shadow: 0 4px 6px -1px rgba(37, 99, 235, 0.2);">
                     Open Infino & Reply
                   </a>
-                </div>
-              </div>
-              
-              <!-- Footer -->
-              <div style="background-color: #f9fafb; padding: 30px; text-align: center; border-top: 1px solid #e5e7eb;">
-                <p style="margin: 0; font-size: 13px; color: #6b7280; line-height: 1.5;">
-                  This is an automated notification from Infino Enterprise.<br>
-                  We securely process your chats without reading them.
-                </p>
-                <div style="margin-top: 15px;">
-                  <a href="#" style="color: #9ca3af; font-size: 12px; text-decoration: none; margin: 0 10px;">Privacy Policy</a> &bull; 
-                  <a href="#" style="color: #9ca3af; font-size: 12px; text-decoration: none; margin: 0 10px;">Help Center</a>
                 </div>
               </div>
             </div>
@@ -153,6 +138,8 @@ export const startMissedChatJob = () => {
             htmlBody
           );
 
+          console.log(`[CRON] Email successfully sent to ${receiver.email}`);
+
           // Mark messages as emailSent
           await Message.updateMany(
             { _id: { $in: trulyUnreadMessages.map(m => m._id) } },
@@ -166,7 +153,7 @@ export const startMissedChatJob = () => {
           });
 
         } catch (mailError) {
-           console.error('[CRON] Failed to send chat notification email to', receiver.email, mailError);
+           console.error('[CRON] Failed to send email to', receiver.email, mailError);
         }
       }
     } catch (e) {
