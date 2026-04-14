@@ -198,10 +198,34 @@ export async function decryptMessage(
   encryptedAESKey: string,
   privateKeyBase64: string
 ): Promise<string> {
-  const privateKey = await importPrivateKey(privateKeyBase64);
-  const aesKeyBase64 = await decryptWithPrivateKey(encryptedAESKey, privateKey);
-  const aesKey = await importAESKey(aesKeyBase64);
-  return await decryptAES(encryptedMessage, iv, aesKey);
+  try {
+    const privateKey = await importPrivateKey(privateKeyBase64);
+    
+    let aesKeyBase64;
+    try {
+      aesKeyBase64 = await decryptWithPrivateKey(encryptedAESKey, privateKey);
+    } catch (rsaErr) {
+      console.error('[E2E-CRYPTO] RSA Decryption of AES key failed. This usually means the message was encrypted with a different public key.', rsaErr);
+      throw rsaErr;
+    }
+
+    let aesKey;
+    try {
+      aesKey = await importAESKey(aesKeyBase64);
+    } catch (importErr) {
+      console.error('[E2E-CRYPTO] Importing decrypted AES key failed (DataError). Key may be malformed.', importErr);
+      throw importErr;
+    }
+
+    try {
+      return await decryptAES(encryptedMessage, iv, aesKey);
+    } catch (aesErr) {
+      console.error('[E2E-CRYPTO] AES Decryption of message content failed. Ciphertext or IV might be corrupted.', aesErr);
+      throw aesErr;
+    }
+  } catch (err) {
+    throw err;
+  }
 }
 
 // ─── HIGH-LEVEL: Encrypt message for GROUP chat ─────────────────

@@ -282,11 +282,18 @@ export const useChat = (chatId?: string) => {
       // 1. Decrypt main message
       if (msg.encryptedKeys) {
         // Robust key lookup: try direct index, String index, and Map.get if available
+        // Robust key lookup: prioritize the current user's ID
         const keys = typeof msg.encryptedKeys === 'string' ? JSON.parse(msg.encryptedKeys) : msg.encryptedKeys;
-        const myEncKey = keys[ownerId] || 
-                         keys[String(ownerId)] || 
-                         keys[ownerId.toString()] ||
-                         (keys.get && typeof keys.get === 'function' ? (keys.get(ownerId) || keys.get(String(ownerId)) || keys.get(ownerId.toString())) : null);
+        const currentId = user?._id;
+        
+        if (!currentId) {
+          return msg; // No user, can't decrypt
+        }
+
+        const myEncKey = keys[currentId] || 
+                         keys[String(currentId)] || 
+                         keys[currentId.toString()] ||
+                         (keys.get && typeof keys.get === 'function' ? (keys.get(currentId) || keys.get(String(currentId)) || keys.get(currentId.toString())) : null);
                          
         if (myEncKey) {
           try {
@@ -294,9 +301,11 @@ export const useChat = (chatId?: string) => {
             decrypted = true;
           } catch (e) {
             console.error('[E2E-DEBUG] decryptMessage threw error for', msg._id, e);
+            console.log('[E2E-DEBUG] Context info:', { ownerId, msgId: msg._id, hasMyEncKey: !!myEncKey, encryptedKeys: keys });
           }
         } else {
-          console.error('[E2E-DEBUG] myEncKey missing for ownerId', ownerId, 'in keys:', Object.keys(keys));
+          // Silent failure for now, UI shows dots
+          // console.warn('[E2E-DEBUG] myEncKey missing for ownerId in keys');
         }
       } else {
         const chat = chatsRef.current.find(c => String(c._id) === String(msg.chatId));
