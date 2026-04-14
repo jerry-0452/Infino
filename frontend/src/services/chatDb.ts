@@ -327,6 +327,28 @@ export class ChatDB {
     });
   }
 
+  async savePublicKey(userId: string, publicKey: string): Promise<void> {
+    await this.init();
+    return new Promise<void>((resolve, reject) => {
+      const transaction = this.db!.transaction(['keyStore'], 'readwrite');
+      const store = transaction.objectStore('keyStore');
+      const request = store.put({ userId: `pub_${userId}`, keyString: publicKey });
+      request.onsuccess = () => resolve();
+      request.onerror = (e: any) => reject(e.target.error);
+    });
+  }
+
+  async getPublicKey(userId: string): Promise<string | null> {
+    await this.init();
+    return new Promise<string | null>((resolve) => {
+      const transaction = this.db!.transaction(['keyStore'], 'readonly');
+      const store = transaction.objectStore('keyStore');
+      const request = store.get(`pub_${userId}`);
+      request.onsuccess = () => resolve(request.result?.keyString || null);
+      request.onerror = () => resolve(null);
+    });
+  }
+
   // ─── E2E: GROUP AES KEY STORE ────────────────────────────────
 
   async saveGroupKey(chatId: string, ownerId: string, encryptedGroupKey: string) {

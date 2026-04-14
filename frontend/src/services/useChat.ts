@@ -111,11 +111,31 @@ export const useChat = (chatId?: string) => {
           const masked = await maskKeyForStorage(privKey, ownerId);
           await chatDb.savePrivateKey(ownerId, masked);
           await api.put('/keys/public-key', { publicKey: keyPair.publicKey });
+          await chatDb.savePublicKey(ownerId, keyPair.publicKey);
           publicKeyRef.current = keyPair.publicKey;
         } else {
-          const res: any = await api.get(`/keys/public-key/${ownerId}`);
-          if (res.success) publicKeyRef.current = res.data.publicKey;
+          // IMPORTANT: If we have a local private key, we MUST use the public key that matches it.
+          // Fetching from the server is only a fallback or for verification.
+          const localPubKey = await chatDb.getPublicKey(ownerId);
+          if (localPubKey) {
+            publicKeyRef.current = localPubKey;
+            console.log('[E2E] Using locally stored public key to match local private key.');
+          } else {
+            // Unlikely fallback, try API but save locally to freeze it
+            const res: any = await api.get(`/keys/public-key/${ownerId}`);
+            if (res.success && res.data?.publicKey) {
+              publicKeyRef.current = res.data.publicKey;
+              await chatDb.savePublicKey(ownerId, res.data.publicKey);
+              console.log('[E2E] Recovered public key from server and cached locally.');
+            }
+          }
         }
+        
+        // Double check consistency if both exist (sanity check)
+        if (!privKey) {
+          console.error('[E2E] Critical: Private key missing after initialization!');
+        }
+
         privateKeyRef.current = privKey;
         setE2eReady(true);
       } catch (err) {
@@ -134,13 +154,11 @@ export const useChat = (chatId?: string) => {
     }
   }, [totalUnreadCount]);
 
-  // ─── E2E: Re-decrypt ONLY undecrypted items when keys become ready ───
-  // Local-First: IndexedDB stores decrypted data. This only runs for edge
-  // cases where local DB had encrypted leftovers (e.g., app crashed mid-decrypt).
+  // Effect: When keys are ready, try to "heal" any encrypted messages in current state
   useEffect(() => {
     if (e2eReady && privateKeyRef.current) {
       const decryptLeftovers = async () => {
-        // Only decrypt chat previews that are still encrypted in local state
+        // 1. Heal Chat Previews
         let chatsChanged = false;
         const nextChats = await Promise.all(chats.map(async (c) => {
           if (c.lastMessage && c.lastMessageIv && !c._previewDecrypted) {
@@ -156,27 +174,24 @@ export const useChat = (chatId?: string) => {
                 chatsChanged = true;
                 return { ...c, lastMessage: res.message, _previewDecrypted: true };
               }
-            } catch(e) {
-              return { ...c, lastMessage: 'Message', _previewDecrypted: true };
-            }
+            } catch(e) { /* skip */ }
           }
           return c;
         }));
         
         if (chatsChanged) {
           setChats(nextChats);
-          // Persist decrypted previews back to IndexedDB so next refresh is instant
           await chatDb.saveChats(nextChats, ownerId);
         }
 
-        // Also decrypt any open messages that were fetched before keys were ready
-        let msgsChanged = false;
+        // 2. Heal Currently Visible Messages
         const newMsgMap = { ...messagesMapRef.current };
-        
+        let totalChanged = false;
+
         for (const [cid, msgs] of Object.entries(newMsgMap)) {
           let cidChanged = false;
-          const nextMsgs = await Promise.all(msgs.map(async (m: any) => {
-            if (m.encrypted && !m._decrypted) {
+          const healedMsgs = await Promise.all(msgs.map(async (m: any) => {
+            if (m.encrypted && !m._decrypted && m.message !== '...') {
               const res = await decryptMsg(m);
               if (res._decrypted) {
                 cidChanged = true;
@@ -185,21 +200,22 @@ export const useChat = (chatId?: string) => {
             }
             return m;
           }));
+
           if (cidChanged) {
-            newMsgMap[cid] = nextMsgs;
-            msgsChanged = true;
-            await chatDb.saveMessages(nextMsgs, ownerId);
+            newMsgMap[cid] = healedMsgs;
+            totalChanged = true;
+            // Also update IndexedDB for these healed messages
+            await chatDb.saveMessages(healedMsgs, ownerId);
           }
         }
-        
-        if (msgsChanged) {
+
+        if (totalChanged) {
           setMessagesMap(newMsgMap);
         }
       };
       decryptLeftovers();
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [e2eReady]); // Only trigger when readiness shifts
+  }, [e2eReady, chats.length, chatId]);
 
   // ─── E2E: Fetch public key for a user (cached) ────────────
   const getPublicKey = useCallback(async (userId: string): Promise<string | null> => {
@@ -271,8 +287,14 @@ export const useChat = (chatId?: string) => {
                          (keys.get && typeof keys.get === 'function' ? (keys.get(ownerId) || keys.get(String(ownerId)) || keys.get(ownerId.toString())) : null);
                          
         if (myEncKey) {
-          plaintext = await decryptMessage(msg.message, msg.iv, myEncKey, privateKeyRef.current);
-          decrypted = true;
+          try {
+            plaintext = await decryptMessage(msg.message, msg.iv, myEncKey, privateKeyRef.current);
+            decrypted = true;
+          } catch (e) {
+            console.error('[E2E-DEBUG] decryptMessage threw error for', msg._id, e);
+          }
+        } else {
+          console.error('[E2E-DEBUG] myEncKey missing for ownerId', ownerId, 'in keys:', Object.keys(keys));
         }
       } else {
         const chat = chatsRef.current.find(c => String(c._id) === String(msg.chatId));
@@ -285,11 +307,10 @@ export const useChat = (chatId?: string) => {
         }
       }
 
-      if (!decrypted && msg.encrypted) {
-        plaintext = '...';
-      }
-
-      const updatedMsg = { ...msg, message: plaintext, _decrypted: decrypted };
+      // IMPORTANT: Do NOT replace plaintext with '...' here if decryption failed.
+      // The UI will handle the '...' display if _decrypted is false.
+      // This preserves the original ciphertext in updatedMsg.message for future retries.
+      const updatedMsg = { ...msg, message: decrypted ? plaintext : msg.message, _decrypted: decrypted };
       if (updatedMsg.replyToContext?.message && updatedMsg.replyToContext?.iv) {
         // Group reply or E2E reply? 
         // For simplicity, handle if we can
@@ -570,25 +591,55 @@ export const useChat = (chatId?: string) => {
             await new Promise(resolve => setTimeout(resolve, 100));
             waitAttempts++;
           }
+          console.log('[E2E-DEBUG] decrypting newServerMsgs:', newServerMsgs.length, 'keys ready?', !!privateKeyRef.current);
           newDecrypted = await Promise.all(newServerMsgs.map((m: any) => decryptMsg(m)));
+          console.log('[E2E-DEBUG] newDecrypted result counts:', newDecrypted.filter(m => m._decrypted).length, 'success');
         }
 
-        // Merge: LOCAL wins for existing messages, add new ones from server
+        // 3. SECURE MERGE: Prevent server-side ciphertext from overwriting local plaintext
         updateChatMessages(cid, prev => {
           const mergedMap = new Map();
           
-          // LOCAL state first (already decrypted, source of truth)
-          prev.forEach(m => mergedMap.set(m._id || m.tempId, m));
+          // Map local messages by ID and tempId for robust lookup
+          prev.forEach(m => {
+            if (m._id) mergedMap.set(String(m._id), m);
+            if (m.tempId) mergedMap.set(String(m.tempId), m);
+          });
           
-          // Add only NEW or newly decrypted messages from server
-          newDecrypted.forEach(m => {
-            const key = m._id || m.tempId;
-            // If we bothered to process it in newDecrypted, it should overwrite the local state
-            mergedMap.set(key, m);
+          newDecrypted.forEach(sm => {
+            const sid = sm._id ? String(sm._id) : null;
+            const tid = sm.tempId ? String(sm.tempId) : null;
+            
+            const existing = (sid && mergedMap.get(sid)) || (tid && mergedMap.get(tid));
+
+            if (existing) {
+              // Only overwrite if server message is decrypted OR local is missing decryption
+              // If local message is already decrypted, WE KEEP IT (it's the source of truth)
+              if (!existing._decrypted && sm._decrypted) {
+                const updated = { ...existing, ...sm };
+                if (sid) mergedMap.set(sid, updated);
+                if (tid) mergedMap.set(tid, updated);
+              } else if (existing.status === 'pending' || !existing._id) {
+                // Just update the ID/status if it was an optimistic message
+                const updated = { ...existing, ...sm, message: existing.message, _decrypted: existing._decrypted }; // KEEP local message/decryption
+                if (sid) mergedMap.set(sid, updated);
+                if (tid) mergedMap.set(tid, updated);
+              }
+            } else {
+              // Truly new message from server
+              if (sid) mergedMap.set(sid, sm);
+              else if (tid) mergedMap.set(tid, sm);
+            }
           });
 
-          return Array.from(mergedMap.values())
+          // Convert back to unique array and sort
+          const finalMsgs = Array.from(new Set(mergedMap.values()))
             .sort((a: any, b: any) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+          
+          // Background persist the merged state
+          chatDb.saveMessages(finalMsgs, ownerId);
+          
+          return finalMsgs;
         });
 
         // Persist new messages to IndexedDB (already decrypted)
@@ -1421,7 +1472,7 @@ export const useChat = (chatId?: string) => {
               ...m, 
               ...decrypted, 
               message: decrypted._decrypted ? decrypted.message : m.message,
-              _decrypted: true 
+              _decrypted: decrypted._decrypted || m._decrypted
             } : m);
           }
           return prev;
