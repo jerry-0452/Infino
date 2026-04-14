@@ -19,6 +19,7 @@ import { startMissedChatJob } from './cron/missedChatJob';
 
 
 const app = express();
+app.set('trust proxy', 1); // Trust Render proxy
 const server = createServer(app);
 const PORT = Number(process.env.PORT) || 5000;
 

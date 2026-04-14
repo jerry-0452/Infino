@@ -487,11 +487,10 @@ export const initSocket = (server: HttpServer) => {
           const isMemberOnline = activeUserSockets.has(memberId);
           
           if (chat?.type === 'DIRECT' && !isMemberOnline) {
-             const { scheduleUnreadMessageReminder } = require('./services/emailService');
-             const recipient = await User.findById(memberId);
-             if (recipient) {
-               scheduleUnreadMessageReminder(recipient, senderName, chatId).catch(console.error);
-             }
+          /* 
+             LEGACY: Old Redis-based email scheduling removed in favor of 
+             robust Polling Cron Job (missedChatJob.ts).
+          */
           }
 
           // FIX: Always show decrypted text in notification, never encrypted
