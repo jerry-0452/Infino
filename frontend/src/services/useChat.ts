@@ -757,7 +757,8 @@ export const useChat = (chatId?: string) => {
 
   // ─── Send Message (with E2E encryption) ───────────────────
   const sendMessage = useCallback(async (cid: string, text: string, type = 'TEXT', extras: any = {}) => {
-    const processedMessage = type === 'TEXT' ? stripHtml(text) : `Sent ${type.toLowerCase()}`;
+    const mediaCaption = type === 'TEXT' ? '' : stripHtml(text || '').trim();
+    const processedMessage = type === 'TEXT' ? stripHtml(text) : (mediaCaption || `Sent ${type.toLowerCase()}`);
 
     if (type === 'TEXT') {
       if (!processedMessage.trim()) return;
@@ -777,7 +778,9 @@ export const useChat = (chatId?: string) => {
 
     // E2E: Encrypt text messages (prefer stripped text for DB cleanliness unless it's rich text)
     // If original text has other tags than just <p>, keep them.
-    const messageToEncrypt = (type === 'TEXT' && text.includes('<') && (text.includes('<strong>') || text.includes('<em>') || text.includes('<u>') || text.includes('<a>'))) ? text : processedMessage;
+    const messageToEncrypt = (type === 'TEXT' && text.includes('<') && (text.includes('<strong>') || text.includes('<em>') || text.includes('<u>') || text.includes('<a>')))
+      ? text
+      : processedMessage;
 
     if (type === 'TEXT' && messageToEncrypt && privateKeyRef.current && publicKeyRef.current && currentChat) {
       try {

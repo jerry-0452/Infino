@@ -69,6 +69,14 @@ const stripHtml = (html: string) => {
   return html.replace(/<[^>]*>?/gm, '').trim();
 };
 
+const getMediaCaption = (msg: any) => {
+  if (!msg?.message) return '';
+  const plain = stripHtml(msg.message).trim();
+  if (!plain) return '';
+  if (/^Sent\s+(image|video|gif|file)$/i.test(plain)) return '';
+  return plain;
+};
+
 export default function ChatPage() {
   const navigate = useNavigate();
   const { id: urlChatId } = useParams();
@@ -134,6 +142,8 @@ export default function ChatPage() {
   const [confirmDeleteChat, setConfirmDeleteChat] = useState<string | null>(null);
   const [confirmRemoveMember, setConfirmRemoveMember] = useState<string | null>(null);
   const [confirmTransferAdmin, setConfirmTransferAdmin] = useState<string | null>(null);
+  const [pendingImages, setPendingImages] = useState<Array<{ id: string; file: File; previewUrl: string }>>([]);
+  const [isSendingMedia, setIsSendingMedia] = useState(false);
 
   const onEmojiClick = (emojiData: any) => {
     editor?.chain().focus().insertContent(emojiData.emoji).run();
@@ -234,6 +244,7 @@ export default function ChatPage() {
   const dropdownRef = useRef<HTMLDivElement>(null);
   const emojiRef = useRef<HTMLDivElement>(null);
   const colorPickerRef = useRef<HTMLDivElement>(null);
+  const pendingImagesRef = useRef<Array<{ id: string; file: File; previewUrl: string }>>([]);
 
   const orgId = typeof currentOrg === 'string' ? currentOrg : (currentOrg as any)?._id;
   const isGroupOwner = String(selectedChat?.admin) === String(user?._id);
@@ -355,14 +366,45 @@ export default function ChatPage() {
 
   const handleSend = async () => {
     const content = editor?.getHTML() || '';
-    // Strip empty tags if it's just <p></p>
-    if (content === '<p></p>' || !content.trim()) return;
+    const isEditorEmpty = content === '<p></p>' || !stripHtml(content).trim();
+    if (!selectedChat) return;
+    if (isEditorEmpty && pendingImages.length === 0) return;
 
     if (editingMsg) {
       await editMessage(editingMsg._id, content);
       setEditingMsg(null);
       editor?.commands.setContent('');
       setInputText('');
+      return;
+    }
+
+    if (pendingImages.length > 0) {
+      setIsSendingMedia(true);
+      const caption = isEditorEmpty ? '' : content;
+      let sentAny = false;
+      for (let i = 0; i < pendingImages.length; i++) {
+        const img = pendingImages[i];
+        const uploaded = await uploadFile(img.file);
+        if (uploaded) {
+          sendMessage(selectedChat._id, i === 0 ? caption : '', 'IMAGE', {
+            mediaUrl: uploaded.url,
+            fileName: uploaded.fileName,
+            fileSize: uploaded.fileSize
+          });
+          sentAny = true;
+        }
+      }
+
+      if (sentAny) {
+        pendingImages.forEach((img) => URL.revokeObjectURL(img.previewUrl));
+        setPendingImages([]);
+        setInputText('');
+        setReplyTo(null);
+        setShowMentionUI('NONE');
+        setMentionSearch('');
+        editor?.commands.setContent('');
+      }
+      setIsSendingMedia(false);
       return;
     }
 
@@ -409,18 +451,57 @@ export default function ChatPage() {
   };
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>, _type: 'IMAGE' | 'VIDEO' | 'FILE') => {
-    const file = e.target.files?.[0];
-    if (!file || !selectedChat) return;
+    const files = e.target.files ? Array.from(e.target.files) : [];
+    if (files.length === 0 || !selectedChat) return;
+
+    if (_type === 'IMAGE') {
+      const imageFiles = files.filter((file) => file.type.startsWith('image/'));
+      if (imageFiles.length === 0) {
+        e.target.value = '';
+        return;
+      }
+
+      const availableSlots = Math.max(0, 6 - pendingImages.length);
+      if (availableSlots === 0) {
+        setError('You can attach up to 6 images at once');
+        e.target.value = '';
+        return;
+      }
+
+      const selectedLimited = imageFiles.slice(0, availableSlots);
+      const tooLarge = selectedLimited.find((file) => file.size > 5 * 1024 * 1024);
+      if (tooLarge) {
+        setError('Each image must be under 5MB');
+        e.target.value = '';
+        return;
+      }
+
+      const newPending = selectedLimited.map((file) => ({
+        id: `${Date.now()}_${Math.random().toString(36).slice(2)}`,
+        file,
+        previewUrl: URL.createObjectURL(file)
+      }));
+      setPendingImages((prev) => [...prev, ...newPending]);
+      if (imageFiles.length > availableSlots) {
+        setError('Only 6 images can be attached at once');
+      } else {
+        setError(null);
+      }
+      e.target.value = '';
+      return;
+    }
+
+    const file = files[0];
     if (file.size > 5 * 1024 * 1024) {
       setError('File exceeds 5MB limit');
+      e.target.value = '';
       return;
     }
     const uploaded = await uploadFile(file);
     if (uploaded) {
-      const msgType = file.type.startsWith('image/') ? 'IMAGE'
-        : file.type.startsWith('video/') ? 'VIDEO'
-          : file.type === 'image/gif' ? 'GIF'
-            : 'FILE';
+      const msgType = file.type.startsWith('video/') ? 'VIDEO'
+        : file.type === 'image/gif' ? 'GIF'
+          : 'FILE';
       sendMessage(selectedChat._id, file.name, msgType, {
         mediaUrl: uploaded.url,
         fileName: uploaded.fileName,
@@ -429,6 +510,24 @@ export default function ChatPage() {
     }
     e.target.value = '';
   };
+
+  const removePendingImage = (id: string) => {
+    setPendingImages((prev) => {
+      const target = prev.find((img) => img.id === id);
+      if (target) URL.revokeObjectURL(target.previewUrl);
+      return prev.filter((img) => img.id !== id);
+    });
+  };
+
+  useEffect(() => {
+    pendingImagesRef.current = pendingImages;
+  }, [pendingImages]);
+
+  useEffect(() => {
+    return () => {
+      pendingImagesRef.current.forEach((img) => URL.revokeObjectURL(img.previewUrl));
+    };
+  }, []);
 
   const startDirectMessage = async (targetUserId: string) => {
     setUserSearch(''); // Clear search immediately for responsive UI
@@ -831,6 +930,11 @@ export default function ChatPage() {
                                         }}
                                       />
                                     )}
+                                    {m.type !== 'TEXT' && !!getMediaCaption(m) && (
+                                      <p className="text-[12px] leading-relaxed whitespace-pre-wrap break-words mt-1">
+                                        {getMediaCaption(m)}
+                                      </p>
+                                    )}
 
                                     <div className={cn(
                                       'absolute top-0 flex items-center gap-0.5 p-1 bg-card border border-main rounded-xl shadow-theme opacity-0 group-hover/msg:opacity-100 transition-all -translate-y-1/2 z-10',
@@ -1082,12 +1186,36 @@ export default function ChatPage() {
                         </div>
                       </div>
 
+                      {pendingImages.length > 0 && (
+                        <div className="px-4 pt-3">
+                          <div className="flex items-center justify-between mb-2">
+                            <p className="text-[10px] text-muted font-black uppercase tracking-widest">
+                              {pendingImages.length} image{pendingImages.length > 1 ? 's' : ''} selected
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-2 overflow-x-auto pb-2 custom-scrollbar">
+                            {pendingImages.map((img) => (
+                              <div key={img.id} className="relative shrink-0">
+                                <img src={img.previewUrl} alt={img.file.name} className="w-16 h-16 rounded-lg object-cover border border-main" />
+                                <button
+                                  onClick={() => removePendingImage(img.id)}
+                                  className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-red-500 text-white flex items-center justify-center shadow-md"
+                                  title="Remove image"
+                                >
+                                  <X className="w-3 h-3" />
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
                       <EditorContent editor={editor} />
                       <div className="px-4 pb-4 flex items-center justify-between">
                         <div className="flex items-center gap-0.5">
                           <div className="relative">
                             <button className="p-2.5 text-muted hover:text-blue-500 rounded-lg transition-all"><ImageIcon className="w-5 h-5" /></button>
-                            <input type="file" className="absolute inset-0 opacity-0 cursor-pointer" accept="image/*,image/gif" onChange={e => handleFileUpload(e, 'IMAGE')} />
+                            <input type="file" multiple className="absolute inset-0 opacity-0 cursor-pointer" accept="image/*,image/gif" onChange={e => handleFileUpload(e, 'IMAGE')} />
                           </div>
                           <div className="relative">
                             <button className="p-2.5 text-muted hover:text-blue-500 rounded-lg transition-all"><Video className="w-5 h-5" /></button>
@@ -1104,7 +1232,7 @@ export default function ChatPage() {
                             }} className="p-2.5 text-muted hover:text-blue-500 rounded-lg transition-all"><AtSign className="w-5 h-5" /></button>
                           )}
                         </div>
-                        <button onClick={handleSend} disabled={!inputText.trim()} className="p-3 bg-blue-500 hover:bg-blue-600 text-white rounded-xl transition-all active:scale-95 disabled:opacity-30 shadow-lg shadow-blue-500/20">
+                        <button onClick={handleSend} disabled={(!inputText.trim() && pendingImages.length === 0) || isSendingMedia} className="p-3 bg-blue-500 hover:bg-blue-600 text-white rounded-xl transition-all active:scale-95 disabled:opacity-30 shadow-lg shadow-blue-500/20">
                           <Send className="w-5 h-5" />
                         </button>
                       </div>
