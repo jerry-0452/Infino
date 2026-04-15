@@ -57,6 +57,13 @@ const playIncomingTone = () => {
   }
 };
 
+const isLikelyEncryptedPayload = (msg: any) => {
+  if (!msg || typeof msg.message !== 'string') return false;
+  if (!msg.iv || typeof msg.iv !== 'string') return false;
+  // Most ciphertext blobs are base64-like and do not contain spaces.
+  return msg.message.length > 16 && !msg.message.includes(' ');
+};
+
 export const useChat = (chatId?: string) => {
   const [messagesMap, setMessagesMap] = useState<Record<string, any[]>>({});
   const messages = chatId ? (messagesMap[chatId] || []) : [];
@@ -81,6 +88,7 @@ export const useChat = (chatId?: string) => {
   const typingDebounceRef = useRef<any>(null);
   const isTypingRef = useRef(false);
   const pendingMessagesRef = useRef<any[]>([]);
+  const rateLimitUntilRef = useRef<number>(0);
   const privateKeyRef = useRef<string | null>(null);
   const publicKeyRef = useRef<string | null>(null);
   const publicKeyCacheRef = useRef<Map<string, string>>(new Map());
@@ -284,6 +292,7 @@ export const useChat = (chatId?: string) => {
   // ─── E2E: Decrypt a single message ────────────────────────
   const decryptMsg = useCallback(async (msg: any): Promise<any> => {
     if (!msg.encrypted || msg._decrypted) return msg;
+    if (!isLikelyEncryptedPayload(msg)) return { ...msg, _decrypted: false };
     
     // Resilient E2E Initialization: Wait up to 15 seconds for keys to load
     // Slow unmasking (PBKDF2) or heavy main-thread load can cause delays.
@@ -324,7 +333,10 @@ export const useChat = (chatId?: string) => {
             plaintext = await decryptMessage(msg.message, msg.iv, myEncKey, privateKeyRef.current);
             decrypted = true;
           } catch (e) {
-            console.error('[E2E-DEBUG] decryptMessage threw error for', msg._id, e);
+            // Ignore malformed payloads quietly to avoid noisy console spam.
+            if ((e as any)?.name !== 'DataError') {
+              console.error('[E2E-DEBUG] decryptMessage failed for', msg._id || msg.tempId, e);
+            }
             // If it's a DataError, it might be due to incorrect key import or malformed ciphertext
             // We'll keep the ciphertext to allow for future retries if it's a transient issue
           }
@@ -1233,6 +1245,7 @@ export const useChat = (chatId?: string) => {
   // ─── Automatic Retry Mechanism (Sequential Delivery) ──────
   const retryPendingMessages = useCallback(async () => {
     if (!socket.connected || !ownerId) return;
+    if (Date.now() < rateLimitUntilRef.current) return;
     
     // 1. Check in-memory pending
     const memoryPending = [...pendingMessagesRef.current];
@@ -1266,18 +1279,25 @@ export const useChat = (chatId?: string) => {
                 await chatDb.updateMessage(msg.tempId, { _id: ack._id, status: 'sent' });
                 pendingMessagesRef.current = pendingMessagesRef.current.filter(p => p.tempId !== msg.tempId);
                 resolve();
+              } else if (ack?.error === 'rate_limited') {
+                // Back off retries to avoid hammering server and repeated rate-limit banners.
+                rateLimitUntilRef.current = Date.now() + 15000;
+                setError('Rate limit exceeded. Please wait.');
+                reject('rate_limited');
               } else {
                 reject(ack?.error || 'Failed to send');
               }
             });
           });
         } catch (err) {
-          console.error('[Queue] Stop sequence due to error:', err);
+          if (err !== 'rate_limited') {
+            console.error('[Queue] Stop sequence due to error:', err);
+          }
           break; // Stop processing further messages to maintain order
         }
       }
     }
-  }, [socket.connected, ownerId, updateChatMessages]);
+  }, [socket.connected, ownerId, updateChatMessages, setError]);
 
   useEffect(() => {
     if (socket.connected) {
