@@ -25,6 +25,7 @@ import {
   AlertCircle,
   Send,
   CheckCheck,
+  Phone,
   Copy,
   Download,
   Edit2,
@@ -52,6 +53,7 @@ import { cn } from '../utils/cn';
 import api from '../services/api';
 import { CreateChatModal } from '../modules/chat/CreateChatModal';
 import { Sidebar as MainSidebar } from '../modules/dashboard/Sidebar';
+import { useCallStore } from '../store/callStore';
 
 const resolveAvatar = (url?: string, seed?: string) => {
   if (!url) {
@@ -85,6 +87,7 @@ export default function ChatPage() {
   const { isAdmin: isOrgAdmin, canModify } = usePermissions();
   const { addToast } = useToastStore();
   const [selectedChat, setSelectedChat] = useState<any>(null);
+  const { ongoingByChat } = useCallStore();
   const [isCreateModalOpen, setCreateModalOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<'All' | 'Direct' | 'Groups'>('All');
   const [isProjectDropdownOpen, setProjectDropdownOpen] = useState(false);
@@ -249,6 +252,7 @@ export default function ChatPage() {
   const orgId = typeof currentOrg === 'string' ? currentOrg : (currentOrg as any)?._id;
   const isGroupOwner = String(selectedChat?.admin) === String(user?._id);
   const canManageGroup = isOrgAdmin || isGroupOwner;
+  const ongoingCallForSelectedChat = selectedChat?._id ? ongoingByChat[String(selectedChat._id)] : null;
 
   useEffect(() => {
     if (orgId) {
@@ -797,6 +801,32 @@ export default function ChatPage() {
                   </div>
                 </div>
                 <div className="flex items-center gap-3">
+                  <button
+                    onClick={() =>
+                      selectedChat?._id &&
+                      window.dispatchEvent(
+                        new CustomEvent('infino:start-call', {
+                          detail: { chatId: selectedChat._id, mode: 'audio' }
+                        })
+                      )
+                    }
+                    className="flex items-center gap-2 px-4 h-[40px] bg-secondary hover:bg-white/5 border border-main rounded-xl text-[10px] font-black uppercase text-main transition-all active:scale-95"
+                  >
+                    <Phone className="w-4 h-4 text-emerald-500" /> Voice
+                  </button>
+                  <button
+                    onClick={() =>
+                      selectedChat?._id &&
+                      window.dispatchEvent(
+                        new CustomEvent('infino:start-call', {
+                          detail: { chatId: selectedChat._id, mode: 'video' }
+                        })
+                      )
+                    }
+                    className="flex items-center gap-2 px-4 h-[40px] bg-secondary hover:bg-white/5 border border-main rounded-xl text-[10px] font-black uppercase text-main transition-all active:scale-95"
+                  >
+                    <Video className="w-4 h-4 text-blue-500" /> Video
+                  </button>
                   {selectedChat?.type === 'GROUP' && (
                     <button onClick={() => setShowGroupInfo(!showGroupInfo)} className="flex items-center gap-2 px-5 h-[40px] bg-secondary hover:bg-white/5 border border-main rounded-xl text-[10px] font-black uppercase text-main transition-all active:scale-95">
                       <UsersIcon className="w-4 h-4 text-blue-500" /> Info
@@ -807,6 +837,30 @@ export default function ChatPage() {
                   </button>
                 </div>
               </div>
+
+              {ongoingCallForSelectedChat?.active && (
+                <div className="mx-8 mt-3 px-5 py-2.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 flex items-center justify-between">
+                  <p className="text-[11px] font-black uppercase tracking-[0.15em] text-emerald-400">
+                    Ongoing {ongoingCallForSelectedChat.mode || 'video'} call
+                  </p>
+                  <button
+                    onClick={() =>
+                      window.dispatchEvent(
+                        new CustomEvent('infino:join-call', {
+                          detail: {
+                            chatId: selectedChat._id,
+                            callId: ongoingCallForSelectedChat.callId,
+                            mode: ongoingCallForSelectedChat.mode
+                          }
+                        })
+                      )
+                    }
+                    className="px-4 h-8 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-white text-[10px] font-black uppercase tracking-widest"
+                  >
+                    Join now
+                  </button>
+                </div>
+              )}
 
               {/* Error Banner */}
               {error && (

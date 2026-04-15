@@ -1,0 +1,170 @@
+import { Mic, MicOff, Phone, PhoneOff, Video, VideoOff, Minimize2, Maximize2 } from 'lucide-react';
+import { useAuthStore } from '../../store/authStore';
+import { useChatStore } from '../../store/chatStore';
+import { useMemo } from 'react';
+import { useCallStore } from '../../store/callStore';
+
+const resolveName = (chat: any, userId?: string) => {
+  if (!chat) return 'Call';
+  if (chat.type === 'GROUP') return chat.name || 'Group call';
+  const other = (chat.members || []).find((m: any) => String(m._id || m) !== String(userId || ''));
+  if (other?.firstName) return `${other.firstName} ${other.lastName}`;
+  return 'Direct call';
+};
+
+export const FloatingCallBar = () => {
+  const { user } = useAuthStore();
+  const { chats } = useChatStore();
+  const {
+    stage,
+    callId,
+    chatId,
+    incoming,
+    mode,
+    localStream,
+    remoteStreams,
+    speakerScores,
+    participants,
+    isMuted,
+    isCameraOff,
+    minimized,
+    setMinimized
+  } = useCallStore();
+
+  const activeChat = useMemo(() => chats.find((c: any) => String(c._id) === String(chatId)), [chats, chatId]);
+  const title = resolveName(activeChat, user?._id);
+  const remoteCount = Object.keys(remoteStreams).length;
+  const sortedRemoteStreams = useMemo(
+    () =>
+      Object.entries(remoteStreams).sort(
+        ([aUserId], [bUserId]) => (speakerScores[bUserId] || 0) - (speakerScores[aUserId] || 0)
+      ),
+    [remoteStreams, speakerScores]
+  );
+  const topSpeakerId = useMemo(() => {
+    const ranked = [
+      { id: String(user?._id || 'local'), score: speakerScores[String(user?._id || 'local')] || 0 },
+      ...Object.keys(remoteStreams).map((uid) => ({ id: uid, score: speakerScores[uid] || 0 }))
+    ].sort((a, b) => b.score - a.score);
+    return ranked[0]?.score > 25 ? ranked[0]?.id : null;
+  }, [speakerScores, remoteStreams, user?._id]);
+
+  if (stage === 'idle' && !incoming) return null;
+
+  return (
+    <>
+      {incoming && (
+        <div className="fixed inset-0 z-[120] bg-black/45 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-md rounded-3xl border border-white/20 bg-white/10 dark:bg-slate-900/35 backdrop-blur-2xl shadow-2xl p-6 text-white">
+            <p className="text-xs uppercase tracking-[0.25em] text-white/70 font-black">Incoming {incoming.mode} call</p>
+            <h3 className="mt-2 text-xl font-black">Infino Call Request</h3>
+            <p className="text-sm text-white/90 mt-1 font-semibold">{incoming.callerName || incoming.callerId}</p>
+            <p className="text-xs text-white/70 mt-1">wants to connect on {incoming.mode} call</p>
+            <div className="mt-6 flex items-center justify-end gap-3">
+              <button onClick={() => window.dispatchEvent(new CustomEvent('infino:decline-call'))} className="px-4 py-2 rounded-xl bg-slate-700/60 hover:bg-slate-600/60 text-sm font-bold">
+                Ignore
+              </button>
+              <button onClick={() => window.dispatchEvent(new CustomEvent('infino:decline-call'))} className="px-4 py-2 rounded-xl bg-red-500 hover:bg-red-600 text-sm font-bold">
+                Decline
+              </button>
+              <button onClick={() => window.dispatchEvent(new CustomEvent('infino:accept-call'))} className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-sm font-bold">
+                Accept
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div className="fixed z-[110] bottom-4 left-[90px] max-w-[90vw]">
+        <div className="rounded-2xl border border-white/20 bg-white/10 dark:bg-slate-900/40 backdrop-blur-2xl shadow-[0_20px_50px_rgba(0,0,0,0.35)] text-white">
+          <div className="px-4 py-3 flex items-center gap-3 min-w-[320px]">
+            <button
+              onClick={() => setMinimized(!minimized)}
+              className="p-2 rounded-lg hover:bg-white/10 transition-colors"
+              title={minimized ? 'Expand' : 'Minimize'}
+            >
+              {minimized ? <Maximize2 className="w-4 h-4" /> : <Minimize2 className="w-4 h-4" />}
+            </button>
+            <div className="flex-1 min-w-0">
+              <p className="text-[11px] uppercase tracking-[0.2em] font-black text-white/70">
+                {stage === 'outgoing' ? 'Calling...' : stage === 'active' ? 'In call' : 'Call'}
+              </p>
+              <p className="text-sm font-black truncate">{title}</p>
+              <p className="text-[11px] text-white/70">
+                {mode === 'video' ? 'Video' : 'Voice'} · {Math.max(participants.length, remoteCount + 1)} participant(s)
+              </p>
+              {topSpeakerId && (
+                <p className="text-[10px] text-emerald-300 font-bold uppercase tracking-wide mt-1">Active speaker detected</p>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2">
+              {!minimized && (
+                <>
+                  <button
+                    onClick={() => window.dispatchEvent(new CustomEvent('infino:toggle-mute'))}
+                    className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center"
+                    title={isMuted ? 'Unmute' : 'Mute'}
+                  >
+                    {isMuted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+                  </button>
+                  <button
+                    onClick={() => window.dispatchEvent(new CustomEvent('infino:toggle-camera'))}
+                    className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center"
+                    title={isCameraOff ? 'Camera on' : 'Camera off'}
+                    disabled={mode !== 'video'}
+                  >
+                    {isCameraOff || mode !== 'video' ? <VideoOff className="w-4 h-4" /> : <Video className="w-4 h-4" />}
+                  </button>
+                </>
+              )}
+              <button
+                onClick={() => window.dispatchEvent(new CustomEvent('infino:end-call'))}
+                className="w-10 h-10 rounded-full bg-red-500 hover:bg-red-600 flex items-center justify-center"
+                title="End call"
+              >
+                <PhoneOff className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+
+          {!minimized && stage === 'active' && (
+            <div className="px-4 pb-4 grid grid-cols-2 gap-2">
+              <video
+                autoPlay
+                muted
+                playsInline
+                ref={(el) => {
+                  if (el && localStream && el.srcObject !== localStream) el.srcObject = localStream;
+                }}
+                className={`w-full h-24 rounded-xl bg-black/40 object-cover border ${topSpeakerId === String(user?._id || 'local') ? 'border-emerald-400 shadow-[0_0_0_1px_rgba(16,185,129,0.5)]' : 'border-white/10'}`}
+              />
+              {sortedRemoteStreams
+                .slice(0, 3)
+                .map(([uid, stream]) => (
+                  <video
+                    key={uid}
+                    autoPlay
+                    playsInline
+                    ref={(el) => {
+                      if (el && stream && el.srcObject !== stream) el.srcObject = stream;
+                    }}
+                    className={`w-full h-24 rounded-xl bg-black/40 object-cover border ${topSpeakerId === uid ? 'border-emerald-400 shadow-[0_0_0_1px_rgba(16,185,129,0.5)]' : 'border-white/10'}`}
+                  />
+                ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {stage === 'outgoing' && callId && (
+        <div className="fixed bottom-24 left-[100px] z-[109]">
+          <div className="px-3 py-1.5 rounded-full bg-emerald-500/90 text-white text-xs font-black tracking-wide flex items-center gap-2 shadow-lg">
+            <Phone className="w-3 h-3" /> Dialing...
+          </div>
+        </div>
+      )}
+    </>
+  );
+};
+

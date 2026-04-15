@@ -27,6 +27,27 @@ const MAX_WORDS = 5000;
 // ─── FIX #14: Track userId→userName for typing cleanup ─────────
 const userNameMap = new Map<string, string>();
 
+type CallMode = 'audio' | 'video';
+type ActiveCall = {
+  callId: string;
+  chatId: string;
+  orgId: string;
+  mode: CallMode;
+  initiatorId: string;
+  participants: Set<string>;
+  invitedMembers: string[];
+  noResponseMembers: Set<string>;
+  callerName: string;
+  createdAt: number;
+  expiresAt: number;
+  ended: boolean;
+};
+
+const activeCalls = new Map<string, ActiveCall>();
+const activeCallByChat = new Map<string, string>();
+const CALL_RING_TIMEOUT_MS = 45000;
+const generateCallId = () => `call_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+
 // ─── Helper: refresh member cache with TTL ──────────────────────
 const refreshChatMembers = async (chatId: string) => {
   try {
@@ -58,6 +79,45 @@ const isMemberFromDb = async (chatId: string, userId: string): Promise<boolean> 
     return chat.members.some((m: any) => String(m) === String(userId));
   } catch {
     return false;
+  }
+};
+
+const getChatMetaForCall = async (chatId: string) => {
+  const chat = await Chat.findById(chatId).select('members organizationId');
+  if (!chat) return null;
+  return {
+    members: chat.members.map((m: any) => String(m)),
+    orgId: String(chat.organizationId)
+  };
+};
+
+const logMissedCall = async (
+  chatId: string,
+  receiverIds: string[],
+  mode: CallMode,
+  initiatorName: string
+) => {
+  try {
+    const callLabel = mode === 'audio' ? 'voice' : 'video';
+    const targetUsers = await User.find({ _id: { $in: receiverIds } }).select('firstName lastName');
+    const targetName = targetUsers.map((u: any) => `${u.firstName} ${u.lastName}`.trim()).filter(Boolean).join(', ');
+    await Message.create({
+      chatId,
+      senderId: 'SYSTEM',
+      senderName: 'Infino System',
+      message: targetName
+        ? `Missed ${callLabel} call from ${initiatorName} (${targetName})`
+        : `Missed ${callLabel} call from ${initiatorName}`,
+      type: 'TEXT',
+      isEdited: false,
+      isDeleted: false,
+      deletedFor: [],
+      readBy: [],
+      encrypted: false
+    });
+    io.to(`chat:${chatId}`).emit('chat:members_changed', { chatId, reason: 'missed_call_logged', receiverIds });
+  } catch (err) {
+    console.error('[RTC] Failed to log missed call:', err);
   }
 };
 
@@ -652,9 +712,252 @@ export const initSocket = (server: HttpServer) => {
       io.to(`chat:${payload.chatId}`).emit('chat:members_changed', { chatId: payload.chatId });
     });
 
+    socket.on('call:start', async (payload: { chatId: string; mode?: CallMode }) => {
+      if (!currentUserId) {
+        socket.emit('call:error', { message: 'Authentication required.' });
+        return;
+      }
+      const chatId = String(payload?.chatId || '');
+      if (!chatId) {
+        socket.emit('call:error', { message: 'chatId is required.' });
+        return;
+      }
+
+      const chatMeta = await getChatMetaForCall(chatId);
+      if (!chatMeta || !chatMeta.members.includes(currentUserId)) {
+        socket.emit('call:error', { message: 'Access denied for this chat call.' });
+        return;
+      }
+
+      const existingCallId = activeCallByChat.get(chatId);
+      if (existingCallId) {
+        const existingCall = activeCalls.get(existingCallId);
+        if (existingCall && !existingCall.ended && existingCall.expiresAt > Date.now()) {
+          socket.emit('call:already_ongoing', {
+            callId: existingCall.callId,
+            chatId,
+            mode: existingCall.mode,
+            participants: Array.from(existingCall.participants),
+            invitedMembers: existingCall.invitedMembers
+          });
+          return;
+        }
+      }
+
+      const callId = generateCallId();
+      const mode: CallMode = payload?.mode === 'audio' ? 'audio' : 'video';
+      const callerName = currentUserName || 'Unknown User';
+      const invitedMembers = chatMeta.members.filter((id) => id !== currentUserId);
+      const activeCall: ActiveCall = {
+        callId,
+        chatId,
+        orgId: chatMeta.orgId,
+        mode,
+        initiatorId: currentUserId,
+        participants: new Set([currentUserId]),
+        invitedMembers,
+        noResponseMembers: new Set(invitedMembers),
+        callerName,
+        createdAt: Date.now(),
+        expiresAt: Date.now() + CALL_RING_TIMEOUT_MS,
+        ended: false
+      };
+      activeCalls.set(callId, activeCall);
+      activeCallByChat.set(chatId, callId);
+
+      socket.join(`call:${callId}`);
+      socket.emit('call:started', {
+        callId,
+        chatId,
+        mode,
+        participants: Array.from(activeCall.participants),
+        invitedMembers,
+        offlineMembers: invitedMembers.filter((id) => !activeUserSockets.has(id))
+      });
+      io.to(`chat:${chatId}`).emit('call:ongoing', { chatId, callId, mode, active: true });
+
+      invitedMembers.forEach((memberId) => {
+        io.to(memberId).emit('call:incoming', {
+          callId,
+          chatId,
+          orgId: chatMeta.orgId,
+          mode,
+          callerId: currentUserId,
+          callerName,
+          expiresAt: activeCall.expiresAt
+        });
+      });
+
+      setTimeout(async () => {
+        const staleCall = activeCalls.get(callId);
+        if (!staleCall || staleCall.ended) return;
+
+        if (staleCall.participants.size <= 1) {
+          staleCall.ended = true;
+          activeCalls.delete(callId);
+          activeCallByChat.delete(staleCall.chatId);
+          io.to(staleCall.initiatorId).emit('call:ended', { callId, chatId: staleCall.chatId, reason: 'no_answer' });
+          io.to(`chat:${staleCall.chatId}`).emit('call:ongoing', { chatId: staleCall.chatId, callId, active: false });
+          const unansweredMembers = Array.from(staleCall.noResponseMembers);
+          if (unansweredMembers.length > 0) {
+            await logMissedCall(staleCall.chatId, unansweredMembers, staleCall.mode, staleCall.callerName);
+          }
+        }
+      }, CALL_RING_TIMEOUT_MS + 500);
+    });
+
+    socket.on('call:accept', async (payload: { callId: string }) => {
+      if (!currentUserId) return;
+      const callId = String(payload?.callId || '');
+      const call = activeCalls.get(callId);
+      if (!call || call.ended) {
+        socket.emit('call:error', { message: 'Call not found or ended.' });
+        return;
+      }
+      if (call.expiresAt < Date.now()) {
+        socket.emit('call:error', { message: 'Call request expired.' });
+        return;
+      }
+      if (!call.invitedMembers.includes(currentUserId) && call.initiatorId !== currentUserId) {
+        socket.emit('call:error', { message: 'You are not invited to this call.' });
+        return;
+      }
+
+      call.participants.add(currentUserId);
+      call.noResponseMembers.delete(currentUserId);
+      socket.join(`call:${callId}`);
+      socket.emit('call:joined', {
+        callId,
+        chatId: call.chatId,
+        mode: call.mode,
+        participants: Array.from(call.participants)
+      });
+      socket.to(`call:${callId}`).emit('call:participant_joined', {
+        callId,
+        chatId: call.chatId,
+        userId: currentUserId
+      });
+      io.to(`chat:${call.chatId}`).emit('call:ongoing', { chatId: call.chatId, callId, mode: call.mode, active: true });
+    });
+
+    socket.on('call:decline', (payload: { callId: string; reason?: string }) => {
+      if (!currentUserId) return;
+      const callId = String(payload?.callId || '');
+      const call = activeCalls.get(callId);
+      if (!call || call.ended) return;
+      if (!call.invitedMembers.includes(currentUserId)) return;
+      call.noResponseMembers.delete(currentUserId);
+
+      io.to(call.initiatorId).emit('call:declined', {
+        callId,
+        chatId: call.chatId,
+        userId: currentUserId,
+        userName: currentUserName || 'Unknown User',
+        reason: payload?.reason || 'declined'
+      });
+    });
+
+    socket.on('call:leave', (payload: { callId: string }) => {
+      if (!currentUserId) return;
+      const callId = String(payload?.callId || '');
+      const call = activeCalls.get(callId);
+      if (!call || call.ended) return;
+
+      call.participants.delete(currentUserId);
+      socket.leave(`call:${callId}`);
+      io.to(`call:${callId}`).emit('call:participant_left', {
+        callId,
+        chatId: call.chatId,
+        userId: currentUserId
+      });
+
+      if (call.participants.size === 0) {
+        call.ended = true;
+        activeCalls.delete(callId);
+        activeCallByChat.delete(call.chatId);
+        io.to(`chat:${call.chatId}`).emit('call:ongoing', { chatId: call.chatId, callId, active: false });
+      }
+    });
+
+    socket.on('call:end', (payload: { callId: string; chatId?: string }) => {
+      if (!currentUserId) return;
+      const callId = String(payload?.callId || '');
+      const call = activeCalls.get(callId);
+      if (!call || call.ended) return;
+      if (!call.participants.has(currentUserId) && call.initiatorId !== currentUserId) return;
+
+      call.ended = true;
+      activeCalls.delete(callId);
+      activeCallByChat.delete(call.chatId);
+      io.to(`call:${callId}`).emit('call:ended', {
+        callId,
+        chatId: call.chatId,
+        endedBy: currentUserId
+      });
+      io.to(`chat:${call.chatId}`).emit('call:ongoing', { chatId: call.chatId, callId, active: false });
+    });
+
+    socket.on('webrtc:offer', (payload: { callId: string; targetUserId: string; sdp: any }) => {
+      if (!currentUserId) return;
+      const call = activeCalls.get(String(payload?.callId || ''));
+      if (!call || call.ended) return;
+      if (!call.participants.has(currentUserId)) return;
+      if (!call.participants.has(String(payload?.targetUserId || ''))) return;
+      io.to(String(payload.targetUserId)).emit('webrtc:offer', {
+        callId: call.callId,
+        chatId: call.chatId,
+        fromUserId: currentUserId,
+        sdp: payload.sdp
+      });
+    });
+
+    socket.on('webrtc:answer', (payload: { callId: string; targetUserId: string; sdp: any }) => {
+      if (!currentUserId) return;
+      const call = activeCalls.get(String(payload?.callId || ''));
+      if (!call || call.ended) return;
+      if (!call.participants.has(currentUserId)) return;
+      if (!call.participants.has(String(payload?.targetUserId || ''))) return;
+      io.to(String(payload.targetUserId)).emit('webrtc:answer', {
+        callId: call.callId,
+        chatId: call.chatId,
+        fromUserId: currentUserId,
+        sdp: payload.sdp
+      });
+    });
+
+    socket.on('webrtc:ice-candidate', (payload: { callId: string; targetUserId: string; candidate: any }) => {
+      if (!currentUserId) return;
+      const call = activeCalls.get(String(payload?.callId || ''));
+      if (!call || call.ended) return;
+      if (!call.participants.has(currentUserId)) return;
+      if (!call.participants.has(String(payload?.targetUserId || ''))) return;
+      io.to(String(payload.targetUserId)).emit('webrtc:ice-candidate', {
+        callId: call.callId,
+        chatId: call.chatId,
+        fromUserId: currentUserId,
+        candidate: payload.candidate
+      });
+    });
+
     // ─── FIX #14: Disconnect — full cleanup ─────────────────
     socket.on('disconnect', async () => {
       if (currentUserId) {
+        activeCalls.forEach((call, callId) => {
+          if (call.ended || !call.participants.has(currentUserId!)) return;
+          call.participants.delete(currentUserId!);
+          io.to(`call:${callId}`).emit('call:participant_left', {
+            callId,
+            chatId: call.chatId,
+            userId: currentUserId
+          });
+          if (call.participants.size === 0) {
+            call.ended = true;
+            activeCalls.delete(callId);
+            activeCallByChat.delete(call.chatId);
+            io.to(`chat:${call.chatId}`).emit('call:ongoing', { chatId: call.chatId, callId, active: false });
+          }
+        });
+
         // Only remove from active sockets if this is still the active socket
         if (activeUserSockets.get(currentUserId) === socket.id) {
           activeUserSockets.delete(currentUserId);

@@ -86,6 +86,8 @@ import { NotificationContainer } from './components/common/NotificationToast';
 import { useNotificationSocket } from './hooks/useNotificationSocket';
 import { useToastStore } from './store/toastStore';
 import { useMetadataStore } from './store/metadataStore';
+import { useRtcCall } from './hooks/useRtcCall';
+import { FloatingCallBar } from './components/call/FloatingCallBar';
 
 export default function App() {
   const { loading, token, currentOrg, setOrg } = useAuthStore();
@@ -93,6 +95,7 @@ export default function App() {
   const { fetchMembers, fetchMetadata } = useMetadataStore();
   const { toasts: notificationToasts, removeToast: removeNotificationToast } = useNotificationSocket();
   const { toasts: appToasts, removeToast: removeAppToast } = useToastStore();
+  useRtcCall();
 
   // Combine notification toasts and app toasts
   const allToasts = [...notificationToasts, ...appToasts.map(t => ({ ...t, type: t.type }))];
@@ -157,6 +160,7 @@ export default function App() {
             onClose={() => setTicketModal(false)}
           />
           <NotificationContainer toasts={allToasts} removeToast={handleRemoveToast} />
+          <FloatingCallBar />
         </>
       )}
     </HashRouter>
