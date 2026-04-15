@@ -253,6 +253,11 @@ export default function ChatPage() {
   const isGroupOwner = String(selectedChat?.admin) === String(user?._id);
   const canManageGroup = isOrgAdmin || isGroupOwner;
   const ongoingCallForSelectedChat = selectedChat?._id ? ongoingByChat[String(selectedChat._id)] : null;
+  const shouldShowJoinNowBanner = !!(
+    ongoingCallForSelectedChat?.active &&
+    ongoingCallForSelectedChat?.initiatorId &&
+    String(ongoingCallForSelectedChat.initiatorId) !== String(user?._id)
+  );
 
   useEffect(() => {
     if (orgId) {
@@ -838,7 +843,7 @@ export default function ChatPage() {
                 </div>
               </div>
 
-              {ongoingCallForSelectedChat?.active && (
+              {shouldShowJoinNowBanner && (
                 <div className="mx-8 mt-3 px-5 py-2.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 flex items-center justify-between">
                   <p className="text-[11px] font-black uppercase tracking-[0.15em] text-emerald-400">
                     Ongoing {ongoingCallForSelectedChat.mode || 'video'} call

@@ -24,8 +24,9 @@ interface CallStoreState {
   isMuted: boolean;
   isCameraOff: boolean;
   minimized: boolean;
-  ongoingByChat: Record<string, { callId: string; mode?: CallMode; active: boolean }>;
+  ongoingByChat: Record<string, { callId: string; mode?: CallMode; active: boolean; initiatorId?: string }>;
   speakerScores: Record<string, number>;
+  cameraStateByUser: Record<string, boolean>;
   setIncoming: (incoming: IncomingCall | null) => void;
   startOutgoing: (payload: { callId: string; chatId: string; mode: CallMode; participants?: string[] }) => void;
   activateCall: (payload: { callId: string; chatId: string; mode: CallMode; participants?: string[] }) => void;
@@ -36,9 +37,11 @@ interface CallStoreState {
   setMuted: (muted: boolean) => void;
   setCameraOff: (off: boolean) => void;
   setMinimized: (minimized: boolean) => void;
-  setOngoingForChat: (chatId: string, payload: { callId: string; mode?: CallMode; active: boolean }) => void;
+  setOngoingForChat: (chatId: string, payload: { callId: string; mode?: CallMode; active: boolean; initiatorId?: string }) => void;
   setSpeakerScore: (userId: string, score: number) => void;
   clearSpeakerScores: () => void;
+  setCameraState: (userId: string, isCameraOn: boolean) => void;
+  clearCameraState: () => void;
   resetCall: () => void;
 }
 
@@ -55,7 +58,8 @@ const initialState = {
   isCameraOff: false,
   minimized: false,
   ongoingByChat: {},
-  speakerScores: {}
+  speakerScores: {},
+  cameraStateByUser: {}
 };
 
 export const useCallStore = create<CallStoreState>((set, get) => ({
@@ -107,6 +111,14 @@ export const useCallStore = create<CallStoreState>((set, get) => ({
       }
     })),
   clearSpeakerScores: () => set({ speakerScores: {} }),
+  setCameraState: (userId, isCameraOn) =>
+    set((state) => ({
+      cameraStateByUser: {
+        ...state.cameraStateByUser,
+        [userId]: isCameraOn
+      }
+    })),
+  clearCameraState: () => set({ cameraStateByUser: {} }),
   resetCall: () => {
     const current = get();
     current.localStream?.getTracks().forEach((track) => track.stop());
@@ -116,7 +128,8 @@ export const useCallStore = create<CallStoreState>((set, get) => ({
     set({
       ...initialState,
       ongoingByChat: current.ongoingByChat,
-      speakerScores: {}
+      speakerScores: {},
+      cameraStateByUser: {}
     });
   }
 }));

@@ -1,7 +1,7 @@
-import { Mic, MicOff, Phone, PhoneOff, Video, VideoOff, Minimize2, Maximize2 } from 'lucide-react';
+import { Mic, MicOff, Phone, PhoneOff, Video, VideoOff, Minimize2, Maximize2, Expand } from 'lucide-react';
 import { useAuthStore } from '../../store/authStore';
 import { useChatStore } from '../../store/chatStore';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useCallStore } from '../../store/callStore';
 
 const resolveName = (chat: any, userId?: string) => {
@@ -12,7 +12,26 @@ const resolveName = (chat: any, userId?: string) => {
   return 'Direct call';
 };
 
+const resolveMember = (chat: any, userId: string) => {
+  if (!chat?.members) return null;
+  return chat.members.find((m: any) => String(m._id || m) === String(userId));
+};
+
+const memberDisplayName = (chat: any, userId: string) => {
+  const member = resolveMember(chat, userId);
+  if (member?.firstName) return `${member.firstName} ${member.lastName || ''}`.trim();
+  return 'Participant';
+};
+
+const memberAvatar = (chat: any, userId: string) => {
+  const member = resolveMember(chat, userId);
+  if (member?.avatarUrl) return member.avatarUrl;
+  const seed = member?.firstName || userId || 'U';
+  return `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(seed)}`;
+};
+
 export const FloatingCallBar = () => {
+  const [isFullscreenOpen, setFullscreenOpen] = useState(false);
   const { user } = useAuthStore();
   const { chats } = useChatStore();
   const {
@@ -24,6 +43,7 @@ export const FloatingCallBar = () => {
     localStream,
     remoteStreams,
     speakerScores,
+    cameraStateByUser,
     participants,
     isMuted,
     isCameraOff,
@@ -108,14 +128,24 @@ export const FloatingCallBar = () => {
                   >
                     {isMuted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
                   </button>
-                  <button
-                    onClick={() => window.dispatchEvent(new CustomEvent('infino:toggle-camera'))}
-                    className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center"
-                    title={isCameraOff ? 'Camera on' : 'Camera off'}
-                    disabled={mode !== 'video'}
-                  >
-                    {isCameraOff || mode !== 'video' ? <VideoOff className="w-4 h-4" /> : <Video className="w-4 h-4" />}
-                  </button>
+                  {mode === 'video' && (
+                    <>
+                      <button
+                        onClick={() => window.dispatchEvent(new CustomEvent('infino:toggle-camera'))}
+                        className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center"
+                        title={isCameraOff ? 'Camera on' : 'Camera off'}
+                      >
+                        {isCameraOff ? <VideoOff className="w-4 h-4" /> : <Video className="w-4 h-4" />}
+                      </button>
+                      <button
+                        onClick={() => setFullscreenOpen(true)}
+                        className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center"
+                        title="Open fullscreen call"
+                      >
+                        <Expand className="w-4 h-4" />
+                      </button>
+                    </>
+                  )}
                 </>
               )}
               <button
@@ -133,15 +163,30 @@ export const FloatingCallBar = () => {
               <div className="relative aspect-video rounded-2xl bg-black/60 overflow-hidden border border-white/10 shadow-2xl">
                 {/* ─── MAIN VIEW (First Remote Participant) ─── */}
                 {sortedRemoteStreams.length > 0 ? (
-                  <video
-                    autoPlay
-                    playsInline
-                    ref={(el) => {
-                      const [, stream] = sortedRemoteStreams[0];
-                      if (el && stream && el.srcObject !== stream) el.srcObject = stream;
-                    }}
-                    className="w-full h-full object-cover"
-                  />
+                  (() => {
+                    const [mainRemoteUserId, mainRemoteStream] = sortedRemoteStreams[0];
+                    const mainCameraOn = cameraStateByUser[mainRemoteUserId] !== false;
+                    if (!mainCameraOn) {
+                      return (
+                        <div className="w-full h-full flex items-center justify-center bg-slate-900">
+                          <div className="flex flex-col items-center gap-3">
+                            <img src={memberAvatar(activeChat, mainRemoteUserId)} alt="" className="w-24 h-24 rounded-full border border-white/20" />
+                            <p className="text-white/90 text-sm font-bold">{memberDisplayName(activeChat, mainRemoteUserId)}</p>
+                          </div>
+                        </div>
+                      );
+                    }
+                    return (
+                      <video
+                        autoPlay
+                        playsInline
+                        ref={(el) => {
+                          if (el && mainRemoteStream && el.srcObject !== mainRemoteStream) el.srcObject = mainRemoteStream;
+                        }}
+                        className="w-full h-full object-cover"
+                      />
+                    );
+                  })()
                 ) : (
                   <div className="w-full h-full flex items-center justify-center">
                     <div className="flex flex-col items-center gap-3">
@@ -165,8 +210,9 @@ export const FloatingCallBar = () => {
                     className={`w-full h-full object-cover ${isCameraOff ? 'hidden' : ''}`}
                   />
                   {isCameraOff && (
-                    <div className="w-full h-full flex items-center justify-center bg-slate-800">
-                      <VideoOff className="w-4 h-4 text-white/30" />
+                    <div className="w-full h-full flex flex-col items-center justify-center bg-slate-800">
+                      <img src={memberAvatar(activeChat, String(user?._id || 'local'))} alt="" className="w-8 h-8 rounded-full mb-1 border border-white/20" />
+                      <VideoOff className="w-4 h-4 text-white/40" />
                     </div>
                   )}
                   {topSpeakerId === String(user?._id || 'local') && (
@@ -185,14 +231,20 @@ export const FloatingCallBar = () => {
                 <div className="mt-2 flex gap-2 overflow-x-auto pb-1 custom-scrollbar">
                   {sortedRemoteStreams.slice(1).map(([uid, stream]) => (
                     <div key={uid} className="relative w-24 h-16 shrink-0 rounded-lg bg-black/40 border border-white/10 overflow-hidden">
-                      <video
-                        autoPlay
-                        playsInline
-                        ref={(el) => {
-                          if (el && stream && el.srcObject !== stream) el.srcObject = stream;
-                        }}
-                        className="w-full h-full object-cover"
-                      />
+                      {cameraStateByUser[uid] === false ? (
+                        <div className="w-full h-full bg-slate-900 flex items-center justify-center">
+                          <img src={memberAvatar(activeChat, uid)} alt="" className="w-8 h-8 rounded-full border border-white/20" />
+                        </div>
+                      ) : (
+                        <video
+                          autoPlay
+                          playsInline
+                          ref={(el) => {
+                            if (el && stream && el.srcObject !== stream) el.srcObject = stream;
+                          }}
+                          className="w-full h-full object-cover"
+                        />
+                      )}
                       {topSpeakerId === uid && (
                         <div className="absolute inset-0 border-2 border-emerald-400 pointer-events-none rounded-lg" />
                       )}
@@ -209,6 +261,90 @@ export const FloatingCallBar = () => {
         <div className="fixed bottom-24 left-[100px] z-[109]">
           <div className="px-3 py-1.5 rounded-full bg-emerald-500/90 text-white text-xs font-black tracking-wide flex items-center gap-2 shadow-lg">
             <Phone className="w-3 h-3" /> Dialing...
+          </div>
+        </div>
+      )}
+
+      {isFullscreenOpen && mode === 'video' && stage === 'active' && (
+        <div className="fixed inset-0 z-[130] bg-black/90 backdrop-blur-sm p-6">
+          <div className="h-full w-full rounded-3xl border border-white/10 bg-black/40 relative overflow-hidden">
+            <button
+              onClick={() => setFullscreenOpen(false)}
+              className="absolute top-4 right-4 z-20 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-bold"
+            >
+              Exit full screen
+            </button>
+
+            {sortedRemoteStreams.length > 0 ? (
+              (() => {
+                const [mainRemoteUserId, mainRemoteStream] = sortedRemoteStreams[0];
+                if (cameraStateByUser[mainRemoteUserId] === false) {
+                  return (
+                    <div className="w-full h-full flex items-center justify-center bg-slate-900">
+                      <div className="flex flex-col items-center gap-3">
+                        <img src={memberAvatar(activeChat, mainRemoteUserId)} alt="" className="w-28 h-28 rounded-full border border-white/20" />
+                        <p className="text-white/90 text-base font-bold">{memberDisplayName(activeChat, mainRemoteUserId)}</p>
+                      </div>
+                    </div>
+                  );
+                }
+                return (
+                  <video
+                    autoPlay
+                    playsInline
+                    ref={(el) => {
+                      if (el && mainRemoteStream && el.srcObject !== mainRemoteStream) el.srcObject = mainRemoteStream;
+                    }}
+                    className="w-full h-full object-cover"
+                  />
+                );
+              })()
+            ) : (
+              <div className="w-full h-full flex items-center justify-center text-white/50 text-sm font-bold">
+                Waiting for participant...
+              </div>
+            )}
+
+            <div className="absolute top-6 right-6 w-56 aspect-video rounded-xl bg-black/80 border border-white/20 overflow-hidden shadow-2xl">
+              <video
+                autoPlay
+                muted
+                playsInline
+                ref={(el) => {
+                  if (el && localStream && el.srcObject !== localStream) el.srcObject = localStream;
+                }}
+                className={`w-full h-full object-cover ${isCameraOff ? 'hidden' : ''}`}
+              />
+              {isCameraOff && (
+                <div className="w-full h-full flex flex-col items-center justify-center bg-slate-800 text-white/40">
+                  <img src={memberAvatar(activeChat, String(user?._id || 'local'))} alt="" className="w-10 h-10 rounded-full mb-2 border border-white/20" />
+                  <VideoOff className="w-5 h-5" />
+                </div>
+              )}
+            </div>
+
+            {sortedRemoteStreams.length > 1 && (
+              <div className="absolute left-6 bottom-6 flex gap-3 overflow-x-auto max-w-[70vw] pb-2">
+                {sortedRemoteStreams.slice(1).map(([uid, stream]) => (
+                  <div key={uid} className="w-40 h-24 rounded-lg overflow-hidden border border-white/20 bg-black/70 shrink-0">
+                    {cameraStateByUser[uid] === false ? (
+                      <div className="w-full h-full flex items-center justify-center bg-slate-900">
+                        <img src={memberAvatar(activeChat, uid)} alt="" className="w-12 h-12 rounded-full border border-white/20" />
+                      </div>
+                    ) : (
+                      <video
+                        autoPlay
+                        playsInline
+                        ref={(el) => {
+                          if (el && stream && el.srcObject !== stream) el.srcObject = stream;
+                        }}
+                        className="w-full h-full object-cover"
+                      />
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       )}

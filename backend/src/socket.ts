@@ -38,6 +38,8 @@ type ActiveCall = {
   invitedMembers: string[];
   noResponseMembers: Set<string>;
   callerName: string;
+  startedLogged: boolean;
+  missedLogged: boolean;
   createdAt: number;
   expiresAt: number;
   ended: boolean;
@@ -47,6 +49,27 @@ const activeCalls = new Map<string, ActiveCall>();
 const activeCallByChat = new Map<string, string>();
 const CALL_RING_TIMEOUT_MS = 45000;
 const generateCallId = () => `call_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+
+const logCallStarted = async (chatId: string, mode: CallMode, callerName: string) => {
+  try {
+    const callLabel = mode === 'audio' ? 'voice' : 'video';
+    await Message.create({
+      chatId,
+      senderId: 'SYSTEM',
+      senderName: 'Infino System',
+      message: `${callerName} started a ${callLabel} call`,
+      type: 'TEXT',
+      isEdited: false,
+      isDeleted: false,
+      deletedFor: [],
+      readBy: [],
+      encrypted: false
+    });
+    io.to(`chat:${chatId}`).emit('chat:members_changed', { chatId, reason: 'call_started_logged' });
+  } catch (err) {
+    console.error('[RTC] Failed to log call start:', err);
+  }
+};
 
 // ─── Helper: refresh member cache with TTL ──────────────────────
 const refreshChatMembers = async (chatId: string) => {
@@ -758,12 +781,16 @@ export const initSocket = (server: HttpServer) => {
         invitedMembers,
         noResponseMembers: new Set(invitedMembers),
         callerName,
+        startedLogged: false,
+        missedLogged: false,
         createdAt: Date.now(),
         expiresAt: Date.now() + CALL_RING_TIMEOUT_MS,
         ended: false
       };
       activeCalls.set(callId, activeCall);
       activeCallByChat.set(chatId, callId);
+      await logCallStarted(chatId, mode, callerName);
+      activeCall.startedLogged = true;
 
       socket.join(`call:${callId}`);
       socket.emit('call:started', {
@@ -774,7 +801,7 @@ export const initSocket = (server: HttpServer) => {
         invitedMembers,
         offlineMembers: invitedMembers.filter((id) => !activeUserSockets.has(id))
       });
-      io.to(`chat:${chatId}`).emit('call:ongoing', { chatId, callId, mode, active: true });
+      io.to(`chat:${chatId}`).emit('call:ongoing', { chatId, callId, mode, active: true, initiatorId: currentUserId });
 
       invitedMembers.forEach((memberId) => {
         io.to(memberId).emit('call:incoming', {
@@ -797,10 +824,11 @@ export const initSocket = (server: HttpServer) => {
           activeCalls.delete(callId);
           activeCallByChat.delete(staleCall.chatId);
           io.to(staleCall.initiatorId).emit('call:ended', { callId, chatId: staleCall.chatId, reason: 'no_answer' });
-          io.to(`chat:${staleCall.chatId}`).emit('call:ongoing', { chatId: staleCall.chatId, callId, active: false });
+          io.to(`chat:${staleCall.chatId}`).emit('call:ongoing', { chatId: staleCall.chatId, callId, active: false, initiatorId: staleCall.initiatorId });
           const unansweredMembers = Array.from(staleCall.noResponseMembers);
-          if (unansweredMembers.length > 0) {
+          if (!staleCall.missedLogged && unansweredMembers.length > 0) {
             await logMissedCall(staleCall.chatId, unansweredMembers, staleCall.mode, staleCall.callerName);
+            staleCall.missedLogged = true;
           }
         }
       }, CALL_RING_TIMEOUT_MS + 500);
@@ -837,7 +865,7 @@ export const initSocket = (server: HttpServer) => {
         chatId: call.chatId,
         userId: currentUserId
       });
-      io.to(`chat:${call.chatId}`).emit('call:ongoing', { chatId: call.chatId, callId, mode: call.mode, active: true });
+      io.to(`chat:${call.chatId}`).emit('call:ongoing', { chatId: call.chatId, callId, mode: call.mode, active: true, initiatorId: call.initiatorId });
     });
 
     socket.on('call:decline', (payload: { callId: string; reason?: string }) => {
@@ -857,7 +885,7 @@ export const initSocket = (server: HttpServer) => {
       });
     });
 
-    socket.on('call:leave', (payload: { callId: string }) => {
+    socket.on('call:leave', async (payload: { callId: string }) => {
       if (!currentUserId) return;
       const callId = String(payload?.callId || '');
       const call = activeCalls.get(callId);
@@ -875,11 +903,16 @@ export const initSocket = (server: HttpServer) => {
         call.ended = true;
         activeCalls.delete(callId);
         activeCallByChat.delete(call.chatId);
-        io.to(`chat:${call.chatId}`).emit('call:ongoing', { chatId: call.chatId, callId, active: false });
+        io.to(`chat:${call.chatId}`).emit('call:ongoing', { chatId: call.chatId, callId, active: false, initiatorId: call.initiatorId });
+        const unansweredMembers = Array.from(call.noResponseMembers);
+        if (!call.missedLogged && unansweredMembers.length > 0) {
+          await logMissedCall(call.chatId, unansweredMembers, call.mode, call.callerName);
+          call.missedLogged = true;
+        }
       }
     });
 
-    socket.on('call:end', (payload: { callId: string; chatId?: string }) => {
+    socket.on('call:end', async (payload: { callId: string; chatId?: string }) => {
       if (!currentUserId) return;
       const callId = String(payload?.callId || '');
       const call = activeCalls.get(callId);
@@ -894,7 +927,12 @@ export const initSocket = (server: HttpServer) => {
         chatId: call.chatId,
         endedBy: currentUserId
       });
-      io.to(`chat:${call.chatId}`).emit('call:ongoing', { chatId: call.chatId, callId, active: false });
+      io.to(`chat:${call.chatId}`).emit('call:ongoing', { chatId: call.chatId, callId, active: false, initiatorId: call.initiatorId });
+      const unansweredMembers = Array.from(call.noResponseMembers);
+      if (!call.missedLogged && unansweredMembers.length > 0) {
+        await logMissedCall(call.chatId, unansweredMembers, call.mode, call.callerName);
+        call.missedLogged = true;
+      }
     });
 
     socket.on('webrtc:offer', (payload: { callId: string; targetUserId: string; sdp: any }) => {
@@ -939,11 +977,23 @@ export const initSocket = (server: HttpServer) => {
       });
     });
 
+    socket.on('call:camera_state', (payload: { callId: string; isCameraOn: boolean }) => {
+      if (!currentUserId) return;
+      const call = activeCalls.get(String(payload?.callId || ''));
+      if (!call || call.ended) return;
+      if (!call.participants.has(currentUserId)) return;
+      socket.to(`call:${call.callId}`).emit('call:camera_state', {
+        callId: call.callId,
+        userId: currentUserId,
+        isCameraOn: !!payload?.isCameraOn
+      });
+    });
+
     // ─── FIX #14: Disconnect — full cleanup ─────────────────
     socket.on('disconnect', async () => {
       if (currentUserId) {
-        activeCalls.forEach((call, callId) => {
-          if (call.ended || !call.participants.has(currentUserId!)) return;
+        for (const [callId, call] of activeCalls.entries()) {
+          if (call.ended || !call.participants.has(currentUserId!)) continue;
           call.participants.delete(currentUserId!);
           io.to(`call:${callId}`).emit('call:participant_left', {
             callId,
@@ -954,9 +1004,14 @@ export const initSocket = (server: HttpServer) => {
             call.ended = true;
             activeCalls.delete(callId);
             activeCallByChat.delete(call.chatId);
-            io.to(`chat:${call.chatId}`).emit('call:ongoing', { chatId: call.chatId, callId, active: false });
+            io.to(`chat:${call.chatId}`).emit('call:ongoing', { chatId: call.chatId, callId, active: false, initiatorId: call.initiatorId });
+            const unansweredMembers = Array.from(call.noResponseMembers);
+            if (!call.missedLogged && unansweredMembers.length > 0) {
+              await logMissedCall(call.chatId, unansweredMembers, call.mode, call.callerName);
+              call.missedLogged = true;
+            }
           }
-        });
+        }
 
         // Only remove from active sockets if this is still the active socket
         if (activeUserSockets.get(currentUserId) === socket.id) {

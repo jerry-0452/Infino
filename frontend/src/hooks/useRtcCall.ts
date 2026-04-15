@@ -9,6 +9,33 @@ const RTC_CONFIG: RTCConfiguration = {
   iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }]
 };
 
+const AUDIO_CONSTRAINTS: MediaTrackConstraints = {
+  echoCancellation: true,
+  noiseSuppression: true,
+  autoGainControl: true,
+  channelCount: 1,
+  sampleRate: 48000,
+  sampleSize: 16
+};
+
+const optimizeAudioSender = async (sender: RTCRtpSender | null | undefined) => {
+  if (!sender) return;
+  const params = sender.getParameters();
+  if (!params.encodings || params.encodings.length === 0) {
+    params.encodings = [{}];
+  }
+
+  const [encoding] = params.encodings;
+  encoding.maxBitrate = 64000; // 64kbps keeps voice clear and stable.
+  (encoding as any).dtx = 'enabled'; // Discontinuous transmission for cleaner silence handling.
+
+  if (!params.degradationPreference) {
+    params.degradationPreference = 'maintain-framerate';
+  }
+
+  await sender.setParameters(params).catch(() => undefined);
+};
+
 const ringForSeconds = (seconds = 40) => {
   const audioContext = new (window.AudioContext || (window as any).webkitAudioContext)();
   let stopped = false;
@@ -67,6 +94,8 @@ export const useRtcCall = () => {
     setOngoingForChat,
     setSpeakerScore,
     clearSpeakerScores,
+    setCameraState,
+    clearCameraState,
     resetCall
   } = useCallStore();
 
@@ -91,7 +120,7 @@ export const useRtcCall = () => {
   const ensureLocalStream = useCallback(async (targetMode: CallMode) => {
     if (localStream) return localStream;
     const stream = await navigator.mediaDevices.getUserMedia({
-      audio: true,
+      audio: AUDIO_CONSTRAINTS,
       video: targetMode === 'video'
     });
     setLocalStream(stream);
@@ -107,6 +136,9 @@ export const useRtcCall = () => {
 
     const stream = localStream || (await ensureLocalStream(mode));
     stream.getTracks().forEach((track) => peer.addTrack(track, stream));
+
+    const audioSender = peer.getSenders().find((sender) => sender.track?.kind === 'audio');
+    await optimizeAudioSender(audioSender);
 
     peer.onicecandidate = (event) => {
       if (!event.candidate) return;
@@ -161,12 +193,13 @@ export const useRtcCall = () => {
       await ensureLocalStream(targetMode);
       setMuted(false);
       setCameraOff(targetMode !== 'video');
+      if (user?._id) setCameraState(user._id, targetMode === 'video');
       setMinimized(false);
       socket.emit('call:start', { chatId: targetChatId, mode: targetMode });
     } catch (err) {
       addToast({ type: 'error', title: 'Device error', message: 'Mic/Camera permission denied.' });
     }
-  }, [ensureLocalStream, socket, addToast, setMuted, setCameraOff, setMinimized]);
+  }, [ensureLocalStream, socket, addToast, setMuted, setCameraOff, setMinimized, setCameraState, user?._id]);
 
   const acceptIncoming = useCallback(async () => {
     if (!incoming) return;
@@ -176,6 +209,7 @@ export const useRtcCall = () => {
       await ensureLocalStream(incoming.mode);
       setMuted(false);
       setCameraOff(incoming.mode !== 'video');
+      if (user?._id) setCameraState(user._id, incoming.mode === 'video');
       setMinimized(false);
       activateCall({
         callId: incoming.callId,
@@ -187,7 +221,7 @@ export const useRtcCall = () => {
     } catch {
       addToast({ type: 'error', title: 'Call failed', message: 'Unable to access microphone/camera.' });
     }
-  }, [incoming, ensureLocalStream, activateCall, socket, user?._id, addToast, setMuted, setCameraOff, setMinimized]);
+  }, [incoming, ensureLocalStream, activateCall, socket, user?._id, addToast, setMuted, setCameraOff, setMinimized, setCameraState]);
 
   const declineIncoming = useCallback(() => {
     if (!incoming) return;
@@ -203,6 +237,7 @@ export const useRtcCall = () => {
       await ensureLocalStream(targetMode);
       setMuted(false);
       setCameraOff(targetMode !== 'video');
+      if (user?._id) setCameraState(user._id, targetMode === 'video');
       setMinimized(false);
       activateCall({
         callId: callPayload.callId,
@@ -214,7 +249,7 @@ export const useRtcCall = () => {
     } catch {
       addToast({ type: 'error', title: 'Join failed', message: 'Could not join this ongoing call.' });
     }
-  }, [ensureLocalStream, activateCall, socket, user?._id, addToast, setMuted, setCameraOff, setMinimized]);
+  }, [ensureLocalStream, activateCall, socket, user?._id, addToast, setMuted, setCameraOff, setMinimized, setCameraState]);
 
   const endCall = useCallback(() => {
     if (callId) socket.emit('call:end', { callId, chatId });
@@ -244,7 +279,12 @@ export const useRtcCall = () => {
       track.enabled = !next;
     });
     setCameraOff(next);
-  }, [localStream, isCameraOff, setCameraOff]);
+    if (callId && user?._id) {
+      const isCameraOn = !next;
+      setCameraState(user._id, isCameraOn);
+      socket.emit('call:camera_state', { callId, isCameraOn });
+    }
+  }, [localStream, isCameraOff, setCameraOff, callId, socket, user?._id, setCameraState]);
 
   useEffect(() => {
     if (stage !== 'active') {
@@ -361,12 +401,18 @@ export const useRtcCall = () => {
         mode: payload.mode === 'audio' ? 'audio' : 'video',
         participants: payload.participants || []
       });
+      const participantsFromPayload = payload.participants || [];
+      participantsFromPayload.forEach((participantId: string) => {
+        const isSelf = String(participantId) === String(user._id);
+        setCameraState(participantId, isSelf ? payload.mode === 'video' : payload.mode === 'video');
+      });
     };
 
     const onParticipantJoined = async (payload: any) => {
       const joinedUserId = String(payload.userId || '');
       if (!joinedUserId || joinedUserId === user._id) return;
       setParticipants(Array.from(new Set([...participants, joinedUserId])));
+      setCameraState(joinedUserId, mode === 'video');
       if (useCallStore.getState().stage === 'active') {
         await sendOfferTo(joinedUserId);
       }
@@ -376,6 +422,7 @@ export const useRtcCall = () => {
       const leftUserId = String(payload.userId || '');
       cleanupPeer(leftUserId);
       setParticipants(useCallStore.getState().participants.filter((id) => id !== leftUserId));
+      setCameraState(leftUserId, false);
     };
 
     const onCallEnded = () => {
@@ -384,6 +431,7 @@ export const useRtcCall = () => {
       localNotificationRef.current?.close();
       localNotificationRef.current = null;
       peersRef.current.forEach((_peer, targetUserId) => cleanupPeer(targetUserId));
+      clearCameraState();
       resetCall();
       addToast({ type: 'info', title: 'Call ended', message: 'The call has ended.' });
     };
@@ -401,7 +449,8 @@ export const useRtcCall = () => {
       setOngoingForChat(payload.chatId, {
         callId: payload.callId,
         mode: payload.mode,
-        active: !!payload.active
+        active: !!payload.active,
+        initiatorId: payload.initiatorId
       });
     };
 
@@ -443,6 +492,12 @@ export const useRtcCall = () => {
       }
     };
 
+    const onCameraState = (payload: any) => {
+      const targetUserId = String(payload.userId || '');
+      if (!targetUserId) return;
+      setCameraState(targetUserId, !!payload.isCameraOn);
+    };
+
     socket.on('call:incoming', onCallIncoming);
     socket.on('call:started', onCallStarted);
     socket.on('call:joined', onCallJoined);
@@ -455,6 +510,7 @@ export const useRtcCall = () => {
     socket.on('webrtc:offer', onOffer);
     socket.on('webrtc:answer', onAnswer);
     socket.on('webrtc:ice-candidate', onIceCandidate);
+    socket.on('call:camera_state', onCameraState);
 
     return () => {
       socket.off('call:incoming', onCallIncoming);
@@ -469,6 +525,7 @@ export const useRtcCall = () => {
       socket.off('webrtc:offer', onOffer);
       socket.off('webrtc:answer', onAnswer);
       socket.off('webrtc:ice-candidate', onIceCandidate);
+      socket.off('call:camera_state', onCameraState);
     };
   }, [
     socket,
@@ -486,6 +543,26 @@ export const useRtcCall = () => {
     joinOngoingCall,
     setOngoingForChat
   ]);
+
+  useEffect(() => {
+    if (!socket || !user?._id || !user) return;
+    const authStorage = localStorage.getItem('infino-auth-storage');
+    let token = localStorage.getItem('token') || '';
+    let orgId: string | null = null;
+    if (authStorage) {
+      try {
+        const parsed = JSON.parse(authStorage);
+        if (parsed?.state?.token) token = parsed.state.token;
+        if (parsed?.state?.currentOrg) {
+          orgId = typeof parsed.state.currentOrg === 'string' ? parsed.state.currentOrg : parsed.state.currentOrg._id;
+        }
+      } catch {
+        // ignore
+      }
+    }
+    if (token) socket.emit('join', { userId: user._id, token });
+    if (orgId) socket.emit('join-org', orgId);
+  }, [socket, user?._id]);
 
   useEffect(() => {
     const onStart = (event: Event) => {
