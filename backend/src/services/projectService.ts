@@ -66,7 +66,7 @@ export const getProjectsService = async (orgId: string, userId: string) => {
   const user = await User.findById(userId);
   if (!user) throw new CustomError('User not found', HTTP_STATUS.UNAUTHORIZED);
 
-  const orgMembership = user.memberships.find(m => m.organizationId === orgId);
+  const orgMembership = user.memberships.find(m => String(m.organizationId) === String(orgId));
   if (!orgMembership) throw new CustomError('User not in organization', HTTP_STATUS.FORBIDDEN);
 
   if (orgMembership.role === 'ADMIN') {
@@ -137,7 +137,7 @@ export const updateMemberPermissionsService = async (projectId: string, userId: 
    const project = await Project.findOne({ _id: projectId, organizationId: orgId });
    if (!project) throw new CustomError('Project not found', HTTP_STATUS.NOT_FOUND);
  
-   const member = project.members.find(m => m.userId === userId);
+   const member = project.members.find(m => String(m.userId) === String(userId));
    if (!member) throw new CustomError('Member not in project', HTTP_STATUS.NOT_FOUND);
  
    member.permissions = { ...member.permissions, ...permissions } as any;

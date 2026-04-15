@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useAuthStore } from '../../store/authStore';
 import { useProjectStore } from '../../store/projectStore';
 import { 
@@ -17,7 +17,7 @@ export const Sidebar = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const { currentOrg, logout, user } = useAuthStore();
-  const { projects, deleteProject, updateProjectRemote } = useProjectStore();
+  const { projects, deleteProject, updateProjectRemote, fetchProjects } = useProjectStore();
   const { theme, setTheme, setProjectModal, isSidebarCollapsed, setSidebarCollapsed } = useUIStore();
   
   const { totalUnreadCount } = useChat();
@@ -43,6 +43,13 @@ export const Sidebar = () => {
     { label: 'Calendar', icon: Calendar, href: '/calendar' },
     { label: 'Team', icon: Users, href: '/teams' },
   ];
+
+  useEffect(() => {
+    // Ensure projects are always visible in sidebar across all routes.
+    if (currentOrg) {
+      fetchProjects();
+    }
+  }, [currentOrg, fetchProjects]);
 
   return (
     <aside className={`bg-sidebar flex flex-col h-screen z-40 font-inter transition-all duration-300 overflow-hidden ${isSidebarCollapsed ? 'w-[60px]' : 'w-64'}`}>

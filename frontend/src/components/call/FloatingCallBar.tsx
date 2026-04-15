@@ -129,29 +129,77 @@ export const FloatingCallBar = () => {
           </div>
 
           {!minimized && stage === 'active' && (
-            <div className="px-4 pb-4 grid grid-cols-2 gap-2">
-              <video
-                autoPlay
-                muted
-                playsInline
-                ref={(el) => {
-                  if (el && localStream && el.srcObject !== localStream) el.srcObject = localStream;
-                }}
-                className={`w-full h-24 rounded-xl bg-black/40 object-cover border ${topSpeakerId === String(user?._id || 'local') ? 'border-emerald-400 shadow-[0_0_0_1px_rgba(16,185,129,0.5)]' : 'border-white/10'}`}
-              />
-              {sortedRemoteStreams
-                .slice(0, 3)
-                .map(([uid, stream]) => (
+            <div className="px-4 pb-4">
+              <div className="relative aspect-video rounded-2xl bg-black/60 overflow-hidden border border-white/10 shadow-2xl">
+                {/* ─── MAIN VIEW (First Remote Participant) ─── */}
+                {sortedRemoteStreams.length > 0 ? (
                   <video
-                    key={uid}
                     autoPlay
                     playsInline
                     ref={(el) => {
+                      const [, stream] = sortedRemoteStreams[0];
                       if (el && stream && el.srcObject !== stream) el.srcObject = stream;
                     }}
-                    className={`w-full h-24 rounded-xl bg-black/40 object-cover border ${topSpeakerId === uid ? 'border-emerald-400 shadow-[0_0_0_1px_rgba(16,185,129,0.5)]' : 'border-white/10'}`}
+                    className="w-full h-full object-cover"
                   />
-                ))}
+                ) : (
+                  <div className="w-full h-full flex items-center justify-center">
+                    <div className="flex flex-col items-center gap-3">
+                      <div className="w-16 h-16 rounded-full bg-white/5 flex items-center justify-center animate-pulse">
+                        <Video className="w-8 h-8 text-white/20" />
+                      </div>
+                      <p className="text-[10px] font-black uppercase tracking-widest text-white/40">Waiting for others...</p>
+                    </div>
+                  </div>
+                )}
+
+                {/* ─── PiP VIEW (Local User) ─── */}
+                <div className="absolute top-3 right-3 w-32 aspect-video rounded-xl bg-black/80 border border-white/20 shadow-2xl overflow-hidden z-10">
+                  <video
+                    autoPlay
+                    muted
+                    playsInline
+                    ref={(el) => {
+                      if (el && localStream && el.srcObject !== localStream) el.srcObject = localStream;
+                    }}
+                    className={`w-full h-full object-cover ${isCameraOff ? 'hidden' : ''}`}
+                  />
+                  {isCameraOff && (
+                    <div className="w-full h-full flex items-center justify-center bg-slate-800">
+                      <VideoOff className="w-4 h-4 text-white/30" />
+                    </div>
+                  )}
+                  {topSpeakerId === String(user?._id || 'local') && (
+                    <div className="absolute inset-0 border-2 border-emerald-400 pointer-events-none rounded-xl" />
+                  )}
+                </div>
+
+                {/* Speaker Indicator */}
+                {sortedRemoteStreams.length > 0 && topSpeakerId === sortedRemoteStreams[0][0] && (
+                  <div className="absolute inset-0 border-2 border-emerald-400 pointer-events-none rounded-2xl" />
+                )}
+              </div>
+
+              {/* ─── OTHER PARTICIPANTS (Group Call) ─── */}
+              {sortedRemoteStreams.length > 1 && (
+                <div className="mt-2 flex gap-2 overflow-x-auto pb-1 custom-scrollbar">
+                  {sortedRemoteStreams.slice(1).map(([uid, stream]) => (
+                    <div key={uid} className="relative w-24 h-16 shrink-0 rounded-lg bg-black/40 border border-white/10 overflow-hidden">
+                      <video
+                        autoPlay
+                        playsInline
+                        ref={(el) => {
+                          if (el && stream && el.srcObject !== stream) el.srcObject = stream;
+                        }}
+                        className="w-full h-full object-cover"
+                      />
+                      {topSpeakerId === uid && (
+                        <div className="absolute inset-0 border-2 border-emerald-400 pointer-events-none rounded-lg" />
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
         </div>
