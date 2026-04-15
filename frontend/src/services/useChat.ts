@@ -112,6 +112,23 @@ export const useChat = (chatId?: string) => {
     if (!ownerId) return;
     const initKeys = async () => {
       try {
+        const validateKeyPair = async (publicKey: string | null, privateKey: string): Promise<boolean> => {
+          if (!publicKey) return false;
+          try {
+            const probe = `probe-${ownerId}-${Date.now()}`;
+            const encryptedProbe = await encryptDirectMessage(probe, publicKey, publicKey);
+            const decryptedProbe = await decryptMessage(
+              encryptedProbe.encryptedMessage,
+              encryptedProbe.iv,
+              encryptedProbe.encryptedKeyForSender,
+              privateKey
+            );
+            return decryptedProbe === probe;
+          } catch {
+            return false;
+          }
+        };
+
         const storedKey = await chatDb.getPrivateKey(ownerId);
         let privKey: string | null = null;
         
@@ -148,26 +165,39 @@ export const useChat = (chatId?: string) => {
           console.log('[E2E-INIT] NEW keypair generated and saved for', ownerId);
         } else {
           console.log('[E2E-INIT] Existing private key unmasked successfully for', ownerId);
-          // If we had a mismatch before, we MUST ensure the server has the public key 
-          // that matches this successfully unmasked private key.
+
+          // Validate which public key actually matches this private key.
           const res: any = await api.get(`/keys/public-key/${ownerId}`);
           const serverPubKey = res.success && res.data?.publicKey ? res.data.publicKey : null;
-          if (res.success && res.data?.publicKey) {
-            publicKeyRef.current = res.data.publicKey;
-            await chatDb.savePublicKey(ownerId, res.data.publicKey);
-          }
-          
-          // Force re-verification with local DB if present
           const localPubKey = await chatDb.getPublicKey(ownerId);
-          if (localPubKey) {
-            publicKeyRef.current = localPubKey;
-            // Critical self-heal: if local public key differs from server copy,
-            // push local key so other users encrypt for the correct key pair.
-            if (!serverPubKey || serverPubKey !== localPubKey) {
+
+          let resolvedPubKey: string | null = null;
+          const localValid = await validateKeyPair(localPubKey, privKey);
+          const serverValid = await validateKeyPair(serverPubKey, privKey);
+
+          if (localValid) {
+            resolvedPubKey = localPubKey!;
+          } else if (serverValid) {
+            resolvedPubKey = serverPubKey!;
+          } else {
+            // Private key is validly loaded, but no matching public key is available.
+            // Regenerate a clean keypair so new incoming messages decrypt correctly.
+            const keyPair = await generateKeyPair();
+            privKey = keyPair.privateKey;
+            const masked = await maskKeyForStorage(privKey, ownerId);
+            await chatDb.savePrivateKey(ownerId, masked);
+            resolvedPubKey = keyPair.publicKey;
+            await chatDb.savePublicKey(ownerId, keyPair.publicKey);
+          }
+
+          if (resolvedPubKey) {
+            publicKeyRef.current = resolvedPubKey;
+            await chatDb.savePublicKey(ownerId, resolvedPubKey);
+            if (resolvedPubKey !== serverPubKey) {
               try {
-                await api.put('/keys/public-key', { publicKey: localPubKey });
+                await api.put('/keys/public-key', { publicKey: resolvedPubKey });
               } catch (syncErr) {
-                console.warn('[E2E] Failed to sync local public key to server', syncErr);
+                console.warn('[E2E] Failed to sync resolved public key to server', syncErr);
               }
             }
           }
@@ -1595,12 +1625,27 @@ export const useChat = (chatId?: string) => {
     };
 
     const handleMessageEdited = async (data: any) => {
-      let plaintext = data.text;
+      // For own edits, local optimistic text is source of truth.
+      // Avoid re-decrypting our own encrypted payload echoed by socket.
+      if (String(data.senderId) === String(ownerId)) {
+        updateChatMessagesRef.current(data.chatId, prev => prev.map(m =>
+          String(m._id) === String(data.messageId) ? { ...m, isEdited: true, _decrypted: true } : m
+        ));
+        return;
+      }
+
+      const existingEditedMsg = (messagesMapRef.current[data.chatId] || []).find((m: any) =>
+        String(m._id) === String(data.messageId)
+      );
+      let plaintext = existingEditedMsg?.message || data.text;
       // E2E: Decrypt edited message
       if (data.encrypted && privateKeyRef.current) {
         try {
           if (data.encryptedKeys) {
-            const myKey = data.encryptedKeys[ownerId];
+            const keys = typeof data.encryptedKeys === 'string'
+              ? JSON.parse(data.encryptedKeys)
+              : data.encryptedKeys;
+            const myKey = keys?.[ownerId] || keys?.[String(ownerId)] || (keys?.get ? keys.get(ownerId) : null);
             if (myKey) {
               plaintext = await decryptMessage(data.text, data.iv, myKey, privateKeyRef.current);
             }
@@ -1611,8 +1656,7 @@ export const useChat = (chatId?: string) => {
             }
           }
         } catch (err) {
-          console.error('[E2E] Failed to decrypt edited message');
-          plaintext = '[Encrypted message]';
+          console.warn('[E2E] Failed to decrypt edited message, keeping previous plaintext if available');
         }
       }
       updateChatMessagesRef.current(data.chatId, prev => prev.map(m =>
