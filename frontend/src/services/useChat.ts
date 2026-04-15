@@ -34,6 +34,29 @@ const stripHtml = (html: string) => {
   return html.replace(/<[^>]*>?/gm, '').trim();
 };
 
+const playIncomingTone = () => {
+  try {
+    const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+    if (!AudioCtx) return;
+    const audioCtx = new AudioCtx();
+    if (audioCtx.state === 'suspended') {
+      audioCtx.resume().catch(() => {});
+    }
+    const oscillator = audioCtx.createOscillator();
+    const gainNode = audioCtx.createGain();
+    oscillator.type = 'sine';
+    oscillator.frequency.setValueAtTime(880, audioCtx.currentTime);
+    gainNode.gain.setValueAtTime(0.14, audioCtx.currentTime);
+    gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.25);
+    oscillator.connect(gainNode);
+    gainNode.connect(audioCtx.destination);
+    oscillator.start();
+    oscillator.stop(audioCtx.currentTime + 0.25);
+  } catch (e) {
+    console.warn('Notification sound blocked', e);
+  }
+};
+
 export const useChat = (chatId?: string) => {
   const [messagesMap, setMessagesMap] = useState<Record<string, any[]>>({});
   const messages = chatId ? (messagesMap[chatId] || []) : [];
@@ -1370,6 +1393,11 @@ export const useChat = (chatId?: string) => {
       }
       if (dedupKey) processedMsgIds.add(dedupKey);
 
+      // Fire tone immediately when a new incoming message arrives.
+      if (msg.senderId !== user?._id) {
+        playIncomingTone();
+      }
+
       // Update chat list immediately for maximum responsiveness
       const updateChatList = async (displayMsg: any, isDecrypted: boolean) => {
         let needsFetch = false;
@@ -1378,29 +1406,6 @@ export const useChat = (chatId?: string) => {
           const isCurrentlyOpen = String(msg.chatId) === String(currentChatIdRef.current);
           const isVisible = document.visibilityState === 'visible';
           const exists = prev.some(c => String(c._id) === String(msg.chatId));
-          
-          // Play sound immediately if message is not from self
-          if (msg.senderId !== user?._id) {
-            try {
-              // Synthetic fallback using Web Audio since notification.mp3 might be missing
-              const audioCtx = new (window.AudioContext || (window as any).webkitAudioContext)();
-              const oscillator = audioCtx.createOscillator();
-              const gainNode = audioCtx.createGain();
-              
-              oscillator.type = 'sine';
-              oscillator.frequency.setValueAtTime(880, audioCtx.currentTime); // A5
-              gainNode.gain.setValueAtTime(0.1, audioCtx.currentTime);
-              gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.3);
-              
-              oscillator.connect(gainNode);
-              gainNode.connect(audioCtx.destination);
-              
-              oscillator.start();
-              oscillator.stop(audioCtx.currentTime + 0.3);
-            } catch (e) {
-              console.warn('Sound blocked or Web Audio error', e);
-            }
-          }
           
           if (isCurrentlyOpen && msg.senderId !== ownerId && isVisible) {
             socket.emit('chat:read', { chatId: msg.chatId, userId: ownerId });
@@ -1523,7 +1528,15 @@ export const useChat = (chatId?: string) => {
       if (msg.tempId && msg._id && msg.senderId === ownerId) {
         await chatDb.deleteMessage(msg.tempId);
       }
-      await chatDb.saveMessage(decrypted, ownerId);
+      const currentMsgs = messagesMapRef.current[msg.chatId] || [];
+      const existingMsg = currentMsgs.find((m: any) =>
+        (msg._id && String(m._id) === String(msg._id)) ||
+        (msg.tempId && String(m.tempId) === String(msg.tempId))
+      );
+      const bestVersionToPersist = (existingMsg && existingMsg._decrypted && !decrypted._decrypted)
+        ? existingMsg
+        : decrypted;
+      await chatDb.saveMessage(bestVersionToPersist, ownerId);
 
       // System Notifications
       if (msg.chatId !== currentChatIdRef.current || document.visibilityState !== 'visible') {
