@@ -78,7 +78,7 @@ export const useNotificationSocket = () => {
       if (document.visibilityState !== 'visible' && Notification.permission === 'granted') {
         new Notification(data.title || 'Infino Alert', {
           body: data.message || 'New notification received.',
-          icon: '/logo.png'
+          icon: '/favicon.svg'
         });
       }
       
@@ -86,26 +86,21 @@ export const useNotificationSocket = () => {
       try {
         const soundEnabled = useUIStore.getState().soundEnabled;
         if (soundEnabled) {
-          // Attempt to play user's preferred sound, or generate a synthetic 'ping'
-          const audio = new Audio('/notification.mp3'); 
-          audio.volume = 0.3;
-          audio.play().catch(() => {
-            // Synthetic fallback using Web Audio
-            const audioCtx = new (window.AudioContext || (window as any).webkitAudioContext)();
-            const oscillator = audioCtx.createOscillator();
-            const gainNode = audioCtx.createGain();
-            
-            oscillator.type = 'sine';
-            oscillator.frequency.setValueAtTime(880, audioCtx.currentTime); // A5
-            gainNode.gain.setValueAtTime(0.1, audioCtx.currentTime);
-            gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.5);
-            
-            oscillator.connect(gainNode);
-            gainNode.connect(audioCtx.destination);
-            
-            oscillator.start();
-            oscillator.stop(audioCtx.currentTime + 0.5);
-          });
+          // Use synthetic tone directly to avoid missing static asset 404s.
+          const audioCtx = new (window.AudioContext || (window as any).webkitAudioContext)();
+          if (audioCtx.state === 'suspended') {
+            audioCtx.resume().catch(() => {});
+          }
+          const oscillator = audioCtx.createOscillator();
+          const gainNode = audioCtx.createGain();
+          oscillator.type = 'sine';
+          oscillator.frequency.setValueAtTime(880, audioCtx.currentTime);
+          gainNode.gain.setValueAtTime(0.1, audioCtx.currentTime);
+          gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.35);
+          oscillator.connect(gainNode);
+          gainNode.connect(audioCtx.destination);
+          oscillator.start();
+          oscillator.stop(audioCtx.currentTime + 0.35);
         }
       } catch {}
     };

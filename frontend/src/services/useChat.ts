@@ -259,10 +259,10 @@ export const useChat = (chatId?: string) => {
     }
   }, [e2eReady, chats.length, chatId]);
 
-  // ─── E2E: Fetch public key for a user (cached) ────────────
-  const getPublicKey = useCallback(async (userId: string): Promise<string | null> => {
+  // ─── E2E: Fetch public key for a user ──────────────────────
+  const getPublicKey = useCallback(async (userId: string, forceRefresh = false): Promise<string | null> => {
     const cached = publicKeyCacheRef.current.get(userId);
-    if (cached) return cached;
+    if (cached && !forceRefresh) return cached;
     try {
       const res: any = await api.get(`/keys/public-key/${userId}`);
       if (res.success && res.data.publicKey) {
@@ -755,7 +755,8 @@ export const useChat = (chatId?: string) => {
           const otherMember = currentChat.members?.find((m: any) => String(m._id || m) !== ownerId);
           const otherUserId = otherMember?._id || otherMember;
           if (otherUserId) {
-            const otherPubKey = await getPublicKey(otherUserId);
+            // Force fresh key fetch to avoid stale key-cache encryption mismatches.
+            const otherPubKey = await getPublicKey(otherUserId, true);
             if (otherPubKey && publicKeyRef.current) {
               const result = await encryptDirectMessage(messageToEncrypt, otherPubKey, publicKeyRef.current);
               encryptedPayload = {
@@ -917,7 +918,7 @@ export const useChat = (chatId?: string) => {
             const otherMember = currentChat.members?.find((m: any) => String(m._id || m) !== ownerId);
             const otherUserId = otherMember?._id || otherMember;
             if (otherUserId) {
-              const otherPubKey = await getPublicKey(otherUserId);
+              const otherPubKey = await getPublicKey(otherUserId, true);
               if (otherPubKey) {
                 const result = await encryptDirectMessage(newText, otherPubKey, publicKeyRef.current!);
                 editPayload = { text: result.encryptedMessage, encrypted: true, iv: result.iv, encryptedKeys: { [otherUserId]: result.encryptedKeyForReceiver, [ownerId]: result.encryptedKeyForSender } };
@@ -1577,7 +1578,7 @@ export const useChat = (chatId?: string) => {
         if (msg.senderId !== ownerId && 'Notification' in window && Notification.permission === 'granted') {
           const notification = new Notification(`New message from ${msg.senderName}`, {
             body: (decrypted.message && decrypted._decrypted) ? stripHtml(decrypted.message).substring(0, 100) : (msg.type === 'TEXT' ? 'Sent a message' : `Sent a ${msg.type.toLowerCase()}`),
-            icon: '/icons/icon-192x192.png',
+            icon: '/favicon.svg',
             tag: msg.chatId,
             silent: false,
             requireInteraction: false
