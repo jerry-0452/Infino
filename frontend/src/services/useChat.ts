@@ -89,6 +89,7 @@ export const useChat = (chatId?: string) => {
   const isTypingRef = useRef(false);
   const pendingMessagesRef = useRef<any[]>([]);
   const rateLimitUntilRef = useRef<number>(0);
+  const lastRateLimitAtRef = useRef<number>(0);
   const privateKeyRef = useRef<string | null>(null);
   const publicKeyRef = useRef<string | null>(null);
   const publicKeyCacheRef = useRef<Map<string, string>>(new Map());
@@ -150,6 +151,7 @@ export const useChat = (chatId?: string) => {
           // If we had a mismatch before, we MUST ensure the server has the public key 
           // that matches this successfully unmasked private key.
           const res: any = await api.get(`/keys/public-key/${ownerId}`);
+          const serverPubKey = res.success && res.data?.publicKey ? res.data.publicKey : null;
           if (res.success && res.data?.publicKey) {
             publicKeyRef.current = res.data.publicKey;
             await chatDb.savePublicKey(ownerId, res.data.publicKey);
@@ -159,6 +161,15 @@ export const useChat = (chatId?: string) => {
           const localPubKey = await chatDb.getPublicKey(ownerId);
           if (localPubKey) {
             publicKeyRef.current = localPubKey;
+            // Critical self-heal: if local public key differs from server copy,
+            // push local key so other users encrypt for the correct key pair.
+            if (!serverPubKey || serverPubKey !== localPubKey) {
+              try {
+                await api.put('/keys/public-key', { publicKey: localPubKey });
+              } catch (syncErr) {
+                console.warn('[E2E] Failed to sync local public key to server', syncErr);
+              }
+            }
           }
         }
         
@@ -871,7 +882,11 @@ export const useChat = (chatId?: string) => {
           await chatDb.updateMessage(msgPayload.tempId, { _id: ack._id, status: 'sent' });
           pendingMessagesRef.current = pendingMessagesRef.current.filter(p => p.tempId !== msgPayload.tempId);
         } else if (ack?.error) {
-          setError(ack.error === 'rate_limited' ? 'Too many messages. Please wait.' : ack.error);
+          if (ack.error !== 'rate_limited') {
+            setError(ack.error);
+          } else {
+            rateLimitUntilRef.current = Date.now() + 15000;
+          }
           updateChatMessages(cid, prev => prev.map(m => 
             (m.tempId === msgPayload.tempId) ? { ...m, status: 'error' } : m
           ));
@@ -1282,7 +1297,6 @@ export const useChat = (chatId?: string) => {
               } else if (ack?.error === 'rate_limited') {
                 // Back off retries to avoid hammering server and repeated rate-limit banners.
                 rateLimitUntilRef.current = Date.now() + 15000;
-                setError('Rate limit exceeded. Please wait.');
                 reject('rate_limited');
               } else {
                 reject(ack?.error || 'Failed to send');
@@ -1297,7 +1311,7 @@ export const useChat = (chatId?: string) => {
         }
       }
     }
-  }, [socket.connected, ownerId, updateChatMessages, setError]);
+  }, [socket.connected, ownerId, updateChatMessages]);
 
   useEffect(() => {
     if (socket.connected) {
@@ -1695,7 +1709,16 @@ export const useChat = (chatId?: string) => {
     updatePresence();
 
     const handleChatError = (data: any) => {
-      setError(data.message);
+      const msgText = String(data?.message || '');
+      const isRateLimit = /rate[\s_-]?limit|too many|rate_limited/i.test(msgText);
+      if (isRateLimit) {
+        // User requested to avoid recurring rate-limit banner in UI.
+        const now = Date.now();
+        if (now - lastRateLimitAtRef.current < 30000) return;
+        lastRateLimitAtRef.current = now;
+        return;
+      }
+      setError(msgText);
       setTimeout(() => setError(null), 5000);
     };
 

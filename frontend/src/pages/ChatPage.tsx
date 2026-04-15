@@ -662,11 +662,18 @@ export default function ChatPage() {
                       )}
                     </h2>
                     <p className="text-[10px] text-muted font-bold flex items-center gap-2 mt-0.5">
-                      {selectedChat?.type === 'GROUP' ? (
+                      {typingUsers.length > 0 ? (
                         <>
-                           <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />
-                           Group Chat
-                           {isGroupOwner && <span className="text-blue-500 ml-1">· Admin</span>}
+                          <span className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-pulse" />
+                          {selectedChat?.type === 'GROUP'
+                            ? `${typingUsers.join(', ')} typing...`
+                            : 'Typing...'}
+                        </>
+                      ) : selectedChat?.type === 'GROUP' ? (
+                        <>
+                          <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />
+                          Group Chat
+                          {isGroupOwner && <span className="text-blue-500 ml-1">· Admin</span>}
                         </>
                       ) : (
                         (() => {
