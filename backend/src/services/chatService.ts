@@ -24,41 +24,85 @@ const assertNotDeletedFor = (chat: any, userId: string) => {
 
 // ─── GET CHATS (only chats user is member of, excluding deletedFor) ──
 export const getChatsService = async (orgId: string, userId: string) => {
-  const chats = await Chat.find({
-    organizationId: orgId,
-    members: { $in: [userId] },
-    deletedFor: { $nin: [userId] }
-  })
-  .populate('members', POPULATE_MEMBERS)
-  .sort({ lastMessageAt: -1, updatedAt: -1 })
-  .select('-__v')
-  .lean({ flattenMaps: true });
-
   const { decrypt } = require('../utils/crypto');
+  const chats = await Chat.aggregate([
+    {
+      $match: {
+        organizationId: orgId,
+        members: userId,
+        deletedFor: { $nin: [userId] }
+      }
+    },
+    {
+      $lookup: {
+        from: 'messages',
+        let: { chatId: '$_id' },
+        pipeline: [
+          {
+            $match: {
+              $expr: {
+                $and: [
+                  { $eq: ['$chatId', '$$chatId'] },
+                  { $not: { $in: [userId, { $ifNull: ['$deletedFor', []] }] } }
+                ]
+              }
+            }
+          },
+          { $sort: { createdAt: -1 } },
+          {
+            $group: {
+              _id: null,
+              latestVisibleMsg: { $first: '$$ROOT' },
+              unreadCount: {
+                $sum: {
+                  $cond: [
+                    {
+                      $and: [
+                        { $eq: ['$isDeleted', false] },
+                        { $ne: ['$senderId', userId] },
+                        { $not: { $in: [userId, { $ifNull: ['$readBy', []] }] } }
+                      ]
+                    },
+                    1,
+                    0
+                  ]
+                }
+              }
+            }
+          }
+        ],
+        as: 'messageMeta'
+      }
+    },
+    {
+      $addFields: {
+        _messageMeta: { $arrayElemAt: ['$messageMeta', 0] }
+      }
+    },
+    {
+      $addFields: {
+        unreadCount: { $ifNull: ['$_messageMeta.unreadCount', 0] },
+        latestVisibleMsg: '$_messageMeta.latestVisibleMsg',
+        effectiveLastMessageAt: {
+          $ifNull: ['$_messageMeta.latestVisibleMsg.createdAt', { $ifNull: ['$lastMessageAt', '$updatedAt'] }]
+        }
+      }
+    },
+    { $sort: { effectiveLastMessageAt: -1, updatedAt: -1 } },
+    {
+      $project: {
+        __v: 0,
+        messageMeta: 0,
+        _messageMeta: 0,
+        effectiveLastMessageAt: 0
+      }
+    }
+  ]);
 
-  // Calculate unread counts and fetch real last message (filtered by deletedFor)
-  const chatsWithCounts = await Promise.all(chats.map(async (chat: any) => {
-    // 1. Unread count
-    const unreadCount = await Message.countDocuments({
-      chatId: chat._id,
-      senderId: { $ne: userId },
-      readBy: { $nin: [userId] },
-      isDeleted: false,
-      deletedFor: { $nin: [userId] }
-    });
-
-    // 2. Real Last Message (User-specific)
-    // The chat.lastMessage field is a global cache, but if a user has deleted their history,
-    // they should see an empty preview until a new message arrives.
-    const latestVisibleMsg = await Message.findOne({
-      chatId: chat._id,
-      deletedFor: { $nin: [userId] }
-    })
-    .sort({ createdAt: -1 })
-    .lean();
-
+  const chatsWithMembers = await User.populate(chats, { path: 'members', select: POPULATE_MEMBERS });
+  const chatsWithCounts = chatsWithMembers.map((chat: any) => {
+    const latestVisibleMsg = chat.latestVisibleMsg;
     if (latestVisibleMsg) {
-      // Decrypt preview if server-encrypted
       let previewText = latestVisibleMsg.message;
       if (latestVisibleMsg.encrypted && latestVisibleMsg.iv && !latestVisibleMsg.encryptedKeys) {
         try {
@@ -66,7 +110,7 @@ export const getChatsService = async (orgId: string, userId: string) => {
           if (decrypted) previewText = decrypted;
         } catch (e) {}
       }
-      
+
       chat.lastMessage = previewText;
       chat.lastMessageAt = latestVisibleMsg.createdAt;
       chat.lastMessageIv = latestVisibleMsg.iv;
@@ -74,13 +118,12 @@ export const getChatsService = async (orgId: string, userId: string) => {
       chat.lastMessageEncrypted = !!latestVisibleMsg.encrypted;
       chat.lastMessageEncryptedKeys = latestVisibleMsg.encryptedKeys;
     } else {
-      // No visible messages for this user
       chat.lastMessage = '';
-      // Keep chat.lastMessageAt as is for sorting, or use updatedAt
     }
 
-    return { ...chat, unreadCount };
-  }));
+    delete chat.latestVisibleMsg;
+    return chat;
+  });
 
   // 3. Deduplicate Direct Chats by member pairs (safety check)
   const seenPairs = new Set<string>();

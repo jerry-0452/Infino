@@ -22,13 +22,31 @@ const app = express();
 app.set('trust proxy', 1); // Trust Render proxy
 const server = createServer(app);
 const PORT = Number(process.env.PORT) || 5000;
+const allowedOrigins = (
+  process.env.CORS_ORIGINS ||
+  [
+    process.env.FRONTEND_URL,
+    'https://infino.co',
+    'https://www.infino.co',
+    'http://localhost:5173',
+    'http://localhost:3000'
+  ].filter(Boolean).join(',')
+)
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean);
 
 initSocket(server);
 
 app.use(cors({
-  origin: '*', 
-  methods: '*',
-  allowedHeaders: '*'
+  origin: (origin, callback) => {
+    if (!origin) return callback(null, true);
+    if (allowedOrigins.includes(origin)) return callback(null, true);
+    return callback(new Error('CORS policy blocked this origin'));
+  },
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization'],
+  credentials: true
 }));
 
 // ─── Rate Limiting: Prevent Request Floods ───
