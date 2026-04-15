@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import { getSocket } from '../services/socket';
 import { useNotificationStore } from '../store/notificationStore';
 import { useAuthStore } from '../store/authStore';
@@ -17,6 +17,7 @@ export const useNotificationSocket = () => {
   const { addNotification, fetchNotifications } = useNotificationStore();
   const { token, user } = useAuthStore();
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const processedNotificationsRef = useRef<Map<string, number>>(new Map());
 
   // Fetch existing notifications on mount
   useEffect(() => {
@@ -70,9 +71,25 @@ export const useNotificationSocket = () => {
     const handleNotification = (data: any) => {
       // Double check recipient to avoid leaks if somehow received via org room
       if (data.recipientId && data.recipientId !== user._id) return;
+
+      // Deduplicate burst notifications from reconnect/multi-room paths.
+      const notifKey = String(
+        data._id ||
+        `${data.type || ''}:${data.chatId || ''}:${data.senderId || ''}:${data.message || ''}:${data.createdAt || ''}`
+      );
+      const now = Date.now();
+      const lastSeen = processedNotificationsRef.current.get(notifKey);
+      if (lastSeen && now - lastSeen < 10000) return;
+      processedNotificationsRef.current.set(notifKey, now);
+      processedNotificationsRef.current.forEach((ts, key) => {
+        if (now - ts > 60000) processedNotificationsRef.current.delete(key);
+      });
       
       console.log('--- Socket Notification Received ---', data);
-      addToast(data);
+      addToast({
+        ...data,
+        createdAt: data.createdAt || new Date().toISOString()
+      });
 
       // System notification if tab is hidden
       if (document.visibilityState !== 'visible' && Notification.permission === 'granted') {

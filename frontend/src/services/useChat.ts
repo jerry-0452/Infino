@@ -1246,9 +1246,16 @@ export const useChat = (chatId?: string) => {
     try {
       const formData = new FormData();
       formData.append('file', file);
-      const res: any = await api.post('/chats/upload', formData, {
+      const tryUpload = async () => api.post('/chats/upload', formData, {
         headers: { 'Content-Type': 'multipart/form-data' }
       });
+      let res: any;
+      try {
+        res = await tryUpload();
+      } catch {
+        // One silent retry for transient network/proxy hiccups.
+        res = await tryUpload();
+      }
       if (res.success) return res.data;
     } catch (err) {
       console.error('Upload failed', err);

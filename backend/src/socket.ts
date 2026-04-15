@@ -51,6 +51,16 @@ const isMember = (chatId: string, userId: string): boolean => {
   return members.includes(String(userId));
 };
 
+const isMemberFromDb = async (chatId: string, userId: string): Promise<boolean> => {
+  try {
+    const chat = await Chat.findById(chatId).select('members');
+    if (!chat) return false;
+    return chat.members.some((m: any) => String(m) === String(userId));
+  } catch {
+    return false;
+  }
+};
+
 export const initSocket = (server: HttpServer) => {
   io = new Server(server, {
     cors: {
@@ -284,7 +294,16 @@ export const initSocket = (server: HttpServer) => {
       // ─── SECURITY FIX #4: MEDIA URL VALIDATION ─────────────
       // Only allow media URLs from our own upload endpoint
       if (mediaUrl && typeof mediaUrl === 'string') {
-        const isLocalUpload = mediaUrl.startsWith('/uploads/') || mediaUrl.startsWith(process.env.API_URL || 'http://localhost');
+        let isLocalUpload = mediaUrl.startsWith('/uploads/') || mediaUrl.startsWith(process.env.API_URL || 'http://localhost');
+        // Also allow absolute URLs that still point to /uploads/* (CDN/proxy domain safe path)
+        if (!isLocalUpload) {
+          try {
+            const parsed = new URL(mediaUrl);
+            isLocalUpload = parsed.pathname.startsWith('/uploads/');
+          } catch {
+            isLocalUpload = false;
+          }
+        }
         if (!isLocalUpload) {
           socket.emit('chat:error', { message: 'Invalid media source. Only Infino-hosted files are allowed.' });
           ack?.({ error: 'invalid_media_url' });
@@ -304,10 +323,16 @@ export const initSocket = (server: HttpServer) => {
       // FIX #10-12: Membership validation
       if (!isMember(chatId, senderId)) {
         await refreshChatMembers(chatId);
-        if (!isMember(chatId, senderId)) {
+        const allowedByCache = isMember(chatId, senderId);
+        const allowedByDb = allowedByCache ? true : await isMemberFromDb(chatId, senderId);
+        if (!allowedByDb) {
           socket.emit('chat:error', { message: 'Not a member of this chat' });
           ack?.({ error: 'not_member' });
           return;
+        }
+        // Cache was stale; refresh once for consistent subsequent checks.
+        if (!allowedByCache) {
+          await refreshChatMembers(chatId);
         }
       }
 
