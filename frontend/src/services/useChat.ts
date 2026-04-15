@@ -116,20 +116,18 @@ export const useChat = (chatId?: string) => {
           console.log('[E2E-INIT] NEW keypair generated and saved for', ownerId);
         } else {
           console.log('[E2E-INIT] Existing private key unmasked successfully for', ownerId);
-          // IMPORTANT: If we have a local private key, we MUST use the public key that matches it.
-          // Fetching from the server is only a fallback or for verification.
+          // If we had a mismatch before, we MUST ensure the server has the public key 
+          // that matches this successfully unmasked private key.
+          const res: any = await api.get(`/keys/public-key/${ownerId}`);
+          if (res.success && res.data?.publicKey) {
+            publicKeyRef.current = res.data.publicKey;
+            await chatDb.savePublicKey(ownerId, res.data.publicKey);
+          }
+          
+          // Force re-verification with local DB if present
           const localPubKey = await chatDb.getPublicKey(ownerId);
           if (localPubKey) {
             publicKeyRef.current = localPubKey;
-            console.log('[E2E] Using locally stored public key to match local private key.');
-          } else {
-            // Unlikely fallback, try API but save locally to freeze it
-            const res: any = await api.get(`/keys/public-key/${ownerId}`);
-            if (res.success && res.data?.publicKey) {
-              publicKeyRef.current = res.data.publicKey;
-              await chatDb.savePublicKey(ownerId, res.data.publicKey);
-              console.log('[E2E] Recovered public key from server and cached locally.');
-            }
           }
         }
         
@@ -1376,6 +1374,12 @@ export const useChat = (chatId?: string) => {
           const isCurrentlyOpen = String(msg.chatId) === String(currentChatIdRef.current);
           const isVisible = document.visibilityState === 'visible';
           const exists = prev.some(c => String(c._id) === String(msg.chatId));
+          
+          // Play sound immediately if message is not from self
+          if (msg.senderId !== user?._id) {
+            const audio = new Audio('/sounds/notification.mp3');
+            audio.play().catch(e => console.warn('Sound blocked by browser policy', e));
+          }
           
           if (isCurrentlyOpen && msg.senderId !== ownerId && isVisible) {
             socket.emit('chat:read', { chatId: msg.chatId, userId: ownerId });
