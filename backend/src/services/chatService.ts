@@ -36,13 +36,13 @@ export const getChatsService = async (orgId: string, userId: string) => {
     {
       $lookup: {
         from: 'messages',
-        let: { chatId: '$_id' },
+        let: { chatIdStr: { $toString: '$_id' } },
         pipeline: [
           {
             $match: {
               $expr: {
                 $and: [
-                  { $eq: ['$chatId', '$$chatId'] },
+                  { $eq: ['$chatId', '$$chatIdStr'] },
                   { $not: { $in: [userId, { $ifNull: ['$deletedFor', []] }] } }
                 ]
               }
