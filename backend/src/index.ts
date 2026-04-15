@@ -22,12 +22,15 @@ const app = express();
 app.set('trust proxy', 1); // Trust Render proxy
 const server = createServer(app);
 const PORT = Number(process.env.PORT) || 5000;
+const isProd = process.env.NODE_ENV === 'production';
+const allowAllCors = process.env.CORS_ALLOW_ALL === 'true' || !isProd;
 const allowedOrigins = (
   process.env.CORS_ORIGINS ||
   [
     process.env.FRONTEND_URL,
     'https://infino.co',
     'https://www.infino.co',
+    'https://infino-frontend.onrender.com',
     'http://localhost:5173',
     'http://localhost:3000'
   ].filter(Boolean).join(',')
@@ -41,11 +44,13 @@ initSocket(server);
 app.use(cors({
   origin: (origin, callback) => {
     if (!origin) return callback(null, true);
+    if (allowAllCors) return callback(null, true);
     if (allowedOrigins.includes(origin)) return callback(null, true);
     return callback(new Error('CORS policy blocked this origin'));
   },
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Organization-Id', 'X-Requested-With', 'Accept', 'Origin'],
+  exposedHeaders: ['Content-Length', 'Content-Type'],
   credentials: true
 }));
 
