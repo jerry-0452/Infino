@@ -279,19 +279,22 @@ export const useChat = (chatId?: string) => {
 
       // 1. Decrypt main message
       if (msg.encryptedKeys) {
-        // Robust key lookup: try direct index, String index, and Map.get if available
-        // Robust key lookup: prioritize the current user's ID
-        const keys = typeof msg.encryptedKeys === 'string' ? JSON.parse(msg.encryptedKeys) : msg.encryptedKeys;
-        const currentId = user?._id;
-        
-        if (!currentId) {
-          return msg; // No user, can't decrypt
+        // Robust key lookup
+        let keys = msg.encryptedKeys;
+        if (typeof keys === 'string') {
+          try {
+            keys = JSON.parse(keys);
+          } catch (e) {
+            console.error('[E2E-DEBUG] Failed to parse encryptedKeys string', e);
+          }
         }
+        
+        const currentId = user?._id;
+        if (!currentId) return msg;
 
         const myEncKey = keys[currentId] || 
                          keys[String(currentId)] || 
-                         keys[currentId.toString()] ||
-                         (keys.get && typeof keys.get === 'function' ? (keys.get(currentId) || keys.get(String(currentId)) || keys.get(currentId.toString())) : null);
+                         (keys.get && typeof keys.get === 'function' ? (keys.get(currentId) || keys.get(String(currentId))) : null);
                          
         if (myEncKey) {
           try {
@@ -299,53 +302,54 @@ export const useChat = (chatId?: string) => {
             decrypted = true;
           } catch (e) {
             console.error('[E2E-DEBUG] decryptMessage threw error for', msg._id, e);
-            console.log('[E2E-DEBUG] Context info:', { ownerId, msgId: msg._id, hasMyEncKey: !!myEncKey, encryptedKeys: keys });
+            // If it's a DataError, it might be due to incorrect key import or malformed ciphertext
+            // We'll keep the ciphertext to allow for future retries if it's a transient issue
           }
-        } else {
-          // Silent failure for now, UI shows dots
-          // console.warn('[E2E-DEBUG] myEncKey missing for ownerId in keys');
         }
-      } else {
+      } else if (msg.encrypted && msg.iv) {
+        // Might be a group message
         const chat = chatsRef.current.find(c => String(c._id) === String(msg.chatId));
         if (chat?.type === 'GROUP') {
           const groupKey = await getGroupAESKey(msg.chatId);
           if (groupKey) {
-            plaintext = await decryptGroupMessage(msg.message, msg.iv, groupKey);
-            decrypted = true;
+            try {
+              plaintext = await decryptGroupMessage(msg.message, msg.iv, groupKey);
+              decrypted = true;
+            } catch (e) {
+              console.error('[E2E-DEBUG] decryptGroupMessage failed', e);
+            }
           }
         }
       }
 
-      // IMPORTANT: Do NOT replace plaintext with '...' here if decryption failed.
-      // The UI will handle the '...' display if _decrypted is false.
-      // This preserves the original ciphertext in updatedMsg.message for future retries.
-      const updatedMsg = { ...msg, message: decrypted ? plaintext : msg.message, _decrypted: decrypted };
-      if (updatedMsg.replyToContext?.message && updatedMsg.replyToContext?.iv) {
-        // Group reply or E2E reply? 
-        // For simplicity, handle if we can
-        try {
-          if (updatedMsg.replyToContext.encryptedKey) {
-             const aesKeyBase64 = await decryptWithPrivateKey(updatedMsg.replyToContext.encryptedKey, await importPrivateKey(privateKeyRef.current));
-             const aesKey = await importAESKey(aesKeyBase64);
-             updatedMsg.replyToContext.message = await decryptAES(updatedMsg.replyToContext.message, updatedMsg.replyToContext.iv, aesKey);
-          } else {
-            const groupKey = await getGroupAESKey(msg.chatId);
-            if (groupKey) {
-              updatedMsg.replyToContext.message = await decryptGroupMessage(updatedMsg.replyToContext.message, updatedMsg.replyToContext.iv, groupKey);
+      // If we successfully decrypted, update the message
+      if (decrypted) {
+        const updatedMsg = { ...msg, message: plaintext, _decrypted: true };
+        
+        // Also handle replies
+        if (updatedMsg.replyToContext?.message && updatedMsg.replyToContext?.iv) {
+          try {
+            if (updatedMsg.replyToContext.encryptedKey) {
+               const aesKeyBase64 = await decryptWithPrivateKey(updatedMsg.replyToContext.encryptedKey, await importPrivateKey(privateKeyRef.current!));
+               const aesKey = await importAESKey(aesKeyBase64);
+               updatedMsg.replyToContext.message = await decryptAES(updatedMsg.replyToContext.message, updatedMsg.replyToContext.iv, aesKey);
+            } else {
+              const groupKey = await getGroupAESKey(msg.chatId);
+              if (groupKey) {
+                updatedMsg.replyToContext.message = await decryptGroupMessage(updatedMsg.replyToContext.message, updatedMsg.replyToContext.iv, groupKey);
+              }
             }
-          }
-        } catch(e) {}
+          } catch(e) {}
+        }
+        return updatedMsg;
       }
 
-      return updatedMsg;
+      // If decryption failed or wasn't possible yet, return original message
+      // UI will show '...' if msg.encrypted and !msg._decrypted
+      return { ...msg, _decrypted: false };
     } catch (err) {
-      console.error('[E2E] Decrypt failed for message', msg._id || msg.tempId, err);
-      // If decryption fails, we must NOT return the ciphertext as 'message' 
-      // if it's meant to be a text message.
-      if (msg.type === 'TEXT' && msg.encrypted) {
-        return { ...msg, message: '[Encrypted message - Decryption Failed]', _decryptFailed: true };
-      }
-      return msg;
+      console.error('[E2E] Decrypt outer catch for message', msg._id || msg.tempId, err);
+      return { ...msg, _decrypted: false };
     }
   }, [ownerId, getGroupAESKey]);
 
@@ -1377,8 +1381,25 @@ export const useChat = (chatId?: string) => {
           
           // Play sound immediately if message is not from self
           if (msg.senderId !== user?._id) {
-            const audio = new Audio('/sounds/notification.mp3');
-            audio.play().catch(e => console.warn('Sound blocked by browser policy', e));
+            try {
+              // Synthetic fallback using Web Audio since notification.mp3 might be missing
+              const audioCtx = new (window.AudioContext || (window as any).webkitAudioContext)();
+              const oscillator = audioCtx.createOscillator();
+              const gainNode = audioCtx.createGain();
+              
+              oscillator.type = 'sine';
+              oscillator.frequency.setValueAtTime(880, audioCtx.currentTime); // A5
+              gainNode.gain.setValueAtTime(0.1, audioCtx.currentTime);
+              gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.3);
+              
+              oscillator.connect(gainNode);
+              gainNode.connect(audioCtx.destination);
+              
+              oscillator.start();
+              oscillator.stop(audioCtx.currentTime + 0.3);
+            } catch (e) {
+              console.warn('Sound blocked or Web Audio error', e);
+            }
           }
           
           if (isCurrentlyOpen && msg.senderId !== ownerId && isVisible) {
