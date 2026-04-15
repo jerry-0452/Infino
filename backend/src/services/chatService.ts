@@ -71,7 +71,7 @@ export const getChatsService = async (orgId: string, userId: string) => {
       chat.lastMessageAt = latestVisibleMsg.createdAt;
       chat.lastMessageIv = latestVisibleMsg.iv;
       chat.lastMessageSenderId = latestVisibleMsg.senderId;
-      chat.encrypted = latestVisibleMsg.encrypted;
+      chat.lastMessageEncrypted = !!latestVisibleMsg.encrypted;
       chat.lastMessageEncryptedKeys = latestVisibleMsg.encryptedKeys;
     } else {
       // No visible messages for this user
@@ -138,7 +138,7 @@ export const createDirectChatService = async (targetUserId: string, creatorId: s
       chatObj.lastMessageAt = latestVisibleMsg.createdAt;
       chatObj.lastMessageIv = latestVisibleMsg.iv;
       chatObj.lastMessageSenderId = latestVisibleMsg.senderId;
-      chatObj.encrypted = latestVisibleMsg.encrypted;
+      chatObj.lastMessageEncrypted = !!latestVisibleMsg.encrypted;
       chatObj.lastMessageEncryptedKeys = latestVisibleMsg.encryptedKeys;
     } else {
       chatObj.lastMessage = '';

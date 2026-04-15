@@ -146,9 +146,18 @@ export const initSocket = (server: HttpServer) => {
       if (!chatMembersCache.has(chatId)) {
         await refreshChatMembers(chatId);
       }
-      if (!currentUserId || !isMember(chatId, currentUserId)) {
+      if (!currentUserId) {
         socket.emit('chat:error', { message: 'Access denied' });
         return;
+      }
+      const allowedByCache = isMember(chatId, currentUserId);
+      const allowedByDb = allowedByCache ? true : await isMemberFromDb(chatId, currentUserId);
+      if (!allowedByDb) {
+        socket.emit('chat:error', { message: 'Access denied' });
+        return;
+      }
+      if (!allowedByCache) {
+        await refreshChatMembers(chatId);
       }
       socket.join(`chat:${chatId}`);
     });
@@ -451,10 +460,13 @@ export const initSocket = (server: HttpServer) => {
       });
 
       // 3. Update chat summary with latest message
-      // ALWAYS use decrypted text for lastMessage preview so sidebar never shows encrypted text
+      // Preserve E2E metadata for client-side decryption after refresh.
       let previewText: string;
+      const isE2EMessage = !!(savedMessage.encrypted && savedMessage.encryptedKeys);
       if (type === 'TEXT') {
-        if (decryptedForBroadcast && decryptedForBroadcast.encrypted === false && decryptedForBroadcast.message) {
+        if (isE2EMessage) {
+          previewText = savedMessage.message || 'New message';
+        } else if (decryptedForBroadcast && decryptedForBroadcast.encrypted === false && decryptedForBroadcast.message) {
           previewText = decryptedForBroadcast.message.substring(0, 100);
         } else {
           // Fallback: try server-side decryption of original message
@@ -477,8 +489,9 @@ export const initSocket = (server: HttpServer) => {
         lastMessageSenderId: senderId,
         lastMessageReadBy: [senderId],
         lastMessageAt: savedDoc.createdAt,
-        lastMessageIv: undefined,  // Clear IV — preview is now stored decrypted
-        lastMessageEncryptedKeys: undefined,  // Clear — preview is decrypted
+        lastMessageIv: isE2EMessage ? savedMessage.iv : undefined,
+        lastMessageEncrypted: isE2EMessage ? true : false,
+        lastMessageEncryptedKeys: isE2EMessage ? savedMessage.encryptedKeys : undefined,
         deletedFor: [],  // Clear: new message re-surfaces chat for everyone
         updatedAt: new Date()
       });

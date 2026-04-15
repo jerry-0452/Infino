@@ -1404,7 +1404,7 @@ function ChatListItem({ chat, isSelected, isMuted, onClick, toggleMute, getChatN
             {chat.type === 'GROUP' && <span className="text-blue-500/50 text-[9px] mr-1.5 font-black uppercase tracking-widest">{chat.members?.length || 0}m</span>}
             {chat.lastMessage ? (() => {
               // NEVER show encrypted text to users — robust detection
-              const hasEncryptionMarkers = chat.lastMessageIv || chat.lastMessageEncryptedKeys || chat.encrypted;
+              const hasEncryptionMarkers = chat.lastMessageIv || chat.lastMessageEncryptedKeys || chat.lastMessageEncrypted || chat.encrypted;
               const looksEncrypted = chat.lastMessage.length > 20 && !chat.lastMessage.includes(' ') && /^[A-Za-z0-9+/=]+$/.test(chat.lastMessage.substring(0, 40));
               
               if (chat._previewDecrypted) {
