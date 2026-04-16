@@ -1,4 +1,4 @@
-import { Mic, MicOff, Phone, PhoneOff, Video, VideoOff, Minimize2, Maximize2, Expand, ChevronDown } from 'lucide-react';
+import { Mic, MicOff, Phone, PhoneOff, Video, VideoOff, Minimize2, Maximize2, ChevronDown } from 'lucide-react';
 import { useAuthStore } from '../../store/authStore';
 import { useChatStore } from '../../store/chatStore';
 import { useMemo, useState, useRef } from 'react';
@@ -33,7 +33,6 @@ const memberAvatar = (chat: any, userId: string) => {
 export const FloatingCallBar = () => {
   const [isFullscreenOpen, setFullscreenOpen] = useState(false);
   const mainVideoRef = useRef<HTMLVideoElement>(null);
-  const localVideoRef = useRef<HTMLVideoElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const { user } = useAuthStore();
   const { chats } = useChatStore();
