@@ -1,7 +1,7 @@
-import { Mic, MicOff, Phone, PhoneOff, Video, VideoOff, Minimize2, Maximize2, Expand } from 'lucide-react';
+import { Mic, MicOff, Phone, PhoneOff, Video, VideoOff, Minimize2, Maximize2, Expand, ChevronDown } from 'lucide-react';
 import { useAuthStore } from '../../store/authStore';
 import { useChatStore } from '../../store/chatStore';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useRef } from 'react';
 import { useCallStore } from '../../store/callStore';
 
 const resolveName = (chat: any, userId?: string) => {
@@ -32,6 +32,9 @@ const memberAvatar = (chat: any, userId: string) => {
 
 export const FloatingCallBar = () => {
   const [isFullscreenOpen, setFullscreenOpen] = useState(false);
+  const mainVideoRef = useRef<HTMLVideoElement>(null);
+  const localVideoRef = useRef<HTMLVideoElement>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
   const { user } = useAuthStore();
   const { chats } = useChatStore();
   const {
@@ -95,15 +98,15 @@ export const FloatingCallBar = () => {
         </div>
       )}
 
-      <div className="fixed z-[110] bottom-4 left-[90px] max-w-[90vw]">
+      <div ref={containerRef} className="fixed z-[110] bottom-4 left-[90px] max-w-[90vw]">
         <div className="rounded-2xl border border-white/20 bg-white/10 dark:bg-slate-900/40 backdrop-blur-2xl shadow-[0_20px_50px_rgba(0,0,0,0.35)] text-white">
           <div className="px-4 py-3 flex items-center gap-3 min-w-[320px]">
             <button
               onClick={() => setMinimized(!minimized)}
               className="p-2 rounded-lg hover:bg-white/10 transition-colors"
-              title={minimized ? 'Expand' : 'Minimize'}
+              title={minimized ? 'Expand' : 'Collapse'}
             >
-              {minimized ? <Maximize2 className="w-4 h-4" /> : <Minimize2 className="w-4 h-4" />}
+              {minimized ? <ChevronDown className="w-4 h-4 rotate-180" /> : <ChevronDown className="w-4 h-4" />}
             </button>
             <div className="flex-1 min-w-0">
               <p className="text-[11px] uppercase tracking-[0.2em] font-black text-white/70">
@@ -138,11 +141,36 @@ export const FloatingCallBar = () => {
                         {isCameraOff ? <VideoOff className="w-4 h-4" /> : <Video className="w-4 h-4" />}
                       </button>
                       <button
-                        onClick={() => setFullscreenOpen(true)}
-                        className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center"
-                        title="Open fullscreen call"
+                        onClick={() => {
+                          if (containerRef.current?.requestFullscreen) {
+                            containerRef.current.requestFullscreen();
+                          } else {
+                            setFullscreenOpen(true);
+                          }
+                        }}
+                        className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center transition-all hover:scale-110 active:scale-90"
+                        title="Maximize / Fullscreen"
                       >
-                        <Expand className="w-4 h-4" />
+                        <Maximize2 className="w-4 h-4" />
+                      </button>
+                      <button
+                        onClick={async () => {
+                          if (mainVideoRef.current && document.pictureInPictureEnabled) {
+                            try {
+                              if (document.pictureInPictureElement) {
+                                await document.exitPictureInPicture();
+                              } else {
+                                await mainVideoRef.current.requestPictureInPicture();
+                              }
+                            } catch (e) {
+                              console.error('PiP failed', e);
+                            }
+                          }
+                        }}
+                        className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center transition-all hover:scale-110 active:scale-90"
+                        title="Picture in Picture"
+                      >
+                        <Minimize2 className="w-4 h-4" />
                       </button>
                     </>
                   )}
@@ -182,6 +210,7 @@ export const FloatingCallBar = () => {
                         playsInline
                         ref={(el) => {
                           if (el && mainRemoteStream && el.srcObject !== mainRemoteStream) el.srcObject = mainRemoteStream;
+                          (mainVideoRef as any).current = el;
                         }}
                         className="w-full h-full object-cover"
                       />

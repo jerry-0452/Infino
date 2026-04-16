@@ -58,7 +58,12 @@ const logCallStarted = async (chatId: string, mode: CallMode, callerName: string
       senderId: 'SYSTEM',
       senderName: 'Infino System',
       message: `${callerName} started a ${callLabel} call`,
-      type: 'TEXT',
+      type: 'CALL',
+      callData: {
+        type: mode === 'audio' ? 'voice' : 'video',
+        status: 'started',
+        participants: []
+      },
       isEdited: false,
       isDeleted: false,
       deletedFor: [],
@@ -128,10 +133,15 @@ const logMissedCall = async (
       chatId,
       senderId: 'SYSTEM',
       senderName: 'Infino System',
-      message: targetName
-        ? `Missed ${callLabel} call from ${initiatorName} (${targetName})`
+      message: targetName 
+        ? `Missed ${callLabel} call from ${initiatorName} for ${targetName}`
         : `Missed ${callLabel} call from ${initiatorName}`,
-      type: 'TEXT',
+      type: 'CALL',
+      callData: {
+        type: mode === 'audio' ? 'voice' : 'video',
+        status: 'missed',
+        participants: receiverIds
+      },
       isEdited: false,
       isDeleted: false,
       deletedFor: [],

@@ -901,33 +901,40 @@ export default function ChatPage() {
                       }
 
                       return (
-                        <div key={m._id || m.tempId} id={`msg-${m._id || m.tempId}`} className={cn('flex gap-4 max-w-[80%] transition-all duration-300', isMe ? 'ml-auto flex-row-reverse' : 'mr-auto')}>
-                          <div className="w-10 h-10 rounded-xl overflow-hidden shrink-0 border border-main bg-card shadow-sm">
-                            <img src={avatarSrc} alt="" className="w-full h-full object-cover" />
-                          </div>
-                          <div className={cn('flex flex-col gap-1.5', isMe ? 'items-end' : 'items-start')}>
-                            <div className={cn('flex items-center gap-3 px-1', isMe ? 'flex-row-reverse' : '')}>
-                              <p className="text-[12px] font-bold text-main">{m.senderName}</p>
-                              <div className="flex items-center gap-1.5 font-bold text-muted">
-                                <span className="text-[9px]">
-                                  {m.createdAt ? (() => {
-                                    try {
-                                      return new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-                                    } catch (e) {
-                                      return '--:--';
-                                    }
-                                  })() : '--:--'}
-                                </span>
-                                {isMe && (
-                                  <span className="flex items-center">
-                                    {m.status === 'pending' && <span className="w-1 h-1 rounded-full bg-blue-500 animate-pulse" title="Sending..." />}
-                                    {m.status === 'sent' && <span title="Sent"><Check className="w-3 h-3 text-blue-400" /></span>}
-                                    {m.status === 'error' && <span title="Failed to send"><AlertCircle className="w-3 h-3 text-red-500" /></span>}
-                                  </span>
-                                )}
-                              </div>
-                              {m.isEdited && <span className="text-[8px] text-muted italic">(edited)</span>}
+                        <div key={m._id || m.tempId} id={`msg-${m._id || m.tempId}`} className={cn(
+                          'flex gap-4 transition-all duration-300 w-full',
+                          m.senderId === 'SYSTEM' ? 'justify-center max-w-full my-4' : isMe ? 'ml-auto flex-row-reverse max-w-[80%]' : 'mr-auto max-w-[80%]'
+                        )}>
+                          {m.senderId !== 'SYSTEM' && (
+                            <div className="w-10 h-10 rounded-xl overflow-hidden shrink-0 border border-main bg-card shadow-sm">
+                              <img src={avatarSrc} alt="" className="w-full h-full object-cover" />
                             </div>
+                          )}
+                          <div className={cn('flex flex-col gap-1.5', m.senderId === 'SYSTEM' ? 'items-center w-full' : isMe ? 'items-end' : 'items-start')}>
+                            {m.senderId !== 'SYSTEM' && (
+                              <div className={cn('flex items-center gap-3 px-1', isMe ? 'flex-row-reverse' : '')}>
+                                <p className="text-[12px] font-bold text-main">{m.senderName}</p>
+                                <div className="flex items-center gap-1.5 font-bold text-muted">
+                                  <span className="text-[9px]">
+                                    {m.createdAt ? (() => {
+                                      try {
+                                        return new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                                      } catch (e) {
+                                        return '--:--';
+                                      }
+                                    })() : '--:--'}
+                                  </span>
+                                  {isMe && (
+                                    <span className="flex items-center">
+                                      {m.status === 'pending' && <span className="w-1 h-1 rounded-full bg-blue-500 animate-pulse" title="Sending..." />}
+                                      {m.status === 'sent' && <span title="Sent"><Check className="w-3 h-3 text-blue-400" /></span>}
+                                      {m.status === 'error' && <span title="Failed to send"><AlertCircle className="w-3 h-3 text-red-500" /></span>}
+                                    </span>
+                                  )}
+                                </div>
+                                {m.isEdited && <span className="text-[8px] text-muted italic">(edited)</span>}
+                              </div>
+                            )}
 
                             {/* Reply reference */}
                             {replyContext && (
@@ -959,9 +966,11 @@ export default function ChatPage() {
                             {/* Message bubble */}
                             <div className="relative group/msg max-w-full">
                               <div className={cn(
-                                'relative px-5 py-3 rounded-[20px] text-[14px] font-medium leading-[1.7] transition-all shadow-sm border',
-                                m.isDeleted ? 'bg-secondary/50 border-main italic text-muted opacity-60' :
-                                  isMe ? 'bg-blue-600 text-white border-blue-500 shadow-blue-500/20' : 'bg-card border-main text-main'
+                                'relative transition-all shadow-sm border',
+                                m.isDeleted ? 'bg-secondary/50 border-main italic text-muted opacity-60 px-5 py-3 rounded-[20px] text-[14px] font-medium leading-[1.7]' :
+                                  m.senderId === 'SYSTEM' ? 
+                                    (m.type === 'CALL' ? 'bg-card border-main shadow-theme py-4 px-6 rounded-2xl' : 'bg-secondary/30 border-main shadow-none py-2 px-6 rounded-full text-[11px] font-black uppercase tracking-[0.15em] text-muted opacity-80') :
+                                    (isMe ? 'bg-blue-600 text-white border-blue-500 shadow-blue-500/20 px-5 py-3 rounded-[20px] text-[14px] font-medium leading-[1.7]' : 'bg-card border-main text-main px-5 py-3 rounded-[20px] text-[14px] font-medium leading-[1.7]')
                               )}>
                                 {m.isDeleted ? (
                                   <span className="flex items-center gap-2 opacity-60 text-[12px]"><Trash2 className="w-3.5 h-3.5" /> Message deleted</span>
@@ -979,6 +988,12 @@ export default function ChatPage() {
                                         <FileText className="w-4 h-4" /> {m.fileName || (m.encrypted && !m._decrypted ? '...' : m.message)}
                                       </a>
                                     )}
+                                    {m.senderId === 'SYSTEM' && m.type === 'TEXT' && (
+                                      <div className="text-[11px] font-black uppercase tracking-[0.15em] text-muted opacity-80 flex items-center gap-2">
+                                        <span className="w-1.5 h-1.5 rounded-full bg-blue-500/40" />
+                                        {m.message}
+                                      </div>
+                                    )}
                                     {m.type === 'TEXT' && (
                                       <div
                                         className="whitespace-pre-wrap break-words rich-text-content"
@@ -989,7 +1004,28 @@ export default function ChatPage() {
                                         }}
                                       />
                                     )}
-                                    {m.type !== 'TEXT' && !!getMediaCaption(m) && (
+                                    {m.type === 'CALL' && (
+                                      <div className="flex items-center gap-4 py-1">
+                                        <div className={cn(
+                                          "w-10 h-10 rounded-full flex items-center justify-center shrink-0",
+                                          m.callData?.status === 'missed' ? "bg-red-500/10 text-red-500" : "bg-emerald-500/10 text-emerald-500"
+                                        )}>
+                                          {m.callData?.type === 'video' ? <Video className="w-5 h-5" /> : <Phone className="w-5 h-5" />}
+                                        </div>
+                                        <div className="flex flex-col">
+                                          <p className={cn(
+                                            "text-[14px] font-black tracking-tight",
+                                            m.callData?.status === 'missed' ? "text-red-500" : "text-emerald-500"
+                                          )}>
+                                            {m.callData?.status === 'missed' ? 'Missed Call' : 'Call Started'}
+                                          </p>
+                                          <p className="text-[11px] text-muted font-bold opacity-80">
+                                            {m.message}
+                                          </p>
+                                        </div>
+                                      </div>
+                                    )}
+                                    {m.type !== 'TEXT' && m.type !== 'CALL' && !!getMediaCaption(m) && (
                                       <p className="text-[12px] leading-relaxed whitespace-pre-wrap break-words mt-1">
                                         {getMediaCaption(m)}
                                       </p>

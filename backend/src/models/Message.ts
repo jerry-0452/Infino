@@ -5,10 +5,16 @@ export interface IMessage extends Document {
   senderId: string;
   senderName: string;
   message: string;
-  type: 'TEXT' | 'IMAGE' | 'VIDEO' | 'GIF' | 'FILE';
+  type: 'TEXT' | 'IMAGE' | 'VIDEO' | 'GIF' | 'FILE' | 'CALL';
   mediaUrl?: string;
   fileName?: string;
   fileSize?: number;
+  callData?: {
+    type: 'voice' | 'video';
+    status: 'started' | 'missed' | 'ended' | 'declined';
+    duration?: number;
+    participants?: string[];
+  };
   tags?: string[];
   links?: { title: string, url: string }[];
   replyTo?: string;
@@ -43,10 +49,16 @@ const MessageSchema: Schema = new Schema({
     },
     message: `Message exceeds maximum of ${MAX_WORDS} words`
   }},
-  type: { type: String, enum: ['TEXT', 'IMAGE', 'VIDEO', 'GIF', 'FILE'], default: 'TEXT' },
+  type: { type: String, enum: ['TEXT', 'IMAGE', 'VIDEO', 'GIF', 'FILE', 'CALL'], default: 'TEXT' },
   mediaUrl: { type: String },
   fileName: { type: String },
   fileSize: { type: Number, max: 5 * 1024 * 1024 },
+  callData: {
+    type: { type: String, enum: ['voice', 'video'] },
+    status: { type: String, enum: ['started', 'missed', 'ended', 'declined'] },
+    duration: { type: Number },
+    participants: [{ type: String }]
+  },
   tags: [{ type: String }],
   links: [{
     title: { type: String },
