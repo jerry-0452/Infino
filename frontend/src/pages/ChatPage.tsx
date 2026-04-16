@@ -11,7 +11,6 @@ import {
   Plus,
   Briefcase,
   ChevronDown,
-  Reply,
   Paperclip,
   Check,
   X,
@@ -26,7 +25,6 @@ import {
   Send,
   CheckCheck,
   Phone,
-  Copy,
   Download,
   Edit2,
   BellOff,
@@ -347,12 +345,6 @@ export default function ChatPage() {
       return resolveAvatar(other?.avatarUrl, other?.firstName || 'U');
     }
     return resolveAvatar(undefined, chat.name || 'G');
-  };
-
-  const copyToClipboard = (text: string) => {
-    navigator.clipboard.writeText(text).then(() => {
-      // Show a small toast or temporary state if needed
-    });
   };
 
   const handleDownload = async (url: string, fileName: string) => {
@@ -1038,8 +1030,6 @@ export default function ChatPage() {
                                       'absolute top-0 flex items-center gap-0.5 p-1 bg-card border border-main rounded-xl shadow-theme opacity-0 group-hover/msg:opacity-100 transition-all -translate-y-1/2 z-10',
                                       isMe ? 'right-full mr-3' : 'left-full ml-3'
                                     )}>
-                                      <button onClick={() => setReplyTo(m)} className="p-2 text-muted hover:text-blue-500 hover:bg-white/5 rounded-lg transition-all" title="Reply"><Reply className="w-4 h-4" /></button>
-                                      <button onClick={() => copyToClipboard(m.message || m.mediaUrl)} className="p-2 text-muted hover:text-emerald-500 hover:bg-white/5 rounded-lg transition-all" title="Copy"><Copy className="w-4 h-4" /></button>
                                       {m.mediaUrl && (
                                         <button
                                           onClick={() => handleDownload(m.mediaUrl.startsWith('/') ? `${import.meta.env.VITE_API_URL}${m.mediaUrl}` : m.mediaUrl, m.fileName || 'file')}

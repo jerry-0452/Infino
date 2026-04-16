@@ -335,7 +335,10 @@ export const useRtcCall = () => {
     if (!socket || !user?._id) return;
 
     const onCallIncoming = (payload: any) => {
-      if (payload?.callerId === user._id) return;
+      const callerId = String(payload?.callerId || '');
+      if (callerId === String(user._id)) return;
+      if (stage === 'outgoing' && String(chatId || '') === String(payload?.chatId || '')) return;
+      if (stage === 'active' && String(callId || '') === String(payload?.callId || '')) return;
       stopRingingRef.current?.();
       stopRingingRef.current = ringForSeconds(40);
       setIncoming({
@@ -541,7 +544,10 @@ export const useRtcCall = () => {
     cleanupPeer,
     participants,
     joinOngoingCall,
-    setOngoingForChat
+    setOngoingForChat,
+    stage,
+    chatId,
+    callId
   ]);
 
   useEffect(() => {

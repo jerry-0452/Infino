@@ -1,4 +1,4 @@
-import { Mic, MicOff, Phone, PhoneOff, Video, VideoOff, Minimize2, Maximize2 } from 'lucide-react';
+import { Mic, MicOff, PhoneOff, Video, VideoOff, Minimize2, Maximize2 } from 'lucide-react';
 import { useAuthStore } from '../../store/authStore';
 import { useChatStore } from '../../store/chatStore';
 import { useMemo, useState, useRef, useEffect } from 'react';
@@ -38,7 +38,6 @@ export const FloatingCallBar = () => {
   const { chats } = useChatStore();
   const {
     stage,
-    callId,
     chatId,
     incoming,
     mode,
@@ -59,6 +58,7 @@ export const FloatingCallBar = () => {
   const [pipPos, setPipPos] = useState({ x: 0, y: 0 });
   const [pipDragging, setPipDragging] = useState(false);
   const pipDragRef = useRef<{ startX: number; startY: number } | null>(null);
+  const [isMaximized, setIsMaximized] = useState(false);
 
   const onMouseDown = (e: React.MouseEvent) => {
     const target = e.target as HTMLElement;
@@ -109,6 +109,11 @@ export const FloatingCallBar = () => {
     ].sort((a, b) => b.score - a.score);
     return ranked[0]?.score > 25 ? ranked[0]?.id : null;
   }, [speakerScores, remoteStreams, user?._id]);
+  const primaryRemoteId = useMemo(() => {
+    if (sortedRemoteStreams.length > 0) return String(sortedRemoteStreams[0][0]);
+    const others = (participants || []).filter((id) => String(id) !== String(user?._id || ''));
+    return others.length > 0 ? String(others[0]) : null;
+  }, [sortedRemoteStreams, participants, user?._id]);
 
   if (stage === 'idle' && !incoming) return null;
 
@@ -140,9 +145,10 @@ export const FloatingCallBar = () => {
         ref={containerRef} 
         onMouseDown={onMouseDown}
         style={{ 
-          left: `${pos.x}px`, 
-          top: stage === 'active' && !minimized ? 'auto' : 'auto',
-          bottom: stage === 'active' && !minimized ? 'auto' : '20px',
+          right: isMaximized ? '20px' : 'auto',
+          left: isMaximized ? 'auto' : `${pos.x}px`, 
+          top: isMaximized ? '20px' : 'auto',
+          bottom: isMaximized ? '20px' : '20px',
           transform: isDragging ? 'scale(1.02)' : 'scale(1)',
           cursor: isDragging ? 'grabbing' : 'grab'
         }}
@@ -151,7 +157,10 @@ export const FloatingCallBar = () => {
           !isDragging && "transition-all duration-300"
         )}
       >
-        <div className="rounded-2xl border border-white/20 bg-white/10 dark:bg-slate-900/40 backdrop-blur-2xl shadow-[0_20px_50px_rgba(0,0,0,0.35)] text-white">
+        <div className={cn(
+          "rounded-2xl border border-white/20 bg-white/10 dark:bg-slate-900/40 backdrop-blur-2xl shadow-[0_20px_50px_rgba(0,0,0,0.35)] text-white",
+          isMaximized ? "w-[min(88vw,980px)]" : ""
+        )}>
           <div className="px-4 py-3 flex items-center gap-3 min-w-[320px]">
             <button
               onClick={() => setMinimized(!minimized)}
@@ -184,13 +193,22 @@ export const FloatingCallBar = () => {
                     {isMuted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
                   </button>
                   {mode === 'video' && (
-                    <button
-                      onClick={() => window.dispatchEvent(new CustomEvent('infino:toggle-camera'))}
-                      className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center"
-                      title={isCameraOff ? 'Camera on' : 'Camera off'}
-                    >
-                      {isCameraOff ? <VideoOff className="w-4 h-4" /> : <Video className="w-4 h-4" />}
-                    </button>
+                    <>
+                      <button
+                        onClick={() => window.dispatchEvent(new CustomEvent('infino:toggle-camera'))}
+                        className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center"
+                        title={isCameraOff ? 'Camera on' : 'Camera off'}
+                      >
+                        {isCameraOff ? <VideoOff className="w-4 h-4" /> : <Video className="w-4 h-4" />}
+                      </button>
+                      <button
+                        onClick={() => setIsMaximized((prev) => !prev)}
+                        className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center"
+                        title={isMaximized ? 'Minimize call view' : 'Maximize call view'}
+                      >
+                        {isMaximized ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+                      </button>
+                    </>
                   )}
                 </>
               )}
@@ -237,10 +255,15 @@ export const FloatingCallBar = () => {
                 ) : (
                   <div className="w-full h-full flex items-center justify-center">
                     <div className="flex flex-col items-center gap-3">
-                      <div className="w-16 h-16 rounded-full bg-white/5 flex items-center justify-center animate-pulse">
-                        <Video className="w-8 h-8 text-white/20" />
-                      </div>
-                      <p className="text-[10px] font-black uppercase tracking-widest text-white/40">Waiting for others...</p>
+                      <img
+                        src={memberAvatar(activeChat, primaryRemoteId || '')}
+                        alt=""
+                        className="w-20 h-20 rounded-full border border-white/20 object-cover"
+                      />
+                      <p className="text-[12px] font-bold text-white/90">
+                        {primaryRemoteId ? memberDisplayName(activeChat, primaryRemoteId) : 'Waiting for participant...'}
+                      </p>
+                      <p className="text-[10px] font-black uppercase tracking-widest text-white/40">Waiting for video...</p>
                     </div>
                   </div>
                 )}
@@ -322,14 +345,6 @@ export const FloatingCallBar = () => {
           )}
         </div>
       </div>
-
-      {stage === 'outgoing' && callId && (
-        <div className="fixed bottom-24 left-[100px] z-[109]">
-          <div className="px-3 py-1.5 rounded-full bg-emerald-500/90 text-white text-xs font-black tracking-wide flex items-center gap-2 shadow-lg">
-            <Phone className="w-3 h-3" /> Dialing...
-          </div>
-        </div>
-      )}
 
     </>
   );
