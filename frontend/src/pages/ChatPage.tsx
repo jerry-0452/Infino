@@ -1041,26 +1041,30 @@ export default function ChatPage() {
                                           <Download className="w-4 h-4" />
                                         </button>
                                       )}
-                                      <button
-                                        onClick={() => {
-                                          setReplyTo(m);
-                                          editor?.commands.focus();
-                                        }}
-                                        className="p-2 text-muted hover:text-blue-500 hover:bg-white/5 rounded-lg transition-all"
-                                        title="Reply"
-                                      >
-                                        <Reply className="w-4 h-4" />
-                                      </button>
-                                      <button
-                                        onClick={() => {
-                                          navigator.clipboard.writeText(stripHtml(m.message));
-                                          addToast({ title: 'Success', message: 'Message copied to clipboard', type: 'success' });
-                                        }}
-                                        className="p-2 text-muted hover:text-blue-500 hover:bg-white/5 rounded-lg transition-all"
-                                        title="Copy"
-                                      >
-                                        <Copy className="w-4 h-4" />
-                                      </button>
+                                      {m.senderId !== 'SYSTEM' && (
+                                        <>
+                                          <button
+                                            onClick={() => {
+                                              setReplyTo(m);
+                                              editor?.commands.focus();
+                                            }}
+                                            className="p-2 text-muted hover:text-blue-500 hover:bg-white/5 rounded-lg transition-all"
+                                            title="Reply"
+                                          >
+                                            <Reply className="w-4 h-4" />
+                                          </button>
+                                          <button
+                                            onClick={() => {
+                                              navigator.clipboard.writeText(stripHtml(m.message));
+                                              addToast({ title: 'Success', message: 'Message copied to clipboard', type: 'success' });
+                                            }}
+                                            className="p-2 text-muted hover:text-blue-500 hover:bg-white/5 rounded-lg transition-all"
+                                            title="Copy"
+                                          >
+                                            <Copy className="w-4 h-4" />
+                                          </button>
+                                        </>
+                                      )}
                                       {canEditMessage && m.type === 'TEXT' && <button onClick={() => setEditingMsg(m)} className="p-2 text-muted hover:text-amber-500 hover:bg-white/5 rounded-lg transition-all" title="Edit"><Edit2 className="w-4 h-4" /></button>}
                                       {canDeleteMessage && (
                                         <button onClick={() => setConfirmDelete(m._id)} className="p-2 text-muted hover:text-red-500 hover:bg-white/5 rounded-lg transition-all" title="Delete">

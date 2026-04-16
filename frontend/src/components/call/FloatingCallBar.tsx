@@ -59,6 +59,7 @@ export const FloatingCallBar = () => {
   const [pipDragging, setPipDragging] = useState(false);
   const pipDragRef = useRef<{ startX: number; startY: number } | null>(null);
   const [isMaximized, setIsMaximized] = useState(false);
+  const [swapped, setSwapped] = useState(false);
 
   const onMouseDown = (e: React.MouseEvent) => {
     const target = e.target as HTMLElement;
@@ -232,7 +233,7 @@ export const FloatingCallBar = () => {
             </div>
           </div>
 
-          {!minimized && stage === 'active' && (
+          {!minimized && (stage === 'active' || stage === 'outgoing') && (
             <div className={cn("px-4 pb-4 flex-1 flex flex-col min-h-0", isMaximized && "px-6 pb-6")}>
               <div className="relative flex-1 aspect-video rounded-2xl bg-black/60 overflow-hidden border border-white/10 shadow-2xl">
                 {/* ─── MAIN VIEW (First Remote Participant) ─── */}
@@ -240,12 +241,15 @@ export const FloatingCallBar = () => {
                   (() => {
                     const [mainRemoteUserId, mainRemoteStream] = sortedRemoteStreams[0];
                     const mainCameraOn = cameraStateByUser[mainRemoteUserId] !== false;
-                    if (!mainCameraOn) {
+                    const activeStream = swapped ? localStream : mainRemoteStream;
+                    const activeCameraOn = swapped ? !isCameraOff : mainCameraOn;
+
+                    if (!activeCameraOn) {
                       return (
                         <div className="w-full h-full flex items-center justify-center bg-slate-900">
                           <div className="flex flex-col items-center gap-3">
-                            <img src={memberAvatar(activeChat, mainRemoteUserId)} alt="" className="w-24 h-24 rounded-full border border-white/20" />
-                            <p className="text-white/90 text-sm font-bold">{memberDisplayName(activeChat, mainRemoteUserId)}</p>
+                            <img src={memberAvatar(activeChat, swapped ? String(user?._id || 'local') : mainRemoteUserId)} alt="" className="w-24 h-24 rounded-full border border-white/20" />
+                            <p className="text-white/90 text-sm font-bold">{swapped ? 'You' : memberDisplayName(activeChat, mainRemoteUserId)}</p>
                           </div>
                         </div>
                       );
@@ -254,9 +258,10 @@ export const FloatingCallBar = () => {
                       <video
                         autoPlay
                         playsInline
+                        muted={swapped}
                         ref={(el) => {
-                          if (el && mainRemoteStream && el.srcObject !== mainRemoteStream) el.srcObject = mainRemoteStream;
-                          (mainVideoRef as any).current = el;
+                          if (el && activeStream && el.srcObject !== activeStream) el.srcObject = activeStream;
+                          if (!swapped) (mainVideoRef as any).current = el;
                         }}
                         className="w-full h-full object-cover"
                       />
@@ -275,17 +280,18 @@ export const FloatingCallBar = () => {
                       </div>
                       <div className="text-center">
                         <p className="text-lg font-black text-white/90 tracking-tight">
-                          {primaryRemoteId ? memberDisplayName(activeChat, primaryRemoteId) : 'Waiting for participant...'}
+                          {stage === 'outgoing' ? `Calling ${title}...` : (primaryRemoteId ? memberDisplayName(activeChat, primaryRemoteId) : 'Waiting for participant...')}
                         </p>
-                        <p className="text-[10px] font-black uppercase tracking-[0.3em] text-white/30 mt-2">Initializing Secure Stream</p>
+                        <p className="text-[10px] font-black uppercase tracking-[0.3em] text-white/30 mt-2">
+                          {stage === 'outgoing' ? 'Awaiting Connection' : 'Initializing Secure Stream'}
+                        </p>
                       </div>
                     </div>
                   </div>
                 )}
 
-                {/* ─── PiP VIEW (Local User) ─── */}
                 <div
-                  className="absolute w-40 aspect-video rounded-xl bg-black/80 border-2 border-white/20 shadow-2xl overflow-hidden z-20 group/pip cursor-grab active:cursor-grabbing"
+                  className="absolute w-40 aspect-video rounded-xl bg-black/80 border-2 border-white/20 shadow-2xl overflow-hidden z-20 group/pip cursor-grab active:cursor-grabbing hover:ring-2 hover:ring-blue-500/50 transition-all"
                   style={{ right: 'auto', top: 'auto', left: `${pipPos.x}px`, bottom: `${pipPos.y}px` }}
                   onMouseDown={(e) => {
                     e.stopPropagation();
@@ -294,34 +300,55 @@ export const FloatingCallBar = () => {
                   }}
                   title="Drag picture-in-picture"
                 >
-                  <div className="absolute inset-0 bg-gradient-to-b from-black/40 to-transparent pointer-events-none z-10" />
-                  <video
-                    autoPlay
-                    muted
-                    playsInline
-                    ref={(el) => {
-                      if (el && localStream && el.srcObject !== localStream) {
-                        el.srcObject = localStream;
-                      }
-                    }}
-                    onLoadedMetadata={(e) => {
-                      (e.target as HTMLVideoElement).play().catch(() => {});
-                    }}
-                    className={`w-full h-full object-cover transition-opacity duration-300 ${isCameraOff ? 'opacity-0' : 'opacity-100'}`}
-                  />
-                  {isCameraOff && (
-                    <div className="absolute inset-0 flex flex-col items-center justify-center bg-slate-800">
-                      <img src={memberAvatar(activeChat, String(user?._id || 'local'))} alt="" className="w-10 h-10 rounded-full mb-1 border border-white/20 shadow-lg" />
-                      <VideoOff className="w-4 h-4 text-white/40" />
-                    </div>
-                  )}
+                  <div className="absolute inset-0 bg-gradient-to-b from-black/20 to-transparent pointer-events-none z-10" />
+                  {(() => {
+                    const [mainRemoteUserId, mainRemoteStream] = sortedRemoteStreams[0] || [null, null];
+                    const mainCameraOn = mainRemoteUserId ? cameraStateByUser[mainRemoteUserId] !== false : false;
+                    const pipStream = swapped ? mainRemoteStream : localStream;
+                    const pipCameraOn = swapped ? mainCameraOn : !isCameraOff;
+                    const pipUserId = swapped ? mainRemoteUserId : String(user?._id || 'local');
+
+                    if (!pipCameraOn || !pipStream) {
+                      return (
+                        <div className="absolute inset-0 flex flex-col items-center justify-center bg-slate-800">
+                          <img src={memberAvatar(activeChat, String(pipUserId || 'local'))} alt="" className="w-10 h-10 rounded-full mb-1 border border-white/20 shadow-lg" />
+                          <VideoOff className="w-4 h-4 text-white/40" />
+                        </div>
+                      );
+                    }
+
+                    return (
+                      <video
+                        autoPlay
+                        muted={!swapped}
+                        playsInline
+                        ref={(el) => {
+                          if (el && pipStream && el.srcObject !== pipStream) {
+                            el.srcObject = pipStream;
+                          }
+                        }}
+                        onLoadedMetadata={(e) => {
+                          (e.target as HTMLVideoElement).play().catch(() => {});
+                        }}
+                        className="w-full h-full object-cover"
+                      />
+                    );
+                  })()}
+                  
+                  <div className="absolute inset-0 bg-black/0 group-hover/pip:bg-black/20 transition-colors flex items-center justify-center z-30">
+                    <button 
+                      onClick={(e) => { e.stopPropagation(); setSwapped(!swapped); }}
+                      className="opacity-0 group-hover/pip:opacity-100 p-2 bg-blue-500 rounded-lg text-white shadow-lg transition-all active:scale-90"
+                      title="Swap Views"
+                    >
+                      <Maximize2 className="w-4 h-4" />
+                    </button>
+                  </div>
+
                   <div className="absolute bottom-1.5 left-2 z-20 flex items-center gap-1.5 bg-black/40 backdrop-blur-md px-2 py-0.5 rounded-full border border-white/10">
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                    <span className="text-[9px] font-black uppercase tracking-tighter text-white/90">You</span>
+                    <span className="text-[9px] font-black uppercase tracking-tighter text-white/90">{swapped ? (primaryRemoteId ? memberDisplayName(activeChat, primaryRemoteId) : 'User') : 'You'}</span>
                   </div>
-                  {topSpeakerId === String(user?._id || 'local') && (
-                    <div className="absolute inset-0 border-2 border-emerald-400 pointer-events-none rounded-xl z-20" />
-                  )}
                 </div>
 
                 {/* Speaker Indicator */}
