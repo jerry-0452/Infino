@@ -1,8 +1,9 @@
 import { Mic, MicOff, Phone, PhoneOff, Video, VideoOff, Minimize2, Maximize2, ChevronDown } from 'lucide-react';
 import { useAuthStore } from '../../store/authStore';
 import { useChatStore } from '../../store/chatStore';
-import { useMemo, useState, useRef } from 'react';
+import { useMemo, useState, useRef, useEffect } from 'react';
 import { useCallStore } from '../../store/callStore';
+import { cn } from '../../utils/cn';
 
 const resolveName = (chat: any, userId?: string) => {
   if (!chat) return 'Call';
@@ -53,6 +54,36 @@ export const FloatingCallBar = () => {
     setMinimized
   } = useCallStore();
 
+  const [pos, setPos] = useState({ x: 90, y: 20 }); // bottom-4 left-24 approx
+  const [isDragging, setIsDragging] = useState(false);
+  const dragRef = useRef<{ startX: number; startY: number } | null>(null);
+
+  const onMouseDown = (e: React.MouseEvent) => {
+    const target = e.target as HTMLElement;
+    if (target.closest('button')) return; // Don't drag if clicking buttons
+    setIsDragging(true);
+    dragRef.current = { startX: e.clientX - pos.x, startY: e.clientY - pos.y };
+  };
+
+  useEffect(() => {
+    const onMouseMove = (e: MouseEvent) => {
+      if (!isDragging || !dragRef.current) return;
+      setPos({ x: e.clientX - dragRef.current.startX, y: e.clientY - dragRef.current.startY });
+    };
+    const onMouseUp = () => {
+      setIsDragging(false);
+      dragRef.current = null;
+    };
+    if (isDragging) {
+      window.addEventListener('mousemove', onMouseMove);
+      window.addEventListener('mouseup', onMouseUp);
+    }
+    return () => {
+      window.removeEventListener('mousemove', onMouseMove);
+      window.removeEventListener('mouseup', onMouseUp);
+    };
+  }, [isDragging]);
+
   const activeChat = useMemo(() => chats.find((c: any) => String(c._id) === String(chatId)), [chats, chatId]);
   const title = resolveName(activeChat, user?._id);
   const remoteCount = Object.keys(remoteStreams).length;
@@ -97,7 +128,21 @@ export const FloatingCallBar = () => {
         </div>
       )}
 
-      <div ref={containerRef} className="fixed z-[110] bottom-4 left-[90px] max-w-[90vw]">
+      <div 
+        ref={containerRef} 
+        onMouseDown={onMouseDown}
+        style={{ 
+          left: `${pos.x}px`, 
+          top: stage === 'active' && !minimized ? 'auto' : 'auto',
+          bottom: stage === 'active' && !minimized ? 'auto' : '20px',
+          transform: isDragging ? 'scale(1.02)' : 'scale(1)',
+          cursor: isDragging ? 'grabbing' : 'grab'
+        }}
+        className={cn(
+          "fixed z-[110] transition-transform duration-200",
+          !isDragging && "transition-all duration-300"
+        )}
+      >
         <div className="rounded-2xl border border-white/20 bg-white/10 dark:bg-slate-900/40 backdrop-blur-2xl shadow-[0_20px_50px_rgba(0,0,0,0.35)] text-white">
           <div className="px-4 py-3 flex items-center gap-3 min-w-[320px]">
             <button
@@ -147,29 +192,10 @@ export const FloatingCallBar = () => {
                             setFullscreenOpen(true);
                           }
                         }}
-                        className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center transition-all hover:scale-110 active:scale-90"
-                        title="Maximize / Fullscreen"
+                        className="w-10 h-10 rounded-full bg-blue-500/20 hover:bg-blue-500/40 text-blue-400 flex items-center justify-center transition-all hover:scale-110 active:scale-95"
+                        title="Fullscreen Toggle"
                       >
-                        <Maximize2 className="w-4 h-4" />
-                      </button>
-                      <button
-                        onClick={async () => {
-                          if (mainVideoRef.current && document.pictureInPictureEnabled) {
-                            try {
-                              if (document.pictureInPictureElement) {
-                                await document.exitPictureInPicture();
-                              } else {
-                                await mainVideoRef.current.requestPictureInPicture();
-                              }
-                            } catch (e) {
-                              console.error('PiP failed', e);
-                            }
-                          }
-                        }}
-                        className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center transition-all hover:scale-110 active:scale-90"
-                        title="Picture in Picture"
-                      >
-                        <Minimize2 className="w-4 h-4" />
+                        <Maximize2 className="w-5 h-5" />
                       </button>
                     </>
                   )}
@@ -227,24 +253,34 @@ export const FloatingCallBar = () => {
                 )}
 
                 {/* ─── PiP VIEW (Local User) ─── */}
-                <div className="absolute top-3 right-3 w-32 aspect-video rounded-xl bg-black/80 border border-white/20 shadow-2xl overflow-hidden z-10">
+                <div className="absolute top-3 right-3 w-40 aspect-video rounded-xl bg-black/80 border-2 border-white/20 shadow-2xl overflow-hidden z-20 group/pip">
+                  <div className="absolute inset-0 bg-gradient-to-b from-black/40 to-transparent pointer-events-none z-10" />
                   <video
                     autoPlay
                     muted
                     playsInline
                     ref={(el) => {
-                      if (el && localStream && el.srcObject !== localStream) el.srcObject = localStream;
+                      if (el && localStream && el.srcObject !== localStream) {
+                        el.srcObject = localStream;
+                      }
                     }}
-                    className={`w-full h-full object-cover ${isCameraOff ? 'hidden' : ''}`}
+                    onLoadedMetadata={(e) => {
+                      (e.target as HTMLVideoElement).play().catch(() => {});
+                    }}
+                    className={`w-full h-full object-cover transition-opacity duration-300 ${isCameraOff ? 'opacity-0' : 'opacity-100'}`}
                   />
                   {isCameraOff && (
-                    <div className="w-full h-full flex flex-col items-center justify-center bg-slate-800">
-                      <img src={memberAvatar(activeChat, String(user?._id || 'local'))} alt="" className="w-8 h-8 rounded-full mb-1 border border-white/20" />
+                    <div className="absolute inset-0 flex flex-col items-center justify-center bg-slate-800">
+                      <img src={memberAvatar(activeChat, String(user?._id || 'local'))} alt="" className="w-10 h-10 rounded-full mb-1 border border-white/20 shadow-lg" />
                       <VideoOff className="w-4 h-4 text-white/40" />
                     </div>
                   )}
+                  <div className="absolute bottom-1.5 left-2 z-20 flex items-center gap-1.5 bg-black/40 backdrop-blur-md px-2 py-0.5 rounded-full border border-white/10">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                    <span className="text-[9px] font-black uppercase tracking-tighter text-white/90">You</span>
+                  </div>
                   {topSpeakerId === String(user?._id || 'local') && (
-                    <div className="absolute inset-0 border-2 border-emerald-400 pointer-events-none rounded-xl" />
+                    <div className="absolute inset-0 border-2 border-emerald-400 pointer-events-none rounded-xl z-20" />
                   )}
                 </div>
 
@@ -297,10 +333,17 @@ export const FloatingCallBar = () => {
         <div className="fixed inset-0 z-[130] bg-black/90 backdrop-blur-sm p-6">
           <div className="h-full w-full rounded-3xl border border-white/10 bg-black/40 relative overflow-hidden">
             <button
-              onClick={() => setFullscreenOpen(false)}
-              className="absolute top-4 right-4 z-20 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-bold"
+              onClick={() => {
+                if (document.fullscreenElement) {
+                  document.exitFullscreen();
+                } else {
+                  setFullscreenOpen(false);
+                }
+              }}
+              className="absolute top-6 right-6 z-20 w-12 h-12 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center backdrop-blur-xl transition-all hover:scale-110 active:scale-95 border border-white/20"
+              title="Exit Fullscreen"
             >
-              Exit full screen
+              <Minimize2 className="w-5 h-5" />
             </button>
 
             {sortedRemoteStreams.length > 0 ? (

@@ -1698,7 +1698,7 @@ export const useChat = (chatId?: string) => {
       setChats(prev => {
         const updated = prev.map(c => 
           String(c._id) === String(data.chatId) 
-            ? { ...c, lastMessage: 'Message deleted', lastMessageAt: new Date().toISOString(), _previewDecrypted: true, lastMessageIv: undefined } 
+            ? { ...c, lastMessage: 'Message deleted by author', lastMessageAt: new Date().toISOString(), _previewDecrypted: true, lastMessageIv: undefined } 
             : c
         );
         chatDb.saveChats(updated, ownerId);

@@ -53,7 +53,7 @@ const generateCallId = () => `call_${Date.now()}_${Math.random().toString(36).sl
 const logCallStarted = async (chatId: string, mode: CallMode, callerName: string) => {
   try {
     const callLabel = mode === 'audio' ? 'voice' : 'video';
-    await Message.create({
+    const msg = await Message.create({
       chatId,
       senderId: 'SYSTEM',
       senderName: 'Infino System',
@@ -70,6 +70,7 @@ const logCallStarted = async (chatId: string, mode: CallMode, callerName: string
       readBy: [],
       encrypted: false
     });
+    io.to(`chat:${chatId}`).emit('chat:message', msg);
     io.to(`chat:${chatId}`).emit('chat:members_changed', { chatId, reason: 'call_started_logged' });
   } catch (err) {
     console.error('[RTC] Failed to log call start:', err);
@@ -129,7 +130,7 @@ const logMissedCall = async (
     const callLabel = mode === 'audio' ? 'voice' : 'video';
     const targetUsers = await User.find({ _id: { $in: receiverIds } }).select('firstName lastName');
     const targetName = targetUsers.map((u: any) => `${u.firstName} ${u.lastName}`.trim()).filter(Boolean).join(', ');
-    await Message.create({
+    const msg = await Message.create({
       chatId,
       senderId: 'SYSTEM',
       senderName: 'Infino System',
@@ -148,6 +149,7 @@ const logMissedCall = async (
       readBy: [],
       encrypted: false
     });
+    io.to(`chat:${chatId}`).emit('chat:message', msg);
     io.to(`chat:${chatId}`).emit('chat:members_changed', { chatId, reason: 'missed_call_logged', receiverIds });
   } catch (err) {
     console.error('[RTC] Failed to log missed call:', err);
@@ -709,6 +711,15 @@ export const initSocket = (server: HttpServer) => {
           socket.emit('chat:error', { message: 'Security Restriction: You do not have the clearance level to purge this message.' });
           return;
         }
+
+        // PERMANENT FIX: Actually update the database so it stays deleted after refresh
+        await Message.findByIdAndUpdate(payload.messageId, {
+          isDeleted: true,
+          message: '',
+          mediaUrl: null,
+          fileName: null,
+          fileSize: null
+        });
 
         io.to(`chat:${payload.chatId}`).emit('chat:message_deleted', {
           messageId: payload.messageId,

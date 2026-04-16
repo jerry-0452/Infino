@@ -973,7 +973,7 @@ export default function ChatPage() {
                                     (isMe ? 'bg-blue-600 text-white border-blue-500 shadow-blue-500/20 px-5 py-3 rounded-[20px] text-[14px] font-medium leading-[1.7]' : 'bg-card border-main text-main px-5 py-3 rounded-[20px] text-[14px] font-medium leading-[1.7]')
                               )}>
                                 {m.isDeleted ? (
-                                  <span className="flex items-center gap-2 opacity-60 text-[12px]"><Trash2 className="w-3.5 h-3.5" /> Message deleted</span>
+                                  <span className="flex items-center gap-2 opacity-60 text-[12px]"><Trash2 className="w-3.5 h-3.5" /> Message deleted by author</span>
                                 ) : (
                                   <>
                                     {/* Media content */}
