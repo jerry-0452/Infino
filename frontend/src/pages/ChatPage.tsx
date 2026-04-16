@@ -33,7 +33,9 @@ import {
   Heading1,
   Heading2,
   Smile,
-  Palette
+  Palette,
+  Reply,
+  Copy
 } from 'lucide-react';
 import EmojiPicker, { Theme as EmojiTheme, EmojiStyle } from 'emoji-picker-react';
 import { useEditor, EditorContent } from '@tiptap/react';
@@ -898,7 +900,7 @@ export default function ChatPage() {
                       return (
                         <div key={m._id || m.tempId} id={`msg-${m._id || m.tempId}`} className={cn(
                           'flex gap-4 transition-all duration-300 w-full',
-                          m.senderId === 'SYSTEM' ? 'justify-center max-w-full my-4' : isMe ? 'ml-auto flex-row-reverse max-w-[80%]' : 'mr-auto max-w-[80%]'
+                          m.senderId === 'SYSTEM' ? 'justify-center max-w-full my-1' : isMe ? 'ml-auto flex-row-reverse max-w-[80%]' : 'mr-auto max-w-[80%]'
                         )}>
                           {m.senderId !== 'SYSTEM' && (
                             <div className="w-10 h-10 rounded-xl overflow-hidden shrink-0 border border-main bg-card shadow-sm">
@@ -964,7 +966,7 @@ export default function ChatPage() {
                                 'relative transition-all shadow-sm border',
                                 m.isDeleted ? 'bg-secondary/50 border-main italic text-muted opacity-60 px-5 py-3 rounded-[20px] text-[14px] font-medium leading-[1.7]' :
                                   m.senderId === 'SYSTEM' ? 
-                                    (m.type === 'CALL' ? 'bg-card border-main shadow-theme py-4 px-6 rounded-2xl' : 'bg-secondary/30 border-main shadow-none py-2 px-6 rounded-full text-[11px] font-black uppercase tracking-[0.15em] text-muted opacity-80') :
+                                    (m.type === 'CALL' ? 'bg-card border-main shadow-sm py-2 px-4 rounded-xl' : 'bg-secondary/30 border-main shadow-none py-2 px-6 rounded-full text-[11px] font-black uppercase tracking-[0.15em] text-muted opacity-80') :
                                     (isMe ? 'bg-blue-600 text-white border-blue-500 shadow-blue-500/20 px-5 py-3 rounded-[20px] text-[14px] font-medium leading-[1.7]' : 'bg-card border-main text-main px-5 py-3 rounded-[20px] text-[14px] font-medium leading-[1.7]')
                               )}>
                                 {m.isDeleted ? (
@@ -1000,21 +1002,21 @@ export default function ChatPage() {
                                       />
                                     )}
                                     {m.type === 'CALL' && (
-                                      <div className="flex items-center gap-4 py-1">
+                                      <div className="flex items-center gap-3">
                                         <div className={cn(
-                                          "w-10 h-10 rounded-full flex items-center justify-center shrink-0",
+                                          "w-8 h-8 rounded-full flex items-center justify-center shrink-0",
                                           m.callData?.status === 'missed' ? "bg-red-500/10 text-red-500" : "bg-emerald-500/10 text-emerald-500"
                                         )}>
-                                          {m.callData?.type === 'video' ? <Video className="w-5 h-5" /> : <Phone className="w-5 h-5" />}
+                                          {m.callData?.type === 'video' ? <Video className="w-3.5 h-3.5" /> : <Phone className="w-3.5 h-3.5" />}
                                         </div>
                                         <div className="flex flex-col">
                                           <p className={cn(
-                                            "text-[14px] font-black tracking-tight",
+                                            "text-[13px] font-black tracking-tight",
                                             m.callData?.status === 'missed' ? "text-red-500" : "text-emerald-500"
                                           )}>
                                             {m.callData?.status === 'missed' ? 'Missed Call' : 'Call Started'}
                                           </p>
-                                          <p className="text-[11px] text-muted font-bold opacity-80">
+                                          <p className="text-[10px] text-muted font-bold opacity-80">
                                             {m.message}
                                           </p>
                                         </div>
@@ -1039,6 +1041,26 @@ export default function ChatPage() {
                                           <Download className="w-4 h-4" />
                                         </button>
                                       )}
+                                      <button
+                                        onClick={() => {
+                                          setReplyTo(m);
+                                          editor?.commands.focus();
+                                        }}
+                                        className="p-2 text-muted hover:text-blue-500 hover:bg-white/5 rounded-lg transition-all"
+                                        title="Reply"
+                                      >
+                                        <Reply className="w-4 h-4" />
+                                      </button>
+                                      <button
+                                        onClick={() => {
+                                          navigator.clipboard.writeText(stripHtml(m.message));
+                                          addToast({ title: 'Success', message: 'Message copied to clipboard', type: 'success' });
+                                        }}
+                                        className="p-2 text-muted hover:text-blue-500 hover:bg-white/5 rounded-lg transition-all"
+                                        title="Copy"
+                                      >
+                                        <Copy className="w-4 h-4" />
+                                      </button>
                                       {canEditMessage && m.type === 'TEXT' && <button onClick={() => setEditingMsg(m)} className="p-2 text-muted hover:text-amber-500 hover:bg-white/5 rounded-lg transition-all" title="Edit"><Edit2 className="w-4 h-4" /></button>}
                                       {canDeleteMessage && (
                                         <button onClick={() => setConfirmDelete(m._id)} className="p-2 text-muted hover:text-red-500 hover:bg-white/5 rounded-lg transition-all" title="Delete">

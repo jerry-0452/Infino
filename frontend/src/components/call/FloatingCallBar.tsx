@@ -120,21 +120,32 @@ export const FloatingCallBar = () => {
   return (
     <>
       {incoming && (
-        <div className="fixed inset-0 z-[120] bg-black/45 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-md rounded-3xl border border-white/20 bg-white/10 dark:bg-slate-900/35 backdrop-blur-2xl shadow-2xl p-6 text-white">
-            <p className="text-xs uppercase tracking-[0.25em] text-white/70 font-black">Incoming {incoming.mode} call</p>
-            <h3 className="mt-2 text-xl font-black">Infino Call Request</h3>
-            <p className="text-sm text-white/90 mt-1 font-semibold">{incoming.callerName || incoming.callerId}</p>
-            <p className="text-xs text-white/70 mt-1">wants to connect on {incoming.mode} call</p>
-            <div className="mt-6 flex items-center justify-end gap-3">
-              <button onClick={() => window.dispatchEvent(new CustomEvent('infino:decline-call'))} className="px-4 py-2 rounded-xl bg-slate-700/60 hover:bg-slate-600/60 text-sm font-bold">
-                Ignore
+        <div className="fixed inset-0 z-[120] bg-black/60 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in duration-300">
+          <div className="w-full max-w-sm rounded-[32px] border border-white/10 bg-slate-900/80 backdrop-blur-2xl shadow-[0_32px_64px_rgba(0,0,0,0.5)] p-8 text-center text-white ring-1 ring-white/10">
+            <div className="relative mb-6">
+              <div className="absolute inset-0 bg-blue-500 blur-3xl opacity-20 animate-pulse" />
+              <div className="relative w-24 h-24 rounded-full border-2 border-white/20 overflow-hidden mx-auto shadow-2xl">
+                <img src={memberAvatar(activeChat, incoming.callerId)} alt="" className="w-full h-full object-cover" />
+              </div>
+            </div>
+            <p className="text-[10px] uppercase tracking-[0.3em] text-blue-400 font-black mb-2">Incoming {incoming.mode} call</p>
+            <h3 className="text-2xl font-black tracking-tight">{incoming.callerName || 'Infino User'}</h3>
+            <p className="text-xs text-white/50 mt-2 font-medium">Invitation from Nexus Network</p>
+            
+            <div className="mt-10 flex items-center justify-center gap-4">
+              <button 
+                onClick={() => window.dispatchEvent(new CustomEvent('infino:decline-call'))} 
+                className="w-14 h-14 rounded-full bg-red-500/10 border border-red-500/20 hover:bg-red-500 hover:text-white text-red-500 flex items-center justify-center transition-all active:scale-90"
+                title="Decline"
+              >
+                <PhoneOff className="w-6 h-6" />
               </button>
-              <button onClick={() => window.dispatchEvent(new CustomEvent('infino:decline-call'))} className="px-4 py-2 rounded-xl bg-red-500 hover:bg-red-600 text-sm font-bold">
-                Decline
-              </button>
-              <button onClick={() => window.dispatchEvent(new CustomEvent('infino:accept-call'))} className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-sm font-bold">
-                Accept
+              <button 
+                onClick={() => window.dispatchEvent(new CustomEvent('infino:accept-call'))} 
+                className="w-16 h-16 rounded-full bg-emerald-500 hover:bg-emerald-600 text-white flex items-center justify-center transition-all active:scale-90 shadow-lg shadow-emerald-500/40"
+                title="Accept"
+              >
+                {incoming.mode === 'video' ? <Video className="w-7 h-7" /> : <Mic className="w-7 h-7" />}
               </button>
             </div>
           </div>
@@ -145,11 +156,10 @@ export const FloatingCallBar = () => {
         ref={containerRef} 
         onMouseDown={onMouseDown}
         style={{ 
-          right: isMaximized ? '20px' : 'auto',
-          left: isMaximized ? 'auto' : `${pos.x}px`, 
-          top: isMaximized ? '20px' : 'auto',
-          bottom: isMaximized ? '20px' : '20px',
-          transform: isDragging ? 'scale(1.02)' : 'scale(1)',
+          left: isMaximized ? '50%' : `${pos.x}px`, 
+          top: isMaximized ? '50%' : 'auto',
+          bottom: isMaximized ? 'auto' : '20px',
+          transform: isMaximized ? 'translate(-50%, -50%)' : (isDragging ? 'scale(1.02)' : 'scale(1)'),
           cursor: isDragging ? 'grabbing' : 'grab'
         }}
         className={cn(
@@ -158,8 +168,8 @@ export const FloatingCallBar = () => {
         )}
       >
         <div className={cn(
-          "rounded-2xl border border-white/20 bg-white/10 dark:bg-slate-900/40 backdrop-blur-2xl shadow-[0_20px_50px_rgba(0,0,0,0.35)] text-white",
-          isMaximized ? "w-[min(88vw,980px)]" : ""
+          "rounded-[28px] border border-white/20 bg-slate-900/80 backdrop-blur-3xl shadow-[0_32px_64px_rgba(0,0,0,0.5)] text-white overflow-hidden ring-1 ring-white/10",
+          isMaximized ? "w-[min(92vw,1100px)] h-[min(85vh,720px)] flex flex-col" : "w-max"
         )}>
           <div className="px-4 py-3 flex items-center gap-3 min-w-[320px]">
             <button
@@ -223,8 +233,8 @@ export const FloatingCallBar = () => {
           </div>
 
           {!minimized && stage === 'active' && (
-            <div className="px-4 pb-4">
-              <div className="relative aspect-video rounded-2xl bg-black/60 overflow-hidden border border-white/10 shadow-2xl">
+            <div className={cn("px-4 pb-4 flex-1 flex flex-col min-h-0", isMaximized && "px-6 pb-6")}>
+              <div className="relative flex-1 aspect-video rounded-2xl bg-black/60 overflow-hidden border border-white/10 shadow-2xl">
                 {/* ─── MAIN VIEW (First Remote Participant) ─── */}
                 {sortedRemoteStreams.length > 0 ? (
                   (() => {
@@ -253,17 +263,22 @@ export const FloatingCallBar = () => {
                     );
                   })()
                 ) : (
-                  <div className="w-full h-full flex items-center justify-center">
-                    <div className="flex flex-col items-center gap-3">
-                      <img
-                        src={memberAvatar(activeChat, primaryRemoteId || '')}
-                        alt=""
-                        className="w-20 h-20 rounded-full border border-white/20 object-cover"
-                      />
-                      <p className="text-[12px] font-bold text-white/90">
-                        {primaryRemoteId ? memberDisplayName(activeChat, primaryRemoteId) : 'Waiting for participant...'}
-                      </p>
-                      <p className="text-[10px] font-black uppercase tracking-widest text-white/40">Waiting for video...</p>
+                  <div className="w-full h-full flex items-center justify-center bg-slate-950/50">
+                    <div className="flex flex-col items-center gap-6">
+                      <div className="relative">
+                        <div className="absolute inset-0 bg-blue-500 blur-3xl opacity-20 animate-pulse" />
+                        <img
+                          src={memberAvatar(activeChat, primaryRemoteId || '')}
+                          alt=""
+                          className="w-32 h-32 rounded-full border-2 border-white/20 object-cover shadow-2xl"
+                        />
+                      </div>
+                      <div className="text-center">
+                        <p className="text-lg font-black text-white/90 tracking-tight">
+                          {primaryRemoteId ? memberDisplayName(activeChat, primaryRemoteId) : 'Waiting for participant...'}
+                        </p>
+                        <p className="text-[10px] font-black uppercase tracking-[0.3em] text-white/30 mt-2">Initializing Secure Stream</p>
+                      </div>
                     </div>
                   </div>
                 )}
