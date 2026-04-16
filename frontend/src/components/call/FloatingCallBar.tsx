@@ -1,4 +1,4 @@
-import { Mic, MicOff, Phone, PhoneOff, Video, VideoOff, Minimize2, Maximize2, ChevronDown } from 'lucide-react';
+import { Mic, MicOff, Phone, PhoneOff, Video, VideoOff, Minimize2, Maximize2 } from 'lucide-react';
 import { useAuthStore } from '../../store/authStore';
 import { useChatStore } from '../../store/chatStore';
 import { useMemo, useState, useRef, useEffect } from 'react';
@@ -32,7 +32,6 @@ const memberAvatar = (chat: any, userId: string) => {
 };
 
 export const FloatingCallBar = () => {
-  const [isFullscreenOpen, setFullscreenOpen] = useState(false);
   const mainVideoRef = useRef<HTMLVideoElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const { user } = useAuthStore();
@@ -57,6 +56,9 @@ export const FloatingCallBar = () => {
   const [pos, setPos] = useState({ x: 90, y: 20 }); // bottom-4 left-24 approx
   const [isDragging, setIsDragging] = useState(false);
   const dragRef = useRef<{ startX: number; startY: number } | null>(null);
+  const [pipPos, setPipPos] = useState({ x: 0, y: 0 });
+  const [pipDragging, setPipDragging] = useState(false);
+  const pipDragRef = useRef<{ startX: number; startY: number } | null>(null);
 
   const onMouseDown = (e: React.MouseEvent) => {
     const target = e.target as HTMLElement;
@@ -67,14 +69,20 @@ export const FloatingCallBar = () => {
 
   useEffect(() => {
     const onMouseMove = (e: MouseEvent) => {
-      if (!isDragging || !dragRef.current) return;
-      setPos({ x: e.clientX - dragRef.current.startX, y: e.clientY - dragRef.current.startY });
+      if (isDragging && dragRef.current) {
+        setPos({ x: e.clientX - dragRef.current.startX, y: e.clientY - dragRef.current.startY });
+      }
+      if (pipDragging && pipDragRef.current) {
+        setPipPos({ x: e.clientX - pipDragRef.current.startX, y: e.clientY - pipDragRef.current.startY });
+      }
     };
     const onMouseUp = () => {
       setIsDragging(false);
       dragRef.current = null;
+      setPipDragging(false);
+      pipDragRef.current = null;
     };
-    if (isDragging) {
+    if (isDragging || pipDragging) {
       window.addEventListener('mousemove', onMouseMove);
       window.addEventListener('mouseup', onMouseUp);
     }
@@ -82,7 +90,7 @@ export const FloatingCallBar = () => {
       window.removeEventListener('mousemove', onMouseMove);
       window.removeEventListener('mouseup', onMouseUp);
     };
-  }, [isDragging]);
+  }, [isDragging, pipDragging]);
 
   const activeChat = useMemo(() => chats.find((c: any) => String(c._id) === String(chatId)), [chats, chatId]);
   const title = resolveName(activeChat, user?._id);
@@ -150,7 +158,7 @@ export const FloatingCallBar = () => {
               className="p-2 rounded-lg hover:bg-white/10 transition-colors"
               title={minimized ? 'Expand' : 'Collapse'}
             >
-              {minimized ? <ChevronDown className="w-4 h-4 rotate-180" /> : <ChevronDown className="w-4 h-4" />}
+              {minimized ? <Maximize2 className="w-4 h-4" /> : <Minimize2 className="w-4 h-4" />}
             </button>
             <div className="flex-1 min-w-0">
               <p className="text-[11px] uppercase tracking-[0.2em] font-black text-white/70">
@@ -176,28 +184,13 @@ export const FloatingCallBar = () => {
                     {isMuted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
                   </button>
                   {mode === 'video' && (
-                    <>
-                      <button
-                        onClick={() => window.dispatchEvent(new CustomEvent('infino:toggle-camera'))}
-                        className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center"
-                        title={isCameraOff ? 'Camera on' : 'Camera off'}
-                      >
-                        {isCameraOff ? <VideoOff className="w-4 h-4" /> : <Video className="w-4 h-4" />}
-                      </button>
-                      <button
-                        onClick={() => {
-                          if (containerRef.current?.requestFullscreen) {
-                            containerRef.current.requestFullscreen();
-                          } else {
-                            setFullscreenOpen(true);
-                          }
-                        }}
-                        className="w-10 h-10 rounded-full bg-blue-500/20 hover:bg-blue-500/40 text-blue-400 flex items-center justify-center transition-all hover:scale-110 active:scale-95"
-                        title="Fullscreen Toggle"
-                      >
-                        <Maximize2 className="w-5 h-5" />
-                      </button>
-                    </>
+                    <button
+                      onClick={() => window.dispatchEvent(new CustomEvent('infino:toggle-camera'))}
+                      className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center"
+                      title={isCameraOff ? 'Camera on' : 'Camera off'}
+                    >
+                      {isCameraOff ? <VideoOff className="w-4 h-4" /> : <Video className="w-4 h-4" />}
+                    </button>
                   )}
                 </>
               )}
@@ -253,7 +246,16 @@ export const FloatingCallBar = () => {
                 )}
 
                 {/* ─── PiP VIEW (Local User) ─── */}
-                <div className="absolute top-3 right-3 w-40 aspect-video rounded-xl bg-black/80 border-2 border-white/20 shadow-2xl overflow-hidden z-20 group/pip">
+                <div
+                  className="absolute w-40 aspect-video rounded-xl bg-black/80 border-2 border-white/20 shadow-2xl overflow-hidden z-20 group/pip cursor-grab active:cursor-grabbing"
+                  style={{ right: 'auto', top: 'auto', left: `${pipPos.x}px`, bottom: `${pipPos.y}px` }}
+                  onMouseDown={(e) => {
+                    e.stopPropagation();
+                    setPipDragging(true);
+                    pipDragRef.current = { startX: e.clientX - pipPos.x, startY: e.clientY - pipPos.y };
+                  }}
+                  title="Drag picture-in-picture"
+                >
                   <div className="absolute inset-0 bg-gradient-to-b from-black/40 to-transparent pointer-events-none z-10" />
                   <video
                     autoPlay
@@ -329,96 +331,6 @@ export const FloatingCallBar = () => {
         </div>
       )}
 
-      {isFullscreenOpen && mode === 'video' && stage === 'active' && (
-        <div className="fixed inset-0 z-[130] bg-black/90 backdrop-blur-sm p-6">
-          <div className="h-full w-full rounded-3xl border border-white/10 bg-black/40 relative overflow-hidden">
-            <button
-              onClick={() => {
-                if (document.fullscreenElement) {
-                  document.exitFullscreen();
-                } else {
-                  setFullscreenOpen(false);
-                }
-              }}
-              className="absolute top-6 right-6 z-20 w-12 h-12 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center backdrop-blur-xl transition-all hover:scale-110 active:scale-95 border border-white/20"
-              title="Exit Fullscreen"
-            >
-              <Minimize2 className="w-5 h-5" />
-            </button>
-
-            {sortedRemoteStreams.length > 0 ? (
-              (() => {
-                const [mainRemoteUserId, mainRemoteStream] = sortedRemoteStreams[0];
-                if (cameraStateByUser[mainRemoteUserId] === false) {
-                  return (
-                    <div className="w-full h-full flex items-center justify-center bg-slate-900">
-                      <div className="flex flex-col items-center gap-3">
-                        <img src={memberAvatar(activeChat, mainRemoteUserId)} alt="" className="w-28 h-28 rounded-full border border-white/20" />
-                        <p className="text-white/90 text-base font-bold">{memberDisplayName(activeChat, mainRemoteUserId)}</p>
-                      </div>
-                    </div>
-                  );
-                }
-                return (
-                  <video
-                    autoPlay
-                    playsInline
-                    ref={(el) => {
-                      if (el && mainRemoteStream && el.srcObject !== mainRemoteStream) el.srcObject = mainRemoteStream;
-                    }}
-                    className="w-full h-full object-cover"
-                  />
-                );
-              })()
-            ) : (
-              <div className="w-full h-full flex items-center justify-center text-white/50 text-sm font-bold">
-                Waiting for participant...
-              </div>
-            )}
-
-            <div className="absolute top-6 right-6 w-56 aspect-video rounded-xl bg-black/80 border border-white/20 overflow-hidden shadow-2xl">
-              <video
-                autoPlay
-                muted
-                playsInline
-                ref={(el) => {
-                  if (el && localStream && el.srcObject !== localStream) el.srcObject = localStream;
-                }}
-                className={`w-full h-full object-cover ${isCameraOff ? 'hidden' : ''}`}
-              />
-              {isCameraOff && (
-                <div className="w-full h-full flex flex-col items-center justify-center bg-slate-800 text-white/40">
-                  <img src={memberAvatar(activeChat, String(user?._id || 'local'))} alt="" className="w-10 h-10 rounded-full mb-2 border border-white/20" />
-                  <VideoOff className="w-5 h-5" />
-                </div>
-              )}
-            </div>
-
-            {sortedRemoteStreams.length > 1 && (
-              <div className="absolute left-6 bottom-6 flex gap-3 overflow-x-auto max-w-[70vw] pb-2">
-                {sortedRemoteStreams.slice(1).map(([uid, stream]) => (
-                  <div key={uid} className="w-40 h-24 rounded-lg overflow-hidden border border-white/20 bg-black/70 shrink-0">
-                    {cameraStateByUser[uid] === false ? (
-                      <div className="w-full h-full flex items-center justify-center bg-slate-900">
-                        <img src={memberAvatar(activeChat, uid)} alt="" className="w-12 h-12 rounded-full border border-white/20" />
-                      </div>
-                    ) : (
-                      <video
-                        autoPlay
-                        playsInline
-                        ref={(el) => {
-                          if (el && stream && el.srcObject !== stream) el.srcObject = stream;
-                        }}
-                        className="w-full h-full object-cover"
-                      />
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-      )}
     </>
   );
 };

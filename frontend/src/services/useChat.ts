@@ -1002,12 +1002,16 @@ export const useChat = (chatId?: string) => {
   const deleteMessage = useCallback(async (messageId: string) => {
     if (!chatId) return;
 
-    // OPTIMISTIC UPDATE: Instant UI feedback
-    updateChatMessages(chatId, prev => prev.filter(m => String(m._id) !== String(messageId)));
+    // OPTIMISTIC UPDATE: keep bubble but mark as deleted
+    updateChatMessages(chatId, prev => prev.map(m =>
+      String(m._id) === String(messageId)
+        ? { ...m, isDeleted: true, message: '', mediaUrl: undefined, fileName: undefined, fileSize: undefined }
+        : m
+    ));
     setChats(prev => {
       const updated = prev.map(c => 
         String(c._id) === String(chatId) 
-          ? { ...c, lastMessage: 'Message deleted', lastMessageAt: new Date().toISOString(), _previewDecrypted: true, lastMessageIv: undefined } 
+          ? { ...c, lastMessage: 'Message deleted by its author', lastMessageAt: new Date().toISOString(), _previewDecrypted: true, lastMessageIv: undefined } 
           : c
       );
       chatDb.saveChats(updated, ownerId);
@@ -1018,7 +1022,7 @@ export const useChat = (chatId?: string) => {
       // Backend calls in background
       const res: any = await api.delete(`/chats/messages/${messageId}`);
       if (res.success) {
-        await chatDb.deleteMessage(messageId);
+        await chatDb.updateMessage(messageId, { isDeleted: true, message: '', mediaUrl: undefined, fileName: undefined, fileSize: undefined });
         socket.emit('chat:delete', { chatId, messageId, senderId: user?._id });
       }
     } catch (err) {
@@ -1690,15 +1694,17 @@ export const useChat = (chatId?: string) => {
 
     const handleMessageDeleted = (data: any) => {
       updateChatMessagesRef.current(data.chatId, prev => prev.map(m =>
-        String(m._id) === String(data.messageId) ? { ...m, isDeleted: true, message: '' } : m
+        String(m._id) === String(data.messageId)
+          ? { ...m, isDeleted: true, message: '', mediaUrl: undefined, fileName: undefined, fileSize: undefined }
+          : m
       ));
-      chatDb.updateMessage(data.messageId, { isDeleted: true, message: '' });
+      chatDb.updateMessage(data.messageId, { isDeleted: true, message: '', mediaUrl: undefined, fileName: undefined, fileSize: undefined });
 
       // Update sidebar preview
       setChats(prev => {
         const updated = prev.map(c => 
           String(c._id) === String(data.chatId) 
-            ? { ...c, lastMessage: 'Message deleted by author', lastMessageAt: new Date().toISOString(), _previewDecrypted: true, lastMessageIv: undefined } 
+            ? { ...c, lastMessage: 'Message deleted by its author', lastMessageAt: new Date().toISOString(), _previewDecrypted: true, lastMessageIv: undefined } 
             : c
         );
         chatDb.saveChats(updated, ownerId);

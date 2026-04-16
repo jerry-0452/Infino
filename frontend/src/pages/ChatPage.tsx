@@ -885,6 +885,9 @@ export default function ChatPage() {
                     <div ref={messagesEndRef} />
                     {messages.map((m) => {
                       const isMe = String(m.senderId) === String(user?._id);
+                      const isDirectChat = selectedChat?.type === 'DIRECT';
+                      const canDeleteMessage = isDirectChat ? isMe : (isMe || canManageGroup);
+                      const canEditMessage = isMe;
                       const sender = isMe ? user : orgUsers.find(u => String(u._id) === String(m.senderId));
                       const avatarSrc = resolveAvatar(sender?.avatarUrl, m.senderName);
 
@@ -973,7 +976,7 @@ export default function ChatPage() {
                                     (isMe ? 'bg-blue-600 text-white border-blue-500 shadow-blue-500/20 px-5 py-3 rounded-[20px] text-[14px] font-medium leading-[1.7]' : 'bg-card border-main text-main px-5 py-3 rounded-[20px] text-[14px] font-medium leading-[1.7]')
                               )}>
                                 {m.isDeleted ? (
-                                  <span className="flex items-center gap-2 opacity-60 text-[12px]"><Trash2 className="w-3.5 h-3.5" /> Message deleted by author</span>
+                                  <span className="flex items-center gap-2 opacity-60 text-[12px]"><Trash2 className="w-3.5 h-3.5" /> Message deleted by its author</span>
                                 ) : (
                                   <>
                                     {/* Media content */}
@@ -1046,8 +1049,8 @@ export default function ChatPage() {
                                           <Download className="w-4 h-4" />
                                         </button>
                                       )}
-                                      {isMe && m.type === 'TEXT' && <button onClick={() => setEditingMsg(m)} className="p-2 text-muted hover:text-amber-500 hover:bg-white/5 rounded-lg transition-all" title="Edit"><Edit2 className="w-4 h-4" /></button>}
-                                      {(isMe || canManageGroup) && (
+                                      {canEditMessage && m.type === 'TEXT' && <button onClick={() => setEditingMsg(m)} className="p-2 text-muted hover:text-amber-500 hover:bg-white/5 rounded-lg transition-all" title="Edit"><Edit2 className="w-4 h-4" /></button>}
+                                      {canDeleteMessage && (
                                         <button onClick={() => setConfirmDelete(m._id)} className="p-2 text-muted hover:text-red-500 hover:bg-white/5 rounded-lg transition-all" title="Delete">
                                           <Trash2 className="w-4 h-4" />
                                         </button>

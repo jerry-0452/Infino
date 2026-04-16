@@ -700,15 +700,18 @@ export const initSocket = (server: HttpServer) => {
         if (!message || !chat) return;
 
         const isSender = String(message.senderId) === String(currentUserId);
-        
-        // ADMIN/OWNER Check: Infino Admin or Group Admin
+
+        // Direct chat: only sender can delete.
+        // Group chat: sender, org admin, and group owner can delete.
         const userObj = await User.findById(currentUserId);
         const membership = userObj?.memberships?.find(m => String(m.organizationId) === String(chat.organizationId));
         const isOrgAdmin = membership?.role === 'ADMIN';
-        const isGroupAdmin = chat.type === 'GROUP' && String(chat.admin) === String(currentUserId);
+        const isGroupOwner = chat.type === 'GROUP' && String(chat.admin) === String(currentUserId);
+        const canDeleteInDirect = chat.type === 'DIRECT' && isSender;
+        const canDeleteInGroup = chat.type === 'GROUP' && (isSender || isOrgAdmin || isGroupOwner);
 
-        if (!isSender && !isOrgAdmin && !isGroupAdmin) {
-          socket.emit('chat:error', { message: 'Security Restriction: You do not have the clearance level to purge this message.' });
+        if (!canDeleteInDirect && !canDeleteInGroup) {
+          socket.emit('chat:error', { message: 'Only sender can delete in direct chat. Group delete is allowed for sender/owner/admin.' });
           return;
         }
 
@@ -755,6 +758,11 @@ export const initSocket = (server: HttpServer) => {
       await refreshChatMembers(payload.chatId);
       io.to(`chat:${payload.chatId}`).emit('chat:members_changed', { chatId: payload.chatId });
     });
+
+    const emitCallOngoing = (memberIds: string[], payload: { chatId: string; callId: string; mode?: CallMode; active: boolean; initiatorId?: string }) => {
+      memberIds.forEach((memberId) => io.to(memberId).emit('call:ongoing', payload));
+      io.to(`chat:${payload.chatId}`).emit('call:ongoing', payload);
+    };
 
     socket.on('call:start', async (payload: { chatId: string; mode?: CallMode }) => {
       if (!currentUserId) {
@@ -822,7 +830,7 @@ export const initSocket = (server: HttpServer) => {
         invitedMembers,
         offlineMembers: invitedMembers.filter((id) => !activeUserSockets.has(id))
       });
-      io.to(`chat:${chatId}`).emit('call:ongoing', { chatId, callId, mode, active: true, initiatorId: currentUserId });
+      emitCallOngoing(chatMeta.members, { chatId, callId, mode, active: true, initiatorId: currentUserId });
 
       invitedMembers.forEach((memberId) => {
         io.to(memberId).emit('call:incoming', {
@@ -845,7 +853,8 @@ export const initSocket = (server: HttpServer) => {
           activeCalls.delete(callId);
           activeCallByChat.delete(staleCall.chatId);
           io.to(staleCall.initiatorId).emit('call:ended', { callId, chatId: staleCall.chatId, reason: 'no_answer' });
-          io.to(`chat:${staleCall.chatId}`).emit('call:ongoing', { chatId: staleCall.chatId, callId, active: false, initiatorId: staleCall.initiatorId });
+          const staleMembers = Array.from(new Set([staleCall.initiatorId, ...staleCall.invitedMembers]));
+          emitCallOngoing(staleMembers, { chatId: staleCall.chatId, callId, active: false, initiatorId: staleCall.initiatorId });
           const unansweredMembers = Array.from(staleCall.noResponseMembers);
           if (!staleCall.missedLogged && unansweredMembers.length > 0) {
             await logMissedCall(staleCall.chatId, unansweredMembers, staleCall.mode, staleCall.callerName);
@@ -886,7 +895,8 @@ export const initSocket = (server: HttpServer) => {
         chatId: call.chatId,
         userId: currentUserId
       });
-      io.to(`chat:${call.chatId}`).emit('call:ongoing', { chatId: call.chatId, callId, mode: call.mode, active: true, initiatorId: call.initiatorId });
+      const liveMembers = Array.from(new Set([call.initiatorId, ...call.invitedMembers]));
+      emitCallOngoing(liveMembers, { chatId: call.chatId, callId, mode: call.mode, active: true, initiatorId: call.initiatorId });
     });
 
     socket.on('call:decline', (payload: { callId: string; reason?: string }) => {
@@ -924,7 +934,8 @@ export const initSocket = (server: HttpServer) => {
         call.ended = true;
         activeCalls.delete(callId);
         activeCallByChat.delete(call.chatId);
-        io.to(`chat:${call.chatId}`).emit('call:ongoing', { chatId: call.chatId, callId, active: false, initiatorId: call.initiatorId });
+        const liveMembers = Array.from(new Set([call.initiatorId, ...call.invitedMembers]));
+        emitCallOngoing(liveMembers, { chatId: call.chatId, callId, active: false, initiatorId: call.initiatorId });
         const unansweredMembers = Array.from(call.noResponseMembers);
         if (!call.missedLogged && unansweredMembers.length > 0) {
           await logMissedCall(call.chatId, unansweredMembers, call.mode, call.callerName);
@@ -948,7 +959,8 @@ export const initSocket = (server: HttpServer) => {
         chatId: call.chatId,
         endedBy: currentUserId
       });
-      io.to(`chat:${call.chatId}`).emit('call:ongoing', { chatId: call.chatId, callId, active: false, initiatorId: call.initiatorId });
+      const liveMembers = Array.from(new Set([call.initiatorId, ...call.invitedMembers]));
+      emitCallOngoing(liveMembers, { chatId: call.chatId, callId, active: false, initiatorId: call.initiatorId });
       const unansweredMembers = Array.from(call.noResponseMembers);
       if (!call.missedLogged && unansweredMembers.length > 0) {
         await logMissedCall(call.chatId, unansweredMembers, call.mode, call.callerName);
@@ -1025,7 +1037,8 @@ export const initSocket = (server: HttpServer) => {
             call.ended = true;
             activeCalls.delete(callId);
             activeCallByChat.delete(call.chatId);
-            io.to(`chat:${call.chatId}`).emit('call:ongoing', { chatId: call.chatId, callId, active: false, initiatorId: call.initiatorId });
+            const disconnectedMembers = Array.from(new Set([call.initiatorId, ...call.invitedMembers]));
+            emitCallOngoing(disconnectedMembers, { chatId: call.chatId, callId, active: false, initiatorId: call.initiatorId });
             const unansweredMembers = Array.from(call.noResponseMembers);
             if (!call.missedLogged && unansweredMembers.length > 0) {
               await logMissedCall(call.chatId, unansweredMembers, call.mode, call.callerName);

@@ -291,10 +291,12 @@ export const deleteMessageService = async (messageId: string, userId: string) =>
   const user = await User.findById(userId);
   const membership = user?.memberships?.find(m => String(m.organizationId) === String(chat.organizationId));
   const isOrgAdmin = membership?.role === 'ADMIN';
-  const isGroupAdmin = chat.type === 'GROUP' && String(chat.admin) === String(userId);
+  const canDeleteInDirect = chat.type === 'DIRECT' && isSender;
+  const isGroupOwner = chat.type === 'GROUP' && String(chat.admin) === String(userId);
+  const canDeleteInGroup = chat.type === 'GROUP' && (isSender || isOrgAdmin || isGroupOwner);
 
-  if (!isSender && !isOrgAdmin && !isGroupAdmin) {
-    throw new CustomError('Security Protocol Violation: Only the sender or an administrator can purge this record.', HTTP_STATUS.FORBIDDEN);
+  if (!canDeleteInDirect && !canDeleteInGroup) {
+    throw new CustomError('Only the message sender can edit/delete in direct chat. In groups, sender, owner, or admin can delete.', HTTP_STATUS.FORBIDDEN);
   }
 
   message.isDeleted = true;
