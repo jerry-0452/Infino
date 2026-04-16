@@ -12,12 +12,17 @@ import {
   ToggleLeft,
   ToggleRight,
   MailPlus,
-  ShieldAlert,
-  CheckCircle2
+  CheckCircle2,
+  Search,
+  ChevronRight,
+  UserCheck
 } from 'lucide-react';
 import { useAuthStore } from '../../store/authStore';
 import api from '../../services/api';
 import { ConfirmationModal } from '../../components/common/ConfirmationModal';
+
+// Simple cn utility to replace missing module
+const cn = (...classes: (string | boolean | undefined)[]) => classes.filter(Boolean).join(' ');
 
 interface ProjectTeamsModalProps {
   isOpen: boolean;
@@ -30,19 +35,24 @@ export const ProjectTeamsModal = ({ isOpen, onClose, projectId, projectName }: P
   const { user: currentUser } = useAuthStore();
   const [members, setMembers] = useState<any[]>([]);
   const [allOrgMembers, setAllOrgMembers] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<'MEMBERS' | 'ADD'>('MEMBERS');
+  const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [showRemoveConfirm, setShowRemoveConfirm] = useState(false);
   const [removeTargetUserId, setRemoveTargetUserId] = useState<string | null>(null);
   const [isRemoving, setIsRemoving] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
 
   const fetchProjectDetails = async () => {
-    setLoading(true);
     try {
       const res: any = await api.get(`/projects/${projectId}`);
       if (res.success) {
-        setMembers(res.data.members || []);
+        const fetchMembers = res.data.members || [];
+        setMembers(fetchMembers);
+        if (fetchMembers.length > 0 && !selectedUserId) {
+          const firstId = fetchMembers[0].userId._id || fetchMembers[0].userId;
+          setSelectedUserId(firstId);
+        }
       }
       
       const orgRes: any = await api.get('/organizations/members');
@@ -51,8 +61,6 @@ export const ProjectTeamsModal = ({ isOpen, onClose, projectId, projectName }: P
       }
     } catch (error) {
       console.error('Failed to fetch details:', error);
-    } finally {
-      setLoading(false);
     }
   };
 
@@ -71,7 +79,8 @@ export const ProjectTeamsModal = ({ isOpen, onClose, projectId, projectName }: P
       });
       if (res.success) {
         setMembers(prev => prev.map(m => {
-          if ((m.userId._id || m.userId) === userId) {
+          const mId = m.userId._id || m.userId;
+          if (mId === userId) {
             return { ...m, permissions: { ...m.permissions, [permKey]: !currentValue } };
           }
           return m;
@@ -102,7 +111,8 @@ export const ProjectTeamsModal = ({ isOpen, onClose, projectId, projectName }: P
       });
       if (res.success) {
         setMembers(prev => prev.map(m => {
-          if ((m.userId._id || m.userId) === userId) {
+          const mId = m.userId._id || m.userId;
+          if (mId === userId) {
             return { ...m, permissions: allTrue };
           }
           return m;
@@ -123,6 +133,7 @@ export const ProjectTeamsModal = ({ isOpen, onClose, projectId, projectName }: P
       });
       if (res.success) {
         await fetchProjectDetails();
+        setSelectedUserId(userId);
         setActiveTab('MEMBERS');
       }
     } catch (error) {
@@ -147,6 +158,9 @@ export const ProjectTeamsModal = ({ isOpen, onClose, projectId, projectName }: P
       });
       if (res.success) {
         setMembers(prev => prev.filter(m => (m.userId._id || m.userId) !== userId));
+        if (selectedUserId === userId) {
+          setSelectedUserId(members[0]?.userId?._id || members[0]?.userId || null);
+        }
         setShowRemoveConfirm(false);
         setRemoveTargetUserId(null);
       }
@@ -157,268 +171,303 @@ export const ProjectTeamsModal = ({ isOpen, onClose, projectId, projectName }: P
     }
   };
 
+  const selectedMember = members.find(m => (m.userId._id || m.userId) === selectedUserId);
+  const filteredAllOrgMembers = allOrgMembers.filter(m => 
+    !members.some(pm => (pm.userId._id || pm.userId) === m._id) &&
+    (m.firstName.toLowerCase().includes(searchQuery.toLowerCase()) || m.email.toLowerCase().includes(searchQuery.toLowerCase()))
+  );
+
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-[300] flex items-center justify-center p-4 animate-in fade-in duration-200">
-      <div className="absolute inset-0 bg-black/60 backdrop-blur-md" onClick={onClose} />
+    <div className="fixed inset-0 z-[300] flex items-center justify-center p-0 sm:p-4 md:p-8 animate-in fade-in duration-300">
+      <div className="absolute inset-0 bg-slate-950/80 backdrop-blur-xl" onClick={onClose} />
       
-      <div className="relative w-full max-w-4xl max-h-[90vh] rounded-[32px] bg-card border border-main shadow-2xl flex flex-col overflow-hidden animate-in zoom-in-95 duration-200">
+      <div className="relative w-full max-w-6xl h-full sm:h-[85vh] rounded-none sm:rounded-[40px] bg-[#0B0F17] border border-white/5 shadow-[0_32px_120px_rgba(0,0,0,0.8)] flex flex-col overflow-hidden animate-in zoom-in-95 duration-300">
         
-        {/* Header & Navigation */}
-        <div className="bg-card border-b border-main relative overflow-hidden">
-          <div className="absolute inset-0 bg-gradient-to-tr from-accent/10 via-transparent to-accent/5 pointer-events-none" />
-          
-          <div className="px-10 pt-12 pb-8 relative z-10">
-            <div className="flex items-start justify-between">
-              <div className="flex items-center gap-6">
-                <div className="w-16 h-16 bg-blue-600 rounded-[22px] flex items-center justify-center text-white shadow-[0_0_40px_rgba(37,99,235,0.2)] ring-1 ring-blue-400/50">
-                  <ShieldCheck className="w-10 h-10" />
-                </div>
-                <div className="flex flex-col gap-5">
-                  <h2 className="text-4xl font-black text-main tracking-tight uppercase leading-[0.8]">{projectName}</h2>
-                  <div className="flex items-center gap-3 px-5 py-2.5 bg-blue-600 rounded-full w-fit shadow-[0_12px_40px_rgba(37,99,235,0.35)] border border-blue-400/50">
-                     <div className="w-2.5 h-2.5 rounded-full bg-white animate-pulse shadow-[0_0_12px_white]" />
-                     <p className="text-[11px] font-black text-white uppercase tracking-[0.35em]">Sector Control Protocol</p>
-                  </div>
-                </div>
+        {/* Modern Top Header */}
+        <div className="px-8 py-6 border-b border-white/[0.03] flex items-center justify-between shrink-0 bg-[#0D121C]">
+          <div className="flex items-center gap-5">
+            <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-700 flex items-center justify-center text-white shadow-[0_8px_32px_rgba(37,99,235,0.3)]">
+              <ShieldCheck className="w-7 h-7" />
+            </div>
+            <div>
+              <h2 className="text-xl font-black text-white tracking-tight uppercase">{projectName}</h2>
+              <div className="flex items-center gap-2 mt-1">
+                <div className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-pulse" />
+                <p className="text-[10px] font-black text-blue-500/80 uppercase tracking-[0.2em]">Sector Control Protocol v4.0</p>
               </div>
-              <button 
-                onClick={onClose}
-                className="w-12 h-12 bg-input hover:bg-red-500/10 border border-main rounded-2xl flex items-center justify-center text-muted hover:text-red-500 transition-all duration-300"
-              >
-                <X className="w-6 h-6" />
-              </button>
             </div>
-
-            <div className="flex items-center gap-2 mt-10 p-1.5 bg-input border border-main rounded-2xl w-fit shadow-inner">
-              <button 
-                onClick={() => setActiveTab('MEMBERS')}
-                className={`px-8 py-3 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${activeTab === 'MEMBERS' ? 'bg-accent text-white shadow-2xl shadow-accent/40 border border-white/10' : 'text-muted hover:text-main hover:bg-card'}`}
-              >
-                Project Team ({members.length})
-              </button>
-              <button 
-                onClick={() => setActiveTab('ADD')}
-                className={`px-8 py-3 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${activeTab === 'ADD' ? 'bg-accent text-white shadow-2xl shadow-accent/40 border border-white/10' : 'text-muted hover:text-main hover:bg-card'}`}
-              >
-                Add Members
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* Content */}
-        <div className="flex-1 overflow-y-auto custom-scrollbar p-8">
-          {loading ? (
-            <div className="h-full flex flex-col items-center justify-center gap-4">
-              <div className="w-12 h-12 border-4 border-accent border-t-transparent rounded-full animate-spin" />
-              <p className="text-sm font-black text-muted uppercase tracking-widest">Loading members...</p>
-            </div>
-          ) : activeTab === 'MEMBERS' ? (
-            <div className="space-y-6">
-              {members.map((member) => {
-                const u = member.userId;
-                const mId = u._id || u;
-                const orgMember = allOrgMembers.find(m => m._id === mId);
-                const isUserAdmin = orgMember?.role === 'ADMIN';
-                const isSelf = mId === currentUser?._id;
-                const isLocked = isUserAdmin || isSelf;
-
-                const permissions = isLocked 
-                  ? { 
-                      canViewTickets: true, 
-                      canCreateTickets: true, 
-                      canEditTickets: true, 
-                      canDeleteTickets: true, 
-                      canAssignTickets: true, 
-                      canManageMetadata: true, 
-                      canInviteMembers: true 
-                    } 
-                  : member.permissions || {};
-                
-                return (
-                  <div key={mId} className="group rounded-[28px] bg-card border border-main p-8 transition-all hover:border-accent/30 hover:shadow-2xl hover:shadow-accent/5">
-                    <div className="flex flex-col lg:flex-row gap-8">
-                      
-                      {/* Member Info */}
-                      <div className="lg:w-72 shrink-0">
-                        <div className="flex items-center gap-4">
-                          <div className="w-14 h-14 bg-gradient-to-br from-blue-600 to-indigo-700 rounded-2xl flex items-center justify-center text-white text-xl font-black shadow-lg shadow-blue-600/20 border-2 border-white/20">
-                            {u.firstName?.[0] || 'U'}{u.lastName?.[0] || '?' }
-                          </div>
-                          <div className="min-w-0">
-                            <h4 className="text-lg font-black text-main truncate uppercase tracking-tight leading-none mb-1">{u.firstName} {u.lastName}</h4>
-                            <p className="text-xs text-blue-600 font-bold truncate opacity-80 uppercase tracking-widest">{u.email}</p>
-                          </div>
-                        </div>
-                        
-                        <div className="mt-6 flex flex-col gap-2">
-                           <button 
-                             onClick={() => handleAllowAll(mId)}
-                             disabled={updatingId === `${mId}-all` || isLocked}
-                             className={`w-full h-10 px-4 bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all flex items-center justify-center gap-2 ${isLocked ? 'opacity-50 cursor-not-allowed' : 'hover:bg-emerald-500 hover:text-white'}`}
-                           >
-                             <ShieldCheck className="w-3.5 h-3.5" />
-                             {isLocked ? 'Full Access' : (updatingId === `${mId}-all` ? 'Applying...' : 'Authorize All')}
-                           </button>
-                           {mId === currentUser?._id ? (
-                              <div className="w-full h-10 px-4 bg-blue-500/5 border border-blue-500/10 text-blue-400 rounded-xl text-[10px] font-black uppercase tracking-widest flex items-center justify-center gap-2 cursor-default opacity-80" title="You cannot remove yourself">
-                                <ShieldAlert className="w-3.5 h-3.5" />
-                                Your Identity
-                              </div>
-                           ) : (
-                             <button 
-                               onClick={() => handleRemoveMemberClick(mId)}
-                               className="w-full h-10 px-4 bg-red-500/5 border border-red-500/10 text-red-400 rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-red-500 hover:text-white transition-all flex items-center justify-center gap-2"
-                             >
-                                <Trash2 className="w-3.5 h-3.5" />
-                                Revoke Access
-                             </button>
-                           )}
-                        </div>
-                      </div>
-
-                      {/* Permissions Toggles */}
-                      <div className="flex-1 space-y-4">
-                         {/* Ticket Operations Group */}
-                         <div>
-                            <p className="text-[10px] font-black text-muted uppercase tracking-[0.2em] mb-3 flex items-center gap-2">
-                               <PlusSquare className="w-3 h-3" /> Ticket Management
-                            </p>
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                               <PermissionToggle 
-                                  label="View Tickets" 
-                                  icon={Eye} 
-                                  active={permissions.canViewTickets} 
-                                  onClick={() => !isLocked && togglePermission(mId, 'canViewTickets', permissions.canViewTickets)}
-                                  loading={updatingId === `${mId}-canViewTickets`}
-                                  disabled={isLocked}
-                               />
-                               <PermissionToggle 
-                                  label="Create Tickets" 
-                                  icon={PlusSquare} 
-                                  active={permissions.canCreateTickets} 
-                                  onClick={() => !isLocked && togglePermission(mId, 'canCreateTickets', permissions.canCreateTickets)}
-                                  loading={updatingId === `${mId}-canCreateTickets`}
-                                  disabled={isLocked}
-                               />
-                               <PermissionToggle 
-                                  label="Edit Content" 
-                                  icon={Edit3} 
-                                  active={permissions.canEditTickets} 
-                                  onClick={() => !isLocked && togglePermission(mId, 'canEditTickets', permissions.canEditTickets)}
-                                  loading={updatingId === `${mId}-canEditTickets`}
-                                  disabled={isLocked}
-                               />
-                               <PermissionToggle 
-                                  label="Delete Tickets" 
-                                  icon={Trash2} 
-                                  active={permissions.canDeleteTickets} 
-                                  onClick={() => !isLocked && togglePermission(mId, 'canDeleteTickets', permissions.canDeleteTickets)}
-                                  loading={updatingId === `${mId}-canDeleteTickets`}
-                                  disabled={isLocked}
-                               />
-                               <PermissionToggle 
-                                  label="Assignment" 
-                                  icon={UserPlus} 
-                                  active={permissions.canAssignTickets} 
-                                  onClick={() => !isLocked && togglePermission(mId, 'canAssignTickets', permissions.canAssignTickets)}
-                                  loading={updatingId === `${mId}-canAssignTickets`}
-                                  disabled={isLocked}
-                               />
-                            </div>
-                         </div>
-
-                         {/* Project Setup Group */}
-                         <div>
-                            <p className="text-[10px] font-black text-muted uppercase tracking-[0.2em] mb-3 flex items-center gap-2">
-                               <Settings2 className="w-3 h-3" /> Project Settings
-                            </p>
-                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                               <PermissionToggle 
-                                  label="Meta Controls" 
-                                  icon={Settings2} 
-                                  active={permissions.canManageMetadata} 
-                                  onClick={() => !isLocked && togglePermission(mId, 'canManageMetadata', permissions.canManageMetadata)}
-                                  loading={updatingId === `${mId}-canManageMetadata`}
-                                  disabled={isLocked}
-                               />
-                               <PermissionToggle 
-                                  label="Send Invites" 
-                                  icon={MailPlus} 
-                                  theme="emerald"
-                                  active={permissions.canInviteMembers} 
-                                  onClick={() => !isLocked && togglePermission(mId, 'canInviteMembers', permissions.canInviteMembers)}
-                                  loading={updatingId === `${mId}-canInviteMembers`}
-                                  disabled={isLocked}
-                               />
-                            </div>
-                         </div>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-              
-              {members.length === 0 && (
-                <div className="py-20 flex flex-col items-center justify-center gap-4 text-center">
-                   <ShieldAlert className="w-12 h-12 text-muted/30" />
-                   <h3 className="text-lg font-black text-main uppercase italic tracking-widest">No Members</h3>
-                   <p className="text-xs text-muted font-bold max-w-xs uppercase tracking-tight">No members have been assigned to this project yet. Add members to start collaborating.</p>
-                </div>
-              )}
-            </div>
-          ) : (
-            <div className="space-y-3">
-              <p className="text-[10px] font-black text-white/30 uppercase tracking-[0.2em] mb-6 pl-2">Available Team Members</p>
-              {allOrgMembers.filter(m => !members.some(pm => (pm.userId._id || pm.userId) === m._id)).map((m) => (
-                <div key={m._id} className="bg-slate-900/50 border border-white/10 rounded-[2rem] p-6 flex items-center justify-between group hover:border-blue-500/50 hover:bg-slate-900 transition-all shadow-xl shadow-black/20">
-                  <div className="flex items-center gap-4">
-                    <div className="w-12 h-12 bg-blue-600 rounded-2xl flex items-center justify-center text-white font-black uppercase shadow-lg shadow-blue-600/20 border border-blue-400/30">
-                      {m.firstName[0]}{m.lastName[0]}
-                    </div>
-                    <div>
-                       <h4 className="text-sm font-bold text-main uppercase">{m.firstName} {m.lastName}</h4>
-                       <p className="text-[11px] text-muted font-bold">{m.email}</p>
-                    </div>
-                  </div>
-                  <button 
-                    onClick={() => handleAddMember(m._id)}
-                    className="h-10 px-6 bg-blue-600 text-white rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-blue-700 shadow-lg shadow-blue-600/20 active:scale-95 transition-all flex items-center gap-2"
-                  >
-                    <PlusSquare className="w-4 h-4" />
-                    Onboard Member
-                  </button>
-                </div>
-              ))}
-              
-              {allOrgMembers.filter(m => !members.some(pm => (pm.userId._id || pm.userId) === m._id)).length === 0 && (
-                <div className="py-20 text-center opacity-50">
-                  <UserCircle className="w-12 h-12 mx-auto text-muted mb-4" />
-                  <p className="text-xs font-black uppercase tracking-widest">No available members to add</p>
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-
-        {/* Footer */}
-        <div className="px-10 py-8 border-t border-main bg-card flex flex-col sm:flex-row items-center justify-between gap-6">
-          <div className="flex items-center gap-3 text-emerald-500 bg-emerald-500/5 px-4 py-2 rounded-2xl border border-emerald-500/10 shadow-inner">
-            <ShieldCheck className="w-5 h-5 animate-bounce" />
-            <span className="text-xs font-black uppercase tracking-widest">
-              Changes persist instantly
-            </span>
           </div>
           
-          <button 
+          <div className="flex items-center gap-3">
+             <div className="flex bg-slate-900/50 p-1 rounded-xl border border-white/5 mr-4">
+                <button 
+                  onClick={() => setActiveTab('MEMBERS')}
+                  className={cn(
+                    "px-6 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all",
+                    activeTab === 'MEMBERS' ? "bg-blue-600 text-white shadow-lg" : "text-slate-400 hover:text-white"
+                  )}
+                >
+                  Project Team
+                </button>
+                <button 
+                  onClick={() => setActiveTab('ADD')}
+                  className={cn(
+                    "px-6 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all",
+                    activeTab === 'ADD' ? "bg-blue-600 text-white shadow-lg" : "text-slate-400 hover:text-white"
+                  )}
+                >
+                  Onboard
+                </button>
+             </div>
+             <button onClick={onClose} className="w-10 h-10 rounded-xl bg-white/5 hover:bg-red-500/20 flex items-center justify-center text-slate-400 hover:text-red-500 transition-all border border-white/5">
+                <X className="w-5 h-5" />
+             </button>
+          </div>
+        </div>
+
+        {/* Main Interface Body */}
+        <div className="flex-1 flex overflow-hidden">
+          
+          {/* Sidebar: Member List */}
+          <div className="w-80 border-r border-white/[0.03] bg-[#0E1420] flex flex-col shrink-0">
+             <div className="p-5">
+                <div className="relative">
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
+                  <input 
+                    type="text" 
+                    placeholder="Search personnel..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    className="w-full bg-slate-900/50 border border-white/5 rounded-xl py-2.5 pl-10 pr-4 text-xs font-medium text-white placeholder:text-slate-600 focus:outline-none focus:ring-1 focus:ring-blue-500 transition-all"
+                  />
+                </div>
+             </div>
+
+             <div className="flex-1 overflow-y-auto p-3 space-y-1 custom-scrollbar">
+                {activeTab === 'MEMBERS' ? (
+                  members.map((m) => {
+                    const u = m.userId;
+                    const mId = u._id || u;
+                    const isActive = selectedUserId === mId;
+                    return (
+                      <button 
+                        key={mId}
+                        onClick={() => setSelectedUserId(mId)}
+                        className={cn(
+                          "w-full flex items-center gap-3 p-3 rounded-2xl transition-all border group",
+                          isActive 
+                            ? "bg-blue-600/10 border-blue-500/30 shadow-[0_8px_24px_rgba(0,0,0,0.2)]" 
+                            : "border-transparent hover:bg-white/[0.02]"
+                        )}
+                      >
+                        <div className={cn(
+                          "w-11 h-11 rounded-[14px] flex items-center justify-center text-sm font-black transition-all",
+                          isActive ? "bg-blue-600 text-white" : "bg-slate-800 text-slate-400 group-hover:bg-slate-700"
+                        )}>
+                          {u.firstName?.[0]}{u.lastName?.[0]}
+                        </div>
+                        <div className="flex-1 min-w-0 text-left">
+                           <p className={cn("text-xs font-black tracking-tight leading-none mb-1", isActive ? "text-white" : "text-slate-300 group-hover:text-white")}>
+                             {u.firstName} {u.lastName}
+                           </p>
+                           <p className="text-[9px] font-bold text-slate-500 truncate uppercase tracking-widest leading-none">
+                             {u.email}
+                           </p>
+                        </div>
+                        {isActive && <ChevronRight className="w-4 h-4 text-blue-500" />}
+                      </button>
+                    );
+                  })
+                ) : (
+                  <div className="px-2 py-4">
+                     <p className="text-[10px] font-black text-slate-600 uppercase tracking-widest mb-4 px-2">Global Directory</p>
+                     {filteredAllOrgMembers.map((m) => (
+                       <button 
+                        key={m._id}
+                        onClick={() => handleAddMember(m._id)}
+                        className="w-full flex items-center gap-3 p-3 rounded-2xl border border-transparent hover:bg-white/[0.03] transition-all group"
+                       >
+                          <div className="w-10 h-10 bg-slate-800 rounded-xl flex items-center justify-center text-xs font-black text-slate-500 group-hover:bg-blue-600 group-hover:text-white transition-all">
+                            {m.firstName[0]}{m.lastName[0]}
+                          </div>
+                          <div className="flex-1 min-w-0 text-left">
+                             <p className="text-[11px] font-black text-slate-300 group-hover:text-white">{m.firstName} {m.lastName}</p>
+                             <p className="text-[9px] font-medium text-slate-600 truncate">{m.email}</p>
+                          </div>
+                          <div className="p-2 bg-blue-600/10 text-blue-500 rounded-lg opacity-0 group-hover:opacity-100 transition-all">
+                            <PlusSquare className="w-4 h-4" />
+                          </div>
+                       </button>
+                     ))}
+                  </div>
+                )}
+             </div>
+          </div>
+
+          {/* Right Pane: Configuration Details */}
+          <div className="flex-1 overflow-hidden flex flex-col bg-[#0B0F17]">
+             {activeTab === 'MEMBERS' && selectedMember ? (
+               <div className="flex-1 flex flex-col overflow-hidden">
+                  {/* User Profile Sub-Header */}
+                  <div className="p-10 border-b border-white/[0.03] flex items-center justify-between shrink-0">
+                     <div className="flex items-center gap-6">
+                        <div className="w-20 h-20 rounded-[28px] bg-gradient-to-br from-blue-600/20 to-indigo-600/20 border border-blue-500/20 flex items-center justify-center text-blue-500 text-3xl font-black shadow-2xl">
+                          {selectedMember.userId.firstName?.[0]}{selectedMember.userId.lastName?.[0]}
+                        </div>
+                        <div>
+                           <h3 className="text-3xl font-[1000] text-white tracking-tight leading-none mb-2">{selectedMember.userId.firstName} {selectedMember.userId.lastName}</h3>
+                           <div className="flex items-center gap-4">
+                              <span className="text-[11px] font-black text-slate-500 uppercase tracking-widest">{selectedMember.userId.email}</span>
+                              <div className="w-1.5 h-1.5 rounded-full bg-white/20" />
+                              <span className="flex items-center gap-1.5 text-[10px] font-black text-emerald-500 uppercase tracking-widest">
+                                 <UserCheck className="w-3.5 h-3.5" /> Operational Profile Active
+                              </span>
+                           </div>
+                        </div>
+                     </div>
+
+                     <div className="flex flex-col gap-2 min-w-[200px]">
+                        <button 
+                          onClick={() => handleAllowAll(selectedUserId!)}
+                          disabled={updatingId === `${selectedUserId!}-all`}
+                          className="w-full h-11 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-[10px] font-black uppercase tracking-[0.2em] transition-all flex items-center justify-center gap-3 shadow-[0_8px_32px_rgba(16,185,129,0.2)]"
+                        >
+                          <ShieldCheck className="w-4 h-4" />
+                          Full Authorization
+                        </button>
+                        {selectedUserId !== currentUser?._id && (
+                           <button 
+                            onClick={() => handleRemoveMemberClick(selectedUserId!)}
+                            className="w-full h-11 bg-white/5 hover:bg-red-500/10 border border-white/5 text-red-400 hover:text-red-500 rounded-xl text-[10px] font-black uppercase tracking-[0.2em] transition-all flex items-center justify-center gap-3"
+                           >
+                            <Trash2 className="w-4 h-4" />
+                            Revoke Security Token
+                           </button>
+                        )}
+                     </div>
+                  </div>
+
+                  {/* Permissions Settings Pane */}
+                  <div className="flex-1 overflow-y-auto custom-scrollbar p-10">
+                     <div className="max-w-4xl space-y-12">
+                        
+                        {/* Section: Access Mapping */}
+                        <div>
+                           <div className="flex items-center gap-3 mb-8">
+                              <div className="p-2 bg-blue-600/10 rounded-lg">
+                                 <Eye className="w-5 h-5 text-blue-600" />
+                              </div>
+                              <h4 className="text-sm font-black text-white uppercase tracking-[0.25em]">Data & Discovery Access</h4>
+                           </div>
+                           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                              <SettingsButton 
+                                title="View Operational Data"
+                                description="Grant access to browse all mission details and archives."
+                                icon={Eye}
+                                active={selectedMember.permissions?.canViewTickets}
+                                onClick={() => togglePermission(selectedUserId!, 'canViewTickets', selectedMember.permissions?.canViewTickets)}
+                                loading={updatingId === `${selectedUserId!}-canViewTickets`}
+                              />
+                              <SettingsButton 
+                                title="Metadata Command"
+                                description="Access to system configurations and operational metadata."
+                                icon={Settings2}
+                                active={selectedMember.permissions?.canManageMetadata}
+                                onClick={() => togglePermission(selectedUserId!, 'canManageMetadata', selectedMember.permissions?.canManageMetadata)}
+                                loading={updatingId === `${selectedUserId!}-canManageMetadata`}
+                              />
+                           </div>
+                        </div>
+
+                        {/* Section: Operational Authority */}
+                        <div>
+                           <div className="flex items-center gap-3 mb-8">
+                              <div className="p-2 bg-blue-600/10 rounded-lg">
+                                 <Edit3 className="w-5 h-5 text-blue-600" />
+                              </div>
+                              <h4 className="text-sm font-black text-white uppercase tracking-[0.25em]">Operational Authority</h4>
+                           </div>
+                           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                              <SettingsButton 
+                                title="Execution Access"
+                                icon={PlusSquare}
+                                active={selectedMember.permissions?.canCreateTickets}
+                                onClick={() => togglePermission(selectedUserId!, 'canCreateTickets', selectedMember.permissions?.canCreateTickets)}
+                                loading={updatingId === `${selectedUserId!}-canCreateTickets`}
+                                size="compact"
+                              />
+                              <SettingsButton 
+                                title="Edit Authority"
+                                icon={Edit3}
+                                active={selectedMember.permissions?.canEditTickets}
+                                onClick={() => togglePermission(selectedUserId!, 'canEditTickets', selectedMember.permissions?.canEditTickets)}
+                                loading={updatingId === `${selectedUserId!}-canEditTickets`}
+                                size="compact"
+                              />
+                              <SettingsButton 
+                                title="Purge Level"
+                                icon={Trash2}
+                                active={selectedMember.permissions?.canDeleteTickets}
+                                onClick={() => togglePermission(selectedUserId!, 'canDeleteTickets', selectedMember.permissions?.canDeleteTickets)}
+                                loading={updatingId === `${selectedUserId!}-canDeleteTickets`}
+                                theme="red"
+                                size="compact"
+                              />
+                              <SettingsButton 
+                                title="Asset Assignment"
+                                icon={UserPlus}
+                                active={selectedMember.permissions?.canAssignTickets}
+                                onClick={() => togglePermission(selectedUserId!, 'canAssignTickets', selectedMember.permissions?.canAssignTickets)}
+                                loading={updatingId === `${selectedUserId!}-canAssignTickets`}
+                                size="compact"
+                              />
+                              <SettingsButton 
+                                title="External Invites"
+                                icon={MailPlus}
+                                active={selectedMember.permissions?.canInviteMembers}
+                                onClick={() => togglePermission(selectedUserId!, 'canInviteMembers', selectedMember.permissions?.canInviteMembers)}
+                                loading={updatingId === `${selectedUserId!}-canInviteMembers`}
+                                size="compact"
+                              />
+                           </div>
+                        </div>
+
+                     </div>
+                  </div>
+               </div>
+             ) : (
+               <div className="flex-1 flex flex-col items-center justify-center p-20 text-center">
+                  <div className="w-24 h-24 rounded-full bg-slate-900 border border-white/5 flex items-center justify-center mb-6">
+                    <UserCircle className="w-12 h-12 text-slate-700" />
+                  </div>
+                  <h3 className="text-xl font-black text-white uppercase tracking-widest mb-2">Initialize Personnel</h3>
+                  <p className="text-sm text-slate-500 max-w-sm">Select a member from the mission roster to configure their security clearances and operational tokens.</p>
+               </div>
+             )}
+          </div>
+
+        </div>
+
+        {/* Global Footer */}
+        <div className="px-10 py-6 border-t border-white/[0.03] bg-[#0D121C] flex items-center justify-between shrink-0">
+           <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-emerald-500/10 flex items-center justify-center text-emerald-500">
+                <CheckCircle2 className="w-6 h-6" />
+              </div>
+              <div>
+                <p className="text-[10px] font-black text-white uppercase tracking-widest leading-none mb-1">Live Encryption Active</p>
+                <p className="text-[9px] font-bold text-slate-500 uppercase tracking-widest leading-none">All directive changes persist in real-time</p>
+              </div>
+           </div>
+
+           <button 
             onClick={onClose}
-            className="w-full sm:w-auto h-14 px-10 bg-blue-600 text-white rounded-[20px] text-sm font-black uppercase tracking-widest shadow-2xl shadow-blue-600/30 hover:bg-blue-700 hover:scale-[1.02] active:scale-95 transition-all flex items-center justify-center gap-3"
-          >
-            <CheckCircle2 className="w-5 h-5" />
-            Close Configuration
-          </button>
+            className="px-10 py-3.5 bg-blue-600 hover:bg-blue-500 text-white rounded-2xl text-[11px] font-black uppercase tracking-[0.2em] shadow-[0_8px_32px_rgba(37,99,235,0.3)] transition-all active:scale-95"
+           >
+            Close Operational Portal
+           </button>
         </div>
       </div>
 
@@ -427,8 +476,8 @@ export const ProjectTeamsModal = ({ isOpen, onClose, projectId, projectName }: P
         onClose={() => setShowRemoveConfirm(false)}
         onConfirm={confirmRemoveMember}
         loading={isRemoving}
-        title="Revoke Project Access?"
-        message="This user will lose visibility and control over all tickets, boards, and data within this specific project scope."
+        title="Revoke Mission Access?"
+        message="This will terminate all security tokens for this personnel in this project sector."
         confirmText="Confirm Revoke"
         cancelText="Abort Operation"
         type="danger"
@@ -437,46 +486,61 @@ export const ProjectTeamsModal = ({ isOpen, onClose, projectId, projectName }: P
   );
 };
 
-interface PermissionToggleProps {
-  label: string;
+interface SettingsButtonProps {
+  title: string;
+  description?: string;
   icon: any;
   active: boolean;
   onClick: () => void;
   loading?: boolean;
-  theme?: 'blue' | 'emerald' | 'amber';
-  disabled?: boolean;
+  theme?: 'blue' | 'red';
+  size?: 'normal' | 'compact';
 }
 
-const PermissionToggle = ({ label, icon: Icon, active, onClick, loading, theme = 'blue', disabled }: PermissionToggleProps) => {
-  const activeStyles = {
-    blue: 'bg-blue-600 border-blue-600 text-white shadow-xl shadow-blue-600/25 ring-4 ring-blue-600/10',
-    emerald: 'bg-emerald-600 border-emerald-600 text-white shadow-xl shadow-emerald-600/25 ring-4 ring-emerald-600/10',
-    amber: 'bg-amber-600 border-amber-600 text-white shadow-xl shadow-amber-600/25 ring-4 ring-amber-600/10',
-  };
-
+const SettingsButton = ({ title, description, icon: Icon, active, onClick, loading, theme = 'blue', size = 'normal' }: SettingsButtonProps) => {
   return (
     <button 
       onClick={onClick}
-      disabled={loading || disabled}
-      className={`relative group flex items-center gap-4 p-4 rounded-[22px] border transition-all h-16 min-w-0 ${disabled ? 'opacity-90' : 'hover:scale-[1.02] active:scale-95 shadow-xl shadow-black/5'} ${active ? activeStyles[theme] : 'bg-input border-main text-muted hover:border-accent/50 hover:bg-[var(--bg-hover)] hover:text-main focus:ring-2 focus:ring-accent/20 outline-none'}`}
+      disabled={loading}
+      className={cn(
+        "relative flex flex-col items-start p-6 rounded-[24px] border transition-all duration-300",
+        active 
+          ? (theme === 'red' ? "bg-red-600/10 border-red-500/40 shadow-xl" : "bg-blue-600/10 border-blue-500/40 shadow-xl")
+          : "bg-slate-900/40 border-white/[0.03] hover:border-white/10 hover:bg-white/[0.02]",
+        size === 'compact' ? "p-5" : "p-6"
+      )}
     >
-      <div className="flex items-center gap-3 w-10 shrink-0">
-        <Icon className={`w-5 h-5 transition-transform duration-300 ${active ? 'scale-110 text-white' : 'text-muted/20 group-hover:text-accent group-hover:scale-110'}`} />
-      </div>
-      
-      <span className={`text-[11px] font-black uppercase tracking-[0.14em] leading-tight flex-1 text-left ${active ? 'text-white' : 'group-hover:text-main'}`}>
-        {label}
-      </span>
-      
-      <div className="shrink-0 flex items-center">
+      <div className="flex items-center justify-between w-full mb-4">
+        <div className={cn(
+          "w-10 h-10 rounded-xl flex items-center justify-center transition-all shadow-lg",
+          active ? (theme === 'red' ? "bg-red-600" : "bg-blue-600") : "bg-slate-800 text-slate-500"
+        )}>
+           <Icon className="w-5 h-5 text-white" />
+        </div>
         {loading ? (
-          <div className="w-5 h-5 border-3 border-t-transparent border-current rounded-full animate-spin" />
+          <div className="w-5 h-5 border-2 border-t-transparent border-white/20 rounded-full animate-spin" />
         ) : active ? (
-          <ToggleRight className="w-9 h-9 text-white transition-all drop-shadow-md" />
+          <ToggleRight className={cn("w-9 h-9 transition-all", theme === 'red' ? "text-red-500" : "text-blue-500")} />
         ) : (
-          <ToggleLeft className="w-9 h-9 text-muted/10 group-hover:text-accent/30 transition-colors" />
+          <ToggleLeft className="w-9 h-9 text-slate-800 transition-all" />
         )}
       </div>
+      
+      <p className={cn("text-[11px] font-black uppercase tracking-[0.14em] mb-1", active ? "text-white" : "text-slate-400 group-hover:text-white")}>
+        {title}
+      </p>
+      {size === 'normal' && description && (
+        <p className="text-[10px] font-medium text-slate-500 text-left leading-relaxed">
+          {description}
+        </p>
+      )}
+
+      {active && (
+        <div className={cn(
+          "absolute inset-0 rounded-[24px] pointer-events-none opacity-20",
+          theme === 'red' ? "bg-red-500/5" : "bg-blue-500/5"
+        )} />
+      )}
     </button>
   );
 };
