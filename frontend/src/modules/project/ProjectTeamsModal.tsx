@@ -175,11 +175,11 @@ export const ProjectTeamsModal = ({ isOpen, onClose, projectId, projectName }: P
                 <div className="w-16 h-16 bg-blue-600 rounded-[22px] flex items-center justify-center text-white shadow-[0_0_40px_rgba(37,99,235,0.2)] ring-1 ring-blue-400/50">
                   <ShieldCheck className="w-10 h-10" />
                 </div>
-                <div className="space-y-1">
-                  <h2 className="text-3xl font-black text-main tracking-widest uppercase mb-1">{projectName}</h2>
-                  <div className="flex items-center gap-3 px-4 py-1.5 bg-accent rounded-full w-fit shadow-xl shadow-accent/30 border border-accent/40">
-                     <div className="w-2.5 h-2.5 rounded-full bg-white animate-pulse" />
-                     <p className="text-[12px] font-[1000] text-white uppercase tracking-[0.2em]">Sector Control Protocol</p>
+                <div className="flex flex-col gap-3">
+                  <h2 className="text-3xl font-black text-main tracking-[0.1em] uppercase leading-none">{projectName}</h2>
+                  <div className="flex items-center gap-3 px-5 py-2 bg-blue-600 rounded-full w-fit shadow-[0_10px_30px_rgba(37,99,235,0.3)] border border-blue-400/50">
+                     <div className="w-2 h-2 rounded-full bg-white animate-pulse shadow-[0_0_10px_white]" />
+                     <p className="text-[11px] font-[1000] text-white uppercase tracking-[0.25em] leading-none">Sector Control Protocol</p>
                   </div>
                 </div>
               </div>
