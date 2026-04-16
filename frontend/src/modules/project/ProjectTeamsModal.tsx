@@ -175,11 +175,11 @@ export const ProjectTeamsModal = ({ isOpen, onClose, projectId, projectName }: P
                 <div className="w-16 h-16 bg-blue-600 rounded-[22px] flex items-center justify-center text-white shadow-[0_0_40px_rgba(37,99,235,0.2)] ring-1 ring-blue-400/50">
                   <ShieldCheck className="w-10 h-10" />
                 </div>
-                <div className="flex flex-col gap-3">
-                  <h2 className="text-3xl font-black text-main tracking-[0.1em] uppercase leading-none">{projectName}</h2>
-                  <div className="flex items-center gap-3 px-5 py-2 bg-blue-600 rounded-full w-fit shadow-[0_10px_30px_rgba(37,99,235,0.3)] border border-blue-400/50">
-                     <div className="w-2 h-2 rounded-full bg-white animate-pulse shadow-[0_0_10px_white]" />
-                     <p className="text-[11px] font-[1000] text-white uppercase tracking-[0.25em] leading-none">Sector Control Protocol</p>
+                <div className="flex flex-col gap-4">
+                  <h2 className="text-3xl font-black text-main tracking-[0.05em] uppercase leading-tight">{projectName}</h2>
+                  <div className="flex items-center gap-3 px-5 py-2.5 bg-blue-600 rounded-full w-fit shadow-[0_12px_40px_rgba(37,99,235,0.35)] border border-blue-400/50">
+                     <div className="w-2 h-2 rounded-full bg-white animate-pulse shadow-[0_0_12px_white]" />
+                     <p className="text-[10px] font-black text-white uppercase tracking-[0.3em]">Sector Control Protocol</p>
                   </div>
                 </div>
               </div>
@@ -286,7 +286,7 @@ export const ProjectTeamsModal = ({ isOpen, onClose, projectId, projectName }: P
                             <p className="text-[10px] font-black text-muted uppercase tracking-[0.2em] mb-3 flex items-center gap-2">
                                <PlusSquare className="w-3 h-3" /> Ticket Management
                             </p>
-                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
                                <PermissionToggle 
                                   label="View Tickets" 
                                   icon={Eye} 
@@ -460,9 +460,9 @@ const PermissionToggle = ({ label, icon: Icon, active, onClick, loading, theme =
       disabled={loading || disabled}
       className={`relative group flex items-center justify-between p-4 rounded-[22px] border transition-all h-16 ${disabled ? 'opacity-90' : 'hover:scale-[1.02] active:scale-95 shadow-xl shadow-black/5'} ${active ? activeStyles[theme] : 'bg-input border-main text-muted hover:border-accent/50 hover:bg-[var(--bg-hover)] hover:text-main focus:ring-2 focus:ring-accent/20 outline-none'}`}
     >
-      <div className="flex items-center gap-3.5 min-w-0">
+      <div className="flex items-center gap-4 min-w-0 flex-1">
         <Icon className={`w-5 h-5 shrink-0 transition-transform duration-300 ${active ? 'scale-110 text-white' : 'text-muted/20 group-hover:text-accent group-hover:scale-110'}`} />
-        <span className={`text-[12px] font-black uppercase tracking-[0.12em] truncate ${active ? 'text-white' : 'group-hover:text-main'}`}>
+        <span className={`text-[11px] font-black uppercase tracking-[0.15em] leading-tight ${active ? 'text-white font-[1000]' : 'group-hover:text-main'}`}>
           {label}
         </span>
       </div>
