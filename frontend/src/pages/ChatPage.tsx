@@ -533,10 +533,27 @@ export default function ChatPage() {
   }, []);
 
   const startDirectMessage = async (targetUserId: string) => {
-    setUserSearch(''); // Clear search immediately for responsive UI
-    const chat = await createDirectChat(targetUserId);
-    if (chat) {
-      selectChat(chat);
+    // First check if chat exists in current store to open instantly
+    const existing = chats.find(c =>
+      c.type === 'DIRECT' && c.members?.some((m: any) => String(m._id || m) === String(targetUserId))
+    );
+
+    if (existing) {
+      selectChat(existing);
+      setUserSearch('');
+      return;
+    }
+
+    // If not in store, create/fetch from server
+    try {
+      const chat = await createDirectChat(targetUserId);
+      if (chat) {
+        selectChat(chat);
+        // Add to breadcrumbs or force a re-fetch if needed
+        setUserSearch('');
+      }
+    } catch (err) {
+      console.error('Failed to start chat', err);
     }
   };
 
