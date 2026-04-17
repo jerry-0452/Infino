@@ -839,54 +839,47 @@ export default function ChatPage() {
                     </div>
 
                     <div className="flex flex-col justify-center h-full">
-                      {(isSwitching || !selectedChat) ? (
-                        <div className="space-y-1.5 translate-y-[-1px]">
-                          <div className="h-4 w-32 bg-zinc-200/50 dark:bg-zinc-800/50 rounded-md animate-pulse" />
-                          <div className="h-2.5 w-20 bg-zinc-200/50 dark:bg-zinc-800/50 rounded-md animate-pulse" />
+                      <div className={cn(
+                        "transition-all duration-300",
+                        isSwitching ? "opacity-60 blur-[1px] scale-[0.99]" : "opacity-100 blur-0 scale-100"
+                      )}>
+                        <h2 className="text-[16px] font-black text-main flex items-center gap-2 whitespace-nowrap">
+                          {getChatName(selectedChat)}
+                          {selectedChat?.type === 'GROUP' && (
+                            <span className="text-[9px] text-zinc-500 bg-zinc-100 dark:bg-zinc-800 px-1.5 py-0.5 rounded-md font-bold">
+                              {selectedChat?.members?.length || 0} members
+                            </span>
+                          )}
+                        </h2>
+                        <div className="h-4 mt-0.5">
+                          {typingUsers.length > 0 ? (
+                            <p className="text-[10px] text-blue-500 font-bold flex items-center gap-2">
+                              <span className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-pulse" />
+                              {selectedChat?.type === 'GROUP' ? `${typingUsers.join(', ')} typing...` : 'Typing...'}
+                            </p>
+                          ) : (
+                            <div className="text-[10px] text-muted font-bold flex items-center gap-2">
+                              {selectedChat?.type === 'GROUP' ? (
+                                <span className="opacity-60 flex items-center gap-1.5"><span className="w-1 h-1 rounded-full bg-zinc-400" /> Active Group</span>
+                              ) : (
+                                (() => {
+                                  const other = selectedChat.members?.find((m: any) => (m._id || m) !== user?._id);
+                                  const presence = onlineStatuses[other?._id || other];
+                                  return (
+                                    <span className="flex items-center gap-1.5">
+                                      <span className={cn(
+                                        "w-1.5 h-1.5 rounded-full",
+                                        presence?.isOnline ? "bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.5)]" : "bg-zinc-400"
+                                      )} />
+                                      {presence?.isOnline ? 'Online Now' : 'Offline'}
+                                    </span>
+                                  );
+                                })()
+                              )}
+                            </div>
+                          )}
                         </div>
-                      ) : (
-                        <div className={cn(
-                          "transition-all duration-300",
-                          isSwitching ? "opacity-0 -translate-x-2 blur-sm" : "opacity-100 translate-x-0 blur-0"
-                        )}>
-                          <h2 className="text-[16px] font-black text-main flex items-center gap-2 whitespace-nowrap">
-                            {getChatName(selectedChat)}
-                            {selectedChat?.type === 'GROUP' && (
-                              <span className="text-[9px] text-zinc-500 bg-zinc-100 dark:bg-zinc-800 px-1.5 py-0.5 rounded-md font-bold">
-                                {selectedChat?.members?.length || 0} members
-                              </span>
-                            )}
-                          </h2>
-                          <div className="h-4 mt-0.5">
-                            {typingUsers.length > 0 ? (
-                              <p className="text-[10px] text-blue-500 font-bold flex items-center gap-2">
-                                <span className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-pulse" />
-                                {selectedChat?.type === 'GROUP' ? `${typingUsers.join(', ')} typing...` : 'Typing...'}
-                              </p>
-                            ) : (
-                              <div className="text-[10px] text-muted font-bold flex items-center gap-2">
-                                {selectedChat?.type === 'GROUP' ? (
-                                  <span className="opacity-60 flex items-center gap-1.5"><span className="w-1 h-1 rounded-full bg-zinc-400" /> Active Group</span>
-                                ) : (
-                                  (() => {
-                                    const other = selectedChat.members?.find((m: any) => (m._id || m) !== user?._id);
-                                    const presence = onlineStatuses[other?._id || other];
-                                    return (
-                                      <span className="flex items-center gap-1.5">
-                                        <span className={cn(
-                                          "w-1.5 h-1.5 rounded-full",
-                                          presence?.isOnline ? "bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.5)]" : "bg-zinc-400"
-                                        )} />
-                                        {presence?.isOnline ? 'Online Now' : 'Offline'}
-                                      </span>
-                                    );
-                                  })()
-                                )}
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                      )}
+                      </div>
                     </div>
                   </div>
                 </div>
