@@ -49,14 +49,12 @@ export class ChatDB {
           db.createObjectStore('keyStore', { keyPath: 'userId' });
         }
 
-        // E2E: Encrypted group AES keys
-        let groupKeysStore;
         if (!db.objectStoreNames.contains('groupKeys')) {
-          groupKeysStore = db.createObjectStore('groupKeys', { keyPath: 'key' });
-        } else {
-          groupKeysStore = event.target.transaction.objectStore('groupKeys');
+          db.createObjectStore('groupKeys', { keyPath: 'key' });
         }
-        if (!groupKeysStore.indexNames.contains('ownerId')) groupKeysStore.createIndex('ownerId', 'ownerId', { unique: false });
+        if (!db.objectStoreNames.contains('media')) {
+          db.createObjectStore('media', { keyPath: 'url' });
+        }
       };
 
       request.onsuccess = (event: any) => {
@@ -392,6 +390,34 @@ export class ChatDB {
       store.delete(`${ownerId}_${chatId}`);
       transaction.oncomplete = () => resolve();
       transaction.onerror = () => resolve();
+    });
+  }
+
+  // ─── MEDIA CACHE STORE ───────────────────────────────────────
+
+  async saveMediaBlob(url: string, blob: Blob) {
+    await this.init();
+    return new Promise<void>((resolve) => {
+      const transaction = this.db!.transaction(['media'], 'readwrite');
+      const store = transaction.objectStore('media');
+      store.put({ url, blob, updatedAt: new Date().toISOString() });
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => resolve();
+    });
+  }
+
+  async getMediaBlob(url: string): Promise<Blob | null> {
+    await this.init();
+    return new Promise<Blob | null>((resolve) => {
+      try {
+        const transaction = this.db!.transaction(['media'], 'readonly');
+        const store = transaction.objectStore('media');
+        const request = store.get(url);
+        request.onsuccess = () => resolve(request.result?.blob || null);
+        request.onerror = () => resolve(null);
+      } catch (e) {
+        resolve(null);
+      }
     });
   }
 }

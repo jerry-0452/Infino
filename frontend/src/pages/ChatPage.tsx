@@ -45,8 +45,8 @@ import { TextStyle } from '@tiptap/extension-text-style';
 import Highlight from '@tiptap/extension-highlight';
 import Placeholder from '@tiptap/extension-placeholder';
 import { usePermissions } from '../hooks/usePermissions';
-import { formatDistanceToNow } from 'date-fns';
 import { useChat } from '../services/useChat';
+import { chatDb } from '../services/chatDb';
 import { useAuthStore } from '../store/authStore';
 import { useProjectStore } from '../store/projectStore';
 import { cn } from '../utils/cn';
@@ -68,7 +68,47 @@ const resolveAvatar = (url?: string, seed?: string) => {
 
 const stripHtml = (html: string) => {
   if (!html) return "";
-  return html.replace(/<[^>]*>?/gm, '').trim();
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  return doc.body.textContent || "";
+};
+
+// ─── Local-First Media Component ──────────────────────────
+const ChatMedia = ({ url, type, className }: { url: string, type: string, className?: string }) => {
+  const [blobUrl, setBlobUrl] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    const load = async () => {
+      try {
+        const blob = await chatDb.getMediaBlob(url);
+        if (blob && active) {
+          setBlobUrl(URL.createObjectURL(blob));
+        }
+      } catch (err) {
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    load();
+    return () => { active = false; if (blobUrl) URL.revokeObjectURL(blobUrl); };
+  }, [url]);
+
+  const finalUrl = blobUrl || (url.startsWith('/') ? `${import.meta.env.VITE_API_URL}${url}` : url);
+
+  if (loading && !blobUrl) {
+    return <div className={cn(className, "animate-pulse bg-zinc-200/50 dark:bg-zinc-800/50 min-h-[150px] w-full flex items-center justify-center")}>
+      <ImageIcon className="w-8 h-8 text-muted/30" />
+    </div>;
+  }
+
+  if (type === 'IMAGE' || type === 'GIF') {
+    return <img src={finalUrl} alt="" className={className} />;
+  }
+  if (type === 'VIDEO') {
+    return <video src={finalUrl} controls className={className} />;
+  }
+  return null;
 };
 
 const getMediaCaption = (msg: any) => {
@@ -136,6 +176,17 @@ export default function ChatPage() {
     handleKeyPress,
     setError
   } = useChat(selectedChat?._id);
+
+  const [isSwitching, setIsSwitching] = useState(false);
+
+  // Transition Lock for Switching
+  useEffect(() => {
+    if (selectedChat?._id) {
+      setIsSwitching(true);
+      const timer = setTimeout(() => setIsSwitching(false), 450);
+      return () => clearTimeout(timer);
+    }
+  }, [selectedChat?._id]);
 
   const [inputText, setInputText] = useState('');
   const [replyTo, setReplyTo] = useState<any>(null);
@@ -767,53 +818,73 @@ export default function ChatPage() {
           {selectedChat ? (
             <>
               {/* Header */}
-              <div className="h-[76px] border-b border-main flex items-center justify-between px-8 bg-card shrink-0 z-20 shadow-sm transition-colors">
+              <div className="h-[76px] border-b border-main flex items-center justify-between px-8 bg-card shrink-0 z-20 shadow-sm">
                 <div className="flex items-center gap-4">
                   <button onClick={() => selectChat(null)} className="md:hidden p-2 -ml-2 text-muted"><ChevronLeft className="w-6 h-6" /></button>
-                  <div className="w-11 h-11 rounded-xl overflow-hidden border border-main shadow-sm">
-                    <img src={getChatAvatar(selectedChat)} alt="" className="w-full h-full object-cover" />
-                  </div>
-                  <div>
-                    <h2 className="text-[16px] font-black text-main flex items-center gap-2">
-                      {getChatName(selectedChat)}
-                      {selectedChat?.type === 'GROUP' && (
-                        <span className="text-[9px] text-muted font-bold ml-1">{selectedChat?.members?.length || 0} members</span>
-                      )}
-                    </h2>
-                    <p className="text-[10px] text-muted font-bold flex items-center gap-2 mt-0.5">
-                      {typingUsers.length > 0 ? (
-                        <>
-                          <span className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-pulse" />
-                          {selectedChat?.type === 'GROUP'
-                            ? `${typingUsers.join(', ')} typing...`
-                            : 'Typing...'}
-                        </>
-                      ) : selectedChat?.type === 'GROUP' ? (
-                        <>
-                          <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />
-                          Group Chat
-                          {isGroupOwner && <span className="text-blue-500 ml-1">· Admin</span>}
-                        </>
-                      ) : (
-                        (() => {
-                          const other = selectedChat.members?.find((m: any) => (m._id || m) !== user?._id);
-                          const presence = onlineStatuses[other?._id || other];
-                          const custom = other?.customStatus;
+                  
+                  {/* Stable Identity Section */}
+                  <div className="flex items-center gap-4 min-w-[200px]">
+                    <div className="relative w-11 h-11 shrink-0">
+                       <div className={cn(
+                         "absolute inset-0 rounded-xl overflow-hidden border border-main shadow-sm transition-all duration-300",
+                         isSwitching ? "opacity-0 scale-95 translate-y-1" : "opacity-100 scale-100 translate-y-0"
+                       )}>
+                         <img src={getChatAvatar(selectedChat)} alt="" className="w-full h-full object-cover" />
+                       </div>
+                       {isSwitching && (
+                         <div className="absolute inset-0 rounded-xl bg-zinc-200 dark:bg-zinc-800 animate-pulse border border-main" />
+                       )}
+                    </div>
 
-                          if (custom && custom.type !== 'NONE') {
-                            const icon = custom.type === 'DND' ? '🔴' : custom.type === 'BUSY' ? '🟡' : '🏠';
-                            return <span className="flex items-center gap-1 text-blue-500/80">{icon} {custom.message || custom.type}</span>;
-                          }
-
-                          if (presence?.isOnline) {
-                            return <><span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" /> Active Now</>;
-                          } else if (presence?.lastActive) {
-                            return <><span className="w-1.5 h-1.5 rounded-full bg-gray-500" /> Last seen {formatDistanceToNow(new Date(presence.lastActive))} ago</>;
-                          }
-                          return <><span className="w-1.5 h-1.5 rounded-full bg-gray-500" /> Inactive</>;
-                        })()
+                    <div className="flex flex-col">
+                      <div className={cn(
+                        "transition-all duration-300",
+                        isSwitching ? "opacity-0 -translate-x-2 blur-sm" : "opacity-100 translate-x-0 blur-0"
+                      )}>
+                        <h2 className="text-[16px] font-black text-main flex items-center gap-2 whitespace-nowrap">
+                          {getChatName(selectedChat)}
+                          {selectedChat?.type === 'GROUP' && (
+                            <span className="text-[9px] text-zinc-500 bg-zinc-100 dark:bg-zinc-800 px-1.5 py-0.5 rounded-md font-bold">
+                              {selectedChat?.members?.length || 0} members
+                            </span>
+                          )}
+                        </h2>
+                        <div className="h-4 mt-0.5">
+                          {typingUsers.length > 0 ? (
+                            <p className="text-[10px] text-blue-500 font-bold flex items-center gap-2">
+                              <span className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-pulse" />
+                              {selectedChat?.type === 'GROUP' ? `${typingUsers.join(', ')} typing...` : 'Typing...'}
+                            </p>
+                          ) : (
+                            <div className="text-[10px] text-muted font-bold flex items-center gap-2">
+                              {selectedChat?.type === 'GROUP' ? (
+                                <span className="opacity-60 flex items-center gap-1.5"><span className="w-1 h-1 rounded-full bg-zinc-400" /> Active Group</span>
+                              ) : (
+                                (() => {
+                                  const other = selectedChat.members?.find((m: any) => (m._id || m) !== user?._id);
+                                  const presence = onlineStatuses[other?._id || other];
+                                  return (
+                                    <span className="flex items-center gap-1.5">
+                                      <span className={cn(
+                                        "w-1.5 h-1.5 rounded-full",
+                                        presence?.isOnline ? "bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.5)]" : "bg-zinc-400"
+                                      )} />
+                                      {presence?.isOnline ? 'Online Now' : 'Offline'}
+                                    </span>
+                                  );
+                                })()
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                      {isSwitching && (
+                        <div className="space-y-1.5">
+                          <div className="h-4 w-28 bg-zinc-200 dark:bg-zinc-800 rounded-md animate-pulse" />
+                          <div className="h-2 w-16 bg-zinc-200 dark:bg-zinc-800 rounded-md animate-pulse" />
+                        </div>
                       )}
-                    </p>
+                    </div>
                   </div>
                 </div>
                 <div className="flex items-center gap-3">
@@ -894,6 +965,16 @@ export default function ChatPage() {
                 <div className="flex-1 flex flex-col overflow-hidden">
                   <div className="flex-1 overflow-y-auto custom-scrollbar p-8 space-y-6 flex flex-col-reverse relative bg-main">
                     <div ref={messagesEndRef} />
+                    {isSwitching && (
+                      <div className="absolute inset-0 bg-main/60 backdrop-blur-[3px] z-10 flex flex-col-reverse p-8 space-y-6 overflow-hidden">
+                        {[1, 2, 3, 4, 5].map(n => (
+                          <div key={n} className={cn("flex gap-4 items-start w-full", n % 2 === 0 ? "flex-row-reverse" : "")} style={{ opacity: 1 - (n * 0.15) }}>
+                            <div className="w-10 h-10 rounded-xl bg-zinc-300/50 dark:bg-zinc-700/50 animate-pulse shrink-0" />
+                            <div className={cn("h-16 bg-zinc-300/50 dark:bg-zinc-700/50 rounded-[22px] animate-pulse shadow-sm", n % 2 === 0 ? "w-1/2" : "w-3/4")} />
+                          </div>
+                        ))}
+                      </div>
+                    )}
                     {messages.map((m) => {
                       const isMe = String(m.senderId) === String(user?._id);
                       const isDirectChat = selectedChat?.type === 'DIRECT';
@@ -984,7 +1065,10 @@ export default function ChatPage() {
                                 m.isDeleted ? 'bg-secondary/50 border-main italic text-muted opacity-60 px-5 py-3 rounded-[20px] text-[14px] font-medium leading-[1.7]' :
                                   m.senderId === 'SYSTEM' ? 
                                     (m.type === 'CALL' ? 'bg-card border-main shadow-sm py-2 px-4 rounded-xl' : 'bg-secondary/30 border-main shadow-none py-2 px-6 rounded-full text-[11px] font-black uppercase tracking-[0.15em] text-muted opacity-80') :
-                                    (isMe ? 'bg-blue-600 text-white border-blue-500 shadow-blue-500/20 px-5 py-3 rounded-[20px] text-[14px] font-medium leading-[1.7]' : 'bg-card border-main text-main px-5 py-3 rounded-[20px] text-[14px] font-medium leading-[1.7]')
+                                    (isMe ? 
+                                      cn('bg-blue-600 text-white border-blue-500 shadow-blue-500/20 rounded-[20px] text-[14px] font-medium leading-[1.7]', m.type === 'TEXT' ? 'px-5 py-3' : 'p-1.5 overflow-hidden') : 
+                                      cn('bg-card border-main text-main rounded-[20px] text-[14px] font-medium leading-[1.7]', m.type === 'TEXT' ? 'px-5 py-3' : 'p-1.5 overflow-hidden')
+                                    )
                               )}>
                                 {m.isDeleted ? (
                                   <span className="flex items-center gap-2 opacity-60 text-[12px]"><Trash2 className="w-3.5 h-3.5" /> Message deleted by its author</span>
@@ -992,10 +1076,10 @@ export default function ChatPage() {
                                   <>
                                     {/* Media content */}
                                     {m.mediaUrl && (m.type === 'IMAGE' || m.type === 'GIF') && (
-                                      <img src={m.mediaUrl.startsWith('/') ? `${import.meta.env.VITE_API_URL}${m.mediaUrl}` : m.mediaUrl} alt="" className="max-w-full md:max-w-[400px] rounded-xl mb-3 border border-main" />
+                                      <ChatMedia url={m.mediaUrl} type={m.type} className="max-w-full md:max-w-[400px] rounded-xl mb-3 border border-main" />
                                     )}
                                     {m.mediaUrl && m.type === 'VIDEO' && (
-                                      <video src={m.mediaUrl.startsWith('/') ? `${import.meta.env.VITE_API_URL}${m.mediaUrl}` : m.mediaUrl} controls className="max-w-full md:max-w-[400px] rounded-xl mb-3" />
+                                      <ChatMedia url={m.mediaUrl} type={m.type} className="max-w-full md:max-w-[400px] rounded-xl mb-3" />
                                     )}
                                     {m.mediaUrl && m.type === 'FILE' && (
                                       <a href={m.mediaUrl.startsWith('/') ? `${import.meta.env.VITE_API_URL}${m.mediaUrl}` : m.mediaUrl} target="_blank" rel="noopener noreferrer" className={cn("flex items-center gap-2 font-bold underline mb-2 break-all", isMe ? "text-blue-100" : "text-blue-500")}>

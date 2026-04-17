@@ -107,6 +107,24 @@ export const useChat = (chatId?: string) => {
     });
   }, []);
 
+  // ─── Help: Cache Media (Binary blobs to IndexedDB) ────────
+  const cacheMedia = useCallback(async (url: string) => {
+    if (!url) return;
+    try {
+      // Check if already cached
+      const existing = await chatDb.getMediaBlob(url);
+      if (existing) return;
+
+      const fullUrl = url.startsWith('/') ? url : url; 
+      const res = await api.get(fullUrl, { responseType: 'blob' }) as any;
+      if (res) {
+        await chatDb.saveMediaBlob(url, res);
+      }
+    } catch (err) {
+      console.warn('[Cache] Media caching failed', url, err);
+    }
+  }, []);
+
   // ─── E2E: Initialize keys on mount ────────────────────────
   useEffect(() => {
     if (!ownerId) return;
@@ -850,6 +868,7 @@ export const useChat = (chatId?: string) => {
     };
     updateChatMessages(cid, prev => [localMsg, ...prev]);
     await chatDb.saveMessage(localMsg, ownerId);
+    if (localMsg.mediaUrl) cacheMedia(localMsg.mediaUrl);
 
     // Update chat list optimistically to move this chat to the top
     setChats(prev => {
@@ -1616,6 +1635,11 @@ export const useChat = (chatId?: string) => {
         ? existingMsg
         : decrypted;
       await chatDb.saveMessage(bestVersionToPersist, ownerId);
+      
+      // Auto-cache media if present
+      if (bestVersionToPersist.mediaUrl) {
+        cacheMedia(bestVersionToPersist.mediaUrl);
+      }
 
       // System Notifications
       if (msg.chatId !== currentChatIdRef.current || document.visibilityState !== 'visible') {
