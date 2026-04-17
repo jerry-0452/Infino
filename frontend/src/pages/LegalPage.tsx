@@ -1,7 +1,5 @@
 import React from 'react';
-import { useNavigate } from 'react-router-dom';
 import { 
-  ArrowLeft, 
   Shield, 
   Lock, 
   Cpu, 
@@ -21,7 +19,6 @@ import {
 } from 'lucide-react';
 
 const LegalPage: React.FC = () => {
-  const navigate = useNavigate();
 
   return (
     <div className="min-h-screen bg-[#050507] text-gray-300 font-inter selection:bg-blue-500/30">
@@ -33,15 +30,8 @@ const LegalPage: React.FC = () => {
 
       <div className="relative z-10 max-w-4xl mx-auto px-6 py-16 lg:py-24">
         {/* Navigation Header */}
-        <div className="flex items-center justify-between mb-16">
-          <button 
-            onClick={() => navigate(-1)}
-            className="flex items-center gap-3 text-gray-400 hover:text-white transition-all bg-white/5 hover:bg-white/10 px-5 py-2.5 rounded-2xl border border-white/5"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            <span className="text-sm font-bold uppercase tracking-widest">Return</span>
-          </button>
-          <div className="hidden sm:flex items-center gap-2 px-4 py-2 bg-blue-500/10 border border-blue-500/20 rounded-full">
+        <div className="flex items-center justify-end mb-16">
+          <div className="flex items-center gap-2 px-4 py-2 bg-blue-500/10 border border-blue-500/20 rounded-full">
             <ShieldCheck className="w-4 h-4 text-blue-500" />
             <span className="text-[10px] font-black text-blue-500 uppercase tracking-widest">System Authenticated</span>
           </div>
@@ -249,7 +239,7 @@ const LegalPage: React.FC = () => {
                 </p>
                 <div className="pt-6">
                   <a 
-                    href="mailto:contact@infino.app" 
+                    href="mailto:abhinavbaliyan045@gmail.com" 
                     className="inline-flex items-center gap-3 px-8 py-4 bg-white text-black font-black uppercase tracking-widest rounded-2xl hover:bg-blue-500 hover:text-white transition-all transform hover:scale-105 active:scale-95 shadow-xl"
                   >
                     <MessageSquare className="w-5 h-5" />
