@@ -96,6 +96,10 @@ export const useRtcCall = () => {
     clearSpeakerScores,
     setCameraState,
     clearCameraState,
+    screenShareStream,
+    setScreenSharer,
+    setScreenShareStream,
+    setIsScreenSharing,
     resetCall
   } = useCallStore();
 
@@ -285,6 +289,63 @@ export const useRtcCall = () => {
       socket.emit('call:camera_state', { callId, isCameraOn });
     }
   }, [localStream, isCameraOff, setCameraOff, callId, socket, user?._id, setCameraState]);
+ 
+  const stopScreenShare = useCallback(() => {
+    if (screenShareStream) {
+      screenShareStream.getTracks().forEach(t => t.stop());
+      setScreenShareStream(null);
+    }
+    setIsScreenSharing(false);
+    if (callId) socket.emit('call:screen_share_stop', { callId });
+
+    // Restore camera if it was on
+    if (localStream && !isCameraOff) {
+      const videoTrack = localStream.getVideoTracks()[0];
+      if (videoTrack) {
+        peersRef.current.forEach(pc => {
+          const sender = pc.getSenders().find(s => s.track?.kind === 'video');
+          if (sender) sender.replaceTrack(videoTrack);
+        });
+      }
+    } else {
+      // If camera was off, remove the video track from peers
+      peersRef.current.forEach(pc => {
+        const sender = pc.getSenders().find(s => s.track?.kind === 'video');
+        if (sender) {
+           // We can't easily "remove" without renegotiation, but we can disable
+           sender.track?.stop();
+           pc.removeTrack(sender);
+        }
+      });
+    }
+  }, [screenShareStream, callId, socket, localStream, isCameraOff, setScreenShareStream, setIsScreenSharing]);
+
+  const startScreenShare = useCallback(async () => {
+    if (stage !== 'active' || !callId) return;
+    try {
+      const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+      setScreenShareStream(stream);
+      setIsScreenSharing(true);
+      socket.emit('call:screen_share_start', { callId });
+
+      const screenTrack = stream.getVideoTracks()[0];
+      
+      peersRef.current.forEach(pc => {
+        const sender = pc.getSenders().find(s => s.track?.kind === 'video');
+        if (sender) {
+          sender.replaceTrack(screenTrack);
+        } else {
+          pc.addTrack(screenTrack, stream);
+        }
+      });
+
+      screenTrack.onended = () => {
+        stopScreenShare();
+      };
+    } catch (err) {
+      addToast({ type: 'error', title: 'Screen share failed', message: 'Permission denied or error occurred.' });
+    }
+  }, [callId, stage, socket, stopScreenShare, addToast, setScreenShareStream, setIsScreenSharing]);
 
   useEffect(() => {
     if (stage !== 'active') {
@@ -509,6 +570,17 @@ export const useRtcCall = () => {
       });
     };
 
+    const onScreenShareStarted = (payload: any) => {
+      setScreenSharer(payload.userId);
+      addToast({ type: 'info', title: 'Screen sharing', message: `${payload.userName || 'Someone'} is sharing their screen.` });
+    };
+
+    const onScreenShareStopped = (payload: any) => {
+      if (useCallStore.getState().screenSharerId === payload.userId) {
+        setScreenSharer(null);
+      }
+    };
+
     socket.on('call:incoming', onCallIncoming);
     socket.on('call:started', onCallStarted);
     socket.on('call:joined', onCallJoined);
@@ -523,6 +595,8 @@ export const useRtcCall = () => {
     socket.on('webrtc:ice-candidate', onIceCandidate);
     socket.on('call:camera_state', onCameraState);
     socket.on('call:member_busy', onMemberBusy);
+    socket.on('call:screen_share_started', onScreenShareStarted);
+    socket.on('call:screen_share_stopped', onScreenShareStopped);
 
     return () => {
       socket.off('call:incoming', onCallIncoming);
@@ -539,6 +613,8 @@ export const useRtcCall = () => {
       socket.off('webrtc:ice-candidate', onIceCandidate);
       socket.off('call:camera_state', onCameraState);
       socket.off('call:member_busy', onMemberBusy);
+      socket.off('call:screen_share_started', onScreenShareStarted);
+      socket.off('call:screen_share_stopped', onScreenShareStopped);
     };
   }, [
     socket,
@@ -555,6 +631,7 @@ export const useRtcCall = () => {
     participants,
     joinOngoingCall,
     setOngoingForChat,
+    setScreenSharer,
     stage,
     chatId,
     callId
@@ -595,6 +672,10 @@ export const useRtcCall = () => {
     const onDecline = () => declineIncoming();
     const onToggleMute = () => toggleMute();
     const onToggleCamera = () => toggleCamera();
+    const onToggleScreenShare = () => {
+      if (useCallStore.getState().isScreenSharing) stopScreenShare();
+      else startScreenShare();
+    };
     const onEnd = () => {
       if (useCallStore.getState().stage === 'active') leaveCall();
       else endCall();
@@ -606,6 +687,7 @@ export const useRtcCall = () => {
     window.addEventListener('infino:decline-call', onDecline);
     window.addEventListener('infino:toggle-mute', onToggleMute);
     window.addEventListener('infino:toggle-camera', onToggleCamera);
+    window.addEventListener('infino:toggle-screen-share', onToggleScreenShare);
     window.addEventListener('infino:end-call', onEnd);
 
     return () => {
@@ -615,6 +697,7 @@ export const useRtcCall = () => {
       window.removeEventListener('infino:decline-call', onDecline);
       window.removeEventListener('infino:toggle-mute', onToggleMute);
       window.removeEventListener('infino:toggle-camera', onToggleCamera);
+      window.removeEventListener('infino:toggle-screen-share', onToggleScreenShare);
       window.removeEventListener('infino:end-call', onEnd);
     };
   }, [startCall, joinOngoingCall, acceptIncoming, declineIncoming, toggleMute, toggleCamera, leaveCall, endCall]);
@@ -639,6 +722,8 @@ export const useRtcCall = () => {
     leaveCall,
     toggleMute,
     toggleCamera,
+    startScreenShare,
+    stopScreenShare,
     setMinimized,
     joinOngoingCall
   };

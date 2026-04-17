@@ -43,6 +43,7 @@ type ActiveCall = {
   createdAt: number;
   expiresAt: number;
   ended: boolean;
+  screenSharerId?: string | null;
 };
 
 const activeCalls = new Map<string, ActiveCall>();
@@ -1040,6 +1041,37 @@ export const initSocket = (server: HttpServer) => {
         userId: currentUserId,
         isCameraOn: !!payload?.isCameraOn
       });
+    });
+
+    socket.on('call:screen_share_start', (payload: { callId: string }) => {
+      if (!currentUserId) return;
+      const callId = String(payload?.callId || '');
+      const call = activeCalls.get(callId);
+      if (!call || call.ended) return;
+      if (call.screenSharerId && call.screenSharerId !== currentUserId) {
+        socket.emit('call:error', { message: 'Someone else is already sharing their screen.' });
+        return;
+      }
+      call.screenSharerId = currentUserId;
+      io.to(`call:${callId}`).emit('call:screen_share_started', {
+        callId,
+        userId: currentUserId,
+        userName: currentUserName || 'User'
+      });
+    });
+
+    socket.on('call:screen_share_stop', (payload: { callId: string }) => {
+      if (!currentUserId) return;
+      const callId = String(payload?.callId || '');
+      const call = activeCalls.get(callId);
+      if (!call || call.ended) return;
+      if (call.screenSharerId === currentUserId) {
+        call.screenSharerId = null;
+        io.to(`call:${callId}`).emit('call:screen_share_stopped', {
+          callId,
+          userId: currentUserId
+        });
+      }
     });
 
     // ─── FIX #14: Disconnect — full cleanup ─────────────────

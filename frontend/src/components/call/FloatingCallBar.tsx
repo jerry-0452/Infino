@@ -1,4 +1,4 @@
-import { Mic, MicOff, PhoneOff, Video, VideoOff, Minimize2, Maximize2 } from 'lucide-react';
+import { Mic, MicOff, PhoneOff, Video, VideoOff, Minimize2, Maximize2, MonitorUp, MonitorOff } from 'lucide-react';
 import { useAuthStore } from '../../store/authStore';
 import { useChatStore } from '../../store/chatStore';
 import { useMemo, useState, useRef, useEffect } from 'react';
@@ -43,7 +43,6 @@ const memberAvatar = (chat: any, userId: string, fallbackName?: string) => {
 };
 
 export const FloatingCallBar = () => {
-  const mainVideoRef = useRef<HTMLVideoElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const { user } = useAuthStore();
   const { chats } = useChatStore();
@@ -60,7 +59,9 @@ export const FloatingCallBar = () => {
     isMuted,
     isCameraOff,
     minimized,
-    setMinimized
+    setMinimized,
+    isScreenSharing,
+    screenSharerId
   } = useCallStore();
 
   const [pos, setPos] = useState({ x: 90, y: 20 }); // bottom-4 left-24 approx
@@ -184,8 +185,10 @@ export const FloatingCallBar = () => {
         )}
       >
         <div className={cn(
-          "rounded-[28px] border border-white/20 bg-slate-900/80 backdrop-blur-3xl shadow-[0_32px_64px_rgba(0,0,0,0.5)] text-white overflow-hidden ring-1 ring-white/10",
-          isMaximized ? "w-[min(92vw,1100px)] h-[min(85vh,720px)] flex flex-col" : "w-max"
+          "rounded-[28px] border border-white/20 bg-slate-900/80 backdrop-blur-3xl shadow-[0_32px_64px_rgba(0,0,0,0.5)] text-white overflow-hidden ring-1 ring-white/10 transition-all duration-500 ease-in-out",
+          (mode === 'audio' && !screenSharerId) 
+            ? "w-[400px] h-auto flex flex-col" // Compact for voice ONLY IF NO SCREEN SHARE
+            : (isMaximized ? "w-[min(92vw,1100px)] h-[min(85vh,720px)] flex flex-col" : "w-max")
         )}>
           <div className="px-4 py-3 flex items-center gap-3 min-w-[320px]">
             <button
@@ -222,19 +225,40 @@ export const FloatingCallBar = () => {
                     <>
                       <button
                         onClick={() => window.dispatchEvent(new CustomEvent('infino:toggle-camera'))}
-                        className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center"
+                        className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center transition-all"
                         title={isCameraOff ? 'Camera on' : 'Camera off'}
                       >
                         {isCameraOff ? <VideoOff className="w-4 h-4" /> : <Video className="w-4 h-4" />}
                       </button>
-                      <button
-                        onClick={() => setIsMaximized((prev) => !prev)}
-                        className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center"
-                        title={isMaximized ? 'Minimize call view' : 'Maximize call view'}
-                      >
-                        {isMaximized ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
-                      </button>
                     </>
+                  )}
+                  {stage === 'active' && (
+                    <button
+                      onClick={() => window.dispatchEvent(new CustomEvent('infino:toggle-screen-share'))}
+                      className={cn(
+                        "w-10 h-10 rounded-full flex items-center justify-center transition-all",
+                        isScreenSharing ? "bg-blue-500 text-white shadow-lg shadow-blue-500/40" : "bg-white/10 hover:bg-white/20 text-white"
+                      )}
+                      title={isScreenSharing ? 'Stop sharing' : 'Share Screen'}
+                      disabled={!!screenSharerId && !isScreenSharing}
+                    >
+                      {isScreenSharing ? <MonitorOff className="w-4 h-4" /> : (
+                        <div className="w-5 h-5 flex flex-col items-center justify-center border-2 border-current rounded-md p-0.5">
+                          <div className="w-0 h-0 border-l-[4px] border-r-[4px] border-b-[5px] border-l-transparent border-r-transparent border-b-current" />
+                          <div className="w-[2px] h-[4px] bg-current" />
+                        </div>
+                      )}
+                    </button>
+                  )}
+                  {/* Maximize button only for video or screen share */}
+                  {(mode === 'video' || !!screenSharerId) && (
+                    <button
+                      onClick={() => setIsMaximized((prev) => !prev)}
+                      className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center transition-all"
+                      title={isMaximized ? 'Minimize' : 'Maximize'}
+                    >
+                      {isMaximized ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+                    </button>
                   )}
                 </>
               )}
@@ -250,9 +274,9 @@ export const FloatingCallBar = () => {
 
           {!minimized && (stage === 'active' || stage === 'outgoing') && (
             <div className={cn("px-4 pb-4 flex-1 flex flex-col min-h-0", isMaximized && "px-6 pb-6")}>
-              {mode === 'audio' ? (
-                /* ─── VOICE CALL SPECIALIZED UI ─── */
-                <div className="flex-1 rounded-2xl bg-slate-900/40 border border-white/5 flex flex-col items-center justify-center p-12 relative overflow-hidden">
+              {mode === 'audio' && !screenSharerId ? (
+                /* ─── VOICE CALL SPECIALIZED UI (COMPACT) ─── */
+                <div className="flex-1 rounded-2xl bg-slate-900/40 border border-white/5 flex flex-col items-center justify-center p-8 relative overflow-hidden min-h-[300px]">
                   <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,_var(--tw-gradient-stops))] from-blue-500/5 via-transparent to-transparent" />
                   
                   <div className="relative mb-8">
@@ -260,7 +284,7 @@ export const FloatingCallBar = () => {
                     <div className="absolute inset-0 rounded-full bg-blue-500/20 animate-ping [animation-duration:3s]" />
                     <div className="absolute inset-0 rounded-full bg-blue-500/10 animate-ping [animation-duration:2s] [animation-delay:0.5s]" />
                     
-                    <div className="relative w-40 h-40 rounded-full p-1 bg-gradient-to-br from-blue-500 to-indigo-600 shadow-[0_0_50px_rgba(37,99,235,0.3)]">
+                    <div className="relative w-32 h-32 rounded-full p-1 bg-gradient-to-br from-blue-500 to-indigo-600 shadow-[0_0_50px_rgba(37,99,235,0.3)]">
                        <img 
                         src={memberAvatar(activeChat, primaryRemoteId || '', title)} 
                         alt="" 
@@ -270,10 +294,10 @@ export const FloatingCallBar = () => {
                   </div>
 
                   <div className="text-center z-10">
-                    <h3 className="text-3xl font-black text-white tracking-tight leading-none mb-3">{title}</h3>
-                    <div className="flex items-center justify-center gap-3">
-                      <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                      <p className="text-[10px] font-black text-emerald-500 uppercase tracking-[0.3em]">
+                    <h3 className="text-2xl font-black text-white tracking-tight leading-none mb-2">{title}</h3>
+                    <div className="flex items-center justify-center gap-2">
+                      <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                      <p className="text-[9px] font-black text-emerald-500 uppercase tracking-[0.2em]">
                         {stage === 'outgoing' ? 'Awaiting Audio Link' : 'Secure Voice Channel Active'}
                       </p>
                     </div>
@@ -297,38 +321,57 @@ export const FloatingCallBar = () => {
               ) : (
                 /* ─── VIDEO CALL UI ─── */
                 <div className="relative flex-1 aspect-video rounded-2xl bg-black/60 overflow-hidden border border-white/10 shadow-2xl">
-                  {/* ─── MAIN VIEW (First Remote Participant) ─── */}
-                  {sortedRemoteStreams.length > 0 ? (
+                  {/* ─── MAIN VIEW (Screen Share or Participant) ─── */}
+                  {screenSharerId || sortedRemoteStreams.length > 0 ? (
                     (() => {
-                      const [mainRemoteUserId, mainRemoteStream] = sortedRemoteStreams[0];
-                      const mainCameraOn = cameraStateByUser[mainRemoteUserId] !== false;
-                      const activeStream = swapped ? localStream : mainRemoteStream;
-                      const activeCameraOn = swapped ? !isCameraOff : mainCameraOn;
+                      const sharerUserId = screenSharerId;
+                      const [mainRemoteUserId, mainRemoteStream] = sortedRemoteStreams[0] || [null, null];
+                      
+                      // If someone is sharing screen, that's the main view
+                      const activeStream = sharerUserId === String(user?._id || 'local') 
+                        ? (useCallStore.getState().screenShareStream)
+                        : (sharerUserId ? remoteStreams[sharerUserId] : (swapped ? localStream : mainRemoteStream));
 
-                      if (!activeCameraOn) {
+                      const isSelfSharing = sharerUserId === String(user?._id || 'local');
+                      const showAvatar = !activeStream && !isSelfSharing;
+
+                      if (showAvatar) {
+                        const avatarUid = swapped ? String(user?._id || 'local') : (sharerUserId || mainRemoteUserId);
                         return (
                           <div className="w-full h-full flex items-center justify-center bg-slate-900">
                             <div className="flex flex-col items-center gap-4">
                               <div className="relative">
                                 <div className="absolute inset-0 bg-blue-500/20 blur-2xl rounded-full animate-pulse" />
-                                <img src={memberAvatar(activeChat, swapped ? String(user?._id || 'local') : mainRemoteUserId, title)} alt="" className="w-28 h-28 rounded-full border-2 border-white/10 shadow-2xl" />
+                                <img src={memberAvatar(activeChat, String(avatarUid || 'local'), title)} alt="" className="w-28 h-28 rounded-full border-2 border-white/10 shadow-2xl" />
                               </div>
-                              <p className="text-white/90 text-sm font-black tracking-tight uppercase">{swapped ? 'You' : memberDisplayName(activeChat, mainRemoteUserId)}</p>
+                              <p className="text-white/90 text-sm font-black tracking-tight uppercase">{avatarUid === String(user?._id || 'local') ? 'You' : memberDisplayName(activeChat, String(avatarUid))}</p>
                             </div>
                           </div>
                         );
                       }
                       return (
-                        <video
-                          autoPlay
-                          playsInline
-                          muted={swapped}
-                          ref={(el) => {
-                            if (el && activeStream && el.srcObject !== activeStream) el.srcObject = activeStream;
-                            if (!swapped) (mainVideoRef as any).current = el;
-                          }}
-                          className="w-full h-full object-cover"
-                        />
+                        <div className="w-full h-full relative group/main">
+                          <video
+                            key={sharerUserId ? `share-${sharerUserId}` : (swapped ? 'swapped-on' : 'swapped-off')}
+                            autoPlay
+                            playsInline
+                            muted={isSelfSharing || swapped}
+                            ref={(el) => {
+                              if (el && activeStream) {
+                                el.srcObject = activeStream;
+                              }
+                            }}
+                            className={cn("w-full h-full", sharerUserId ? "object-contain bg-slate-950" : "object-cover")}
+                          />
+                          {sharerUserId && (
+                            <div className="absolute top-4 left-4 bg-blue-600/60 backdrop-blur-md px-3 py-1 rounded-full border border-white/20 flex items-center gap-2">
+                              <MonitorUp className="w-3 h-3 text-white" />
+                              <span className="text-[10px] font-black uppercase text-white tracking-widest">
+                                {isSelfSharing ? 'Your Screen' : `${memberDisplayName(activeChat, sharerUserId)}'s Screen`}
+                              </span>
+                            </div>
+                          )}
+                        </div>
                       );
                     })()
                   ) : (
@@ -387,11 +430,12 @@ export const FloatingCallBar = () => {
 
                       return (
                         <video
+                          key={swapped ? 'pip-swapped-on' : 'pip-swapped-off'}
                           autoPlay
                           muted={!swapped}
                           playsInline
                           ref={(el) => {
-                            if (el && pipStream && el.srcObject !== pipStream) {
+                            if (el && pipStream) {
                               el.srcObject = pipStream;
                             }
                           }}

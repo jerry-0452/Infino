@@ -27,6 +27,9 @@ interface CallStoreState {
   ongoingByChat: Record<string, { callId: string; mode?: CallMode; active: boolean; initiatorId?: string }>;
   speakerScores: Record<string, number>;
   cameraStateByUser: Record<string, boolean>;
+  screenSharerId: string | null;
+  screenShareStream: MediaStream | null;
+  isScreenSharing: boolean;
   setIncoming: (incoming: IncomingCall | null) => void;
   startOutgoing: (payload: { callId: string; chatId: string; mode: CallMode; participants?: string[] }) => void;
   activateCall: (payload: { callId: string; chatId: string; mode: CallMode; participants?: string[] }) => void;
@@ -42,6 +45,9 @@ interface CallStoreState {
   clearSpeakerScores: () => void;
   setCameraState: (userId: string, isCameraOn: boolean) => void;
   clearCameraState: () => void;
+  setScreenSharer: (userId: string | null) => void;
+  setScreenShareStream: (stream: MediaStream | null) => void;
+  setIsScreenSharing: (isSharing: boolean) => void;
   resetCall: () => void;
 }
 
@@ -59,7 +65,10 @@ const initialState = {
   minimized: false,
   ongoingByChat: {},
   speakerScores: {},
-  cameraStateByUser: {}
+  cameraStateByUser: {},
+  screenSharerId: null,
+  screenShareStream: null,
+  isScreenSharing: false
 };
 
 export const useCallStore = create<CallStoreState>((set, get) => ({
@@ -119,9 +128,13 @@ export const useCallStore = create<CallStoreState>((set, get) => ({
       }
     })),
   clearCameraState: () => set({ cameraStateByUser: {} }),
+  setScreenSharer: (userId) => set({ screenSharerId: userId }),
+  setScreenShareStream: (stream) => set({ screenShareStream: stream }),
+  setIsScreenSharing: (isScreenSharing) => set({ isScreenSharing }),
   resetCall: () => {
     const current = get();
     current.localStream?.getTracks().forEach((track) => track.stop());
+    current.screenShareStream?.getTracks().forEach((track) => track.stop());
     Object.values(current.remoteStreams).forEach((stream) => {
       stream.getTracks().forEach((track) => track.stop());
     });
@@ -129,7 +142,10 @@ export const useCallStore = create<CallStoreState>((set, get) => ({
       ...initialState,
       ongoingByChat: current.ongoingByChat,
       speakerScores: {},
-      cameraStateByUser: {}
+      cameraStateByUser: {},
+      screenSharerId: null,
+      screenShareStream: null,
+      isScreenSharing: false
     });
   }
 }));
