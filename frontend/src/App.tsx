@@ -22,6 +22,7 @@ const AssignedToMePage = lazy(() => import('./pages/AssignedToMePage'));
 const SprintsPage = lazy(() => import('./pages/SprintsPage'));
 const SprintPlanningPage = lazy(() => import('./pages/SprintPlanningPage'));
 const ChatPage = lazy(() => import('./pages/ChatPage'));
+const LegalPage = lazy(() => import('./pages/LegalPage'));
 
 /**
  * Simple auth guard — non-logged-in users always go to /login.
@@ -77,6 +78,7 @@ const AppRoutes = () => (
       <Route path="/sprints/edit/:id" element={<AuthGuard><SprintPlanningPage /></AuthGuard>} />
       <Route path="/chats" element={<AuthGuard><ChatPage /></AuthGuard>} />
       <Route path="/chats/:id" element={<AuthGuard><ChatPage /></AuthGuard>} />
+      <Route path="/legal" element={<LegalPage />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   </Suspense>

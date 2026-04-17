@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { LoginForm } from '../modules/auth/LoginForm';
 import { SignupForm } from '../modules/auth/SignupForm';
 import { ForgotPasswordForm } from '../modules/auth/ForgotPasswordForm';
@@ -31,7 +32,7 @@ export default function AuthPage() {
          </div>
 
          <div className="relative z-10 flex items-center gap-4 text-sm text-blue-200/60 font-medium">
-            <span>© {new Date().getFullYear()} Infino Inc.</span>
+            <span>© {new Date().getFullYear()} Infino. Created by Abhinav Baliyan.</span>
             <span className="w-1.5 h-1.5 rounded-full bg-blue-300/40" />
             <span>All rights reserved.</span>
          </div>
@@ -61,8 +62,15 @@ export default function AuthPage() {
             </div>
 
             <div className="mt-8 text-center text-sm text-slate-500">
-              {view === 'forgot' && (
+              {view === 'forgot' ? (
                 <p>Remembered your password? <button onClick={() => setView('login')} className="text-blue-600 hover:text-blue-800 font-semibold transition-colors">Sign in</button></p>
+              ) : (
+                <p>
+                  By joining, you agree to our{' '}
+                  <Link to="/legal" className="text-slate-900 font-bold hover:text-blue-600 transition-colors">Privacy Policy</Link>
+                  {' '}and{' '}
+                  <Link to="/legal" className="text-slate-900 font-bold hover:text-blue-600 transition-colors">Terms</Link>.
+                </p>
               )}
             </div>
          </div>
