@@ -180,10 +180,20 @@ export const SignupForm = ({ onLogin }: { onLogin: () => void }) => {
           )}
         </button>
 
-        <div className="text-center pt-1">
+        <div className="text-center pt-1 space-y-3">
            <p className="text-xs text-slate-500 font-medium tracking-tight">
              Already have an account? <button type="button" onClick={onLogin} className="text-blue-600 hover:text-blue-800 font-bold transition-colors">Sign in</button>
            </p>
+           <div className="flex justify-center">
+             <a 
+               href="/legal" 
+               target="_blank" 
+               rel="noopener noreferrer"
+               className="text-[10px] text-slate-500 hover:text-blue-600 transition-colors font-medium"
+             >
+               Privacy Policy
+             </a>
+           </div>
         </div>
       </div>
     </form>

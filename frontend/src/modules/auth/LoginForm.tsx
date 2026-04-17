@@ -120,10 +120,20 @@ export const LoginForm = ({ onForgot, onSignup }: { onForgot: () => void; onSign
           )}
         </button>
 
-        <div className="text-center pt-2">
+        <div className="text-center pt-2 space-y-3">
            <p className="text-sm text-slate-500 font-medium tracking-tight">
              Don't have an account? <button type="button" onClick={onSignup} className="text-blue-600 hover:text-blue-800 font-bold transition-colors">Sign up</button>
            </p>
+           <div className="flex justify-center">
+             <a 
+               href="/legal" 
+               target="_blank" 
+               rel="noopener noreferrer"
+               className="text-[11px] text-slate-500 hover:text-blue-600 transition-colors font-medium"
+             >
+               Privacy Policy
+             </a>
+           </div>
         </div>
       </div>
     </form>
