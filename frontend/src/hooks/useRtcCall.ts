@@ -500,6 +500,14 @@ export const useRtcCall = () => {
       if (!targetUserId) return;
       setCameraState(targetUserId, !!payload.isCameraOn);
     };
+    
+    const onMemberBusy = (payload: any) => {
+      addToast({
+        type: 'warning',
+        title: 'User Busy',
+        message: `${payload.userName || 'Member'} is already on another call.`
+      });
+    };
 
     socket.on('call:incoming', onCallIncoming);
     socket.on('call:started', onCallStarted);
@@ -514,6 +522,7 @@ export const useRtcCall = () => {
     socket.on('webrtc:answer', onAnswer);
     socket.on('webrtc:ice-candidate', onIceCandidate);
     socket.on('call:camera_state', onCameraState);
+    socket.on('call:member_busy', onMemberBusy);
 
     return () => {
       socket.off('call:incoming', onCallIncoming);
@@ -529,6 +538,7 @@ export const useRtcCall = () => {
       socket.off('webrtc:answer', onAnswer);
       socket.off('webrtc:ice-candidate', onIceCandidate);
       socket.off('call:camera_state', onCameraState);
+      socket.off('call:member_busy', onMemberBusy);
     };
   }, [
     socket,
