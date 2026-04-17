@@ -186,7 +186,7 @@ export const SignupForm = ({ onLogin }: { onLogin: () => void }) => {
            </p>
            <div className="flex justify-center">
              <a 
-               href="/legal" 
+               href="/#/legal" 
                target="_blank" 
                rel="noopener noreferrer"
                className="text-[10px] text-slate-500 hover:text-blue-600 transition-colors font-medium"

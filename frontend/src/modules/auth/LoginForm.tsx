@@ -126,7 +126,7 @@ export const LoginForm = ({ onForgot, onSignup }: { onForgot: () => void; onSign
            </p>
            <div className="flex justify-center">
              <a 
-               href="/legal" 
+               href="/#/legal" 
                target="_blank" 
                rel="noopener noreferrer"
                className="text-[11px] text-slate-500 hover:text-blue-600 transition-colors font-medium"
