@@ -31,10 +31,16 @@ export default function AuthPage() {
             </p>
          </div>
 
-         <div className="relative z-10 flex items-center gap-4 text-sm text-blue-200/60 font-medium">
+         <div className="relative z-10 flex flex-wrap items-center gap-x-4 gap-y-2 text-[11px] text-blue-200/50 font-bold uppercase tracking-widest">
             <span>© {new Date().getFullYear()} Infino. Created by Abhinav Baliyan.</span>
-            <span className="w-1.5 h-1.5 rounded-full bg-blue-300/40" />
+            <span className="w-1.5 h-1.5 rounded-full bg-blue-300/30" />
             <span>All rights reserved.</span>
+            <Link 
+              to="/legal" 
+              className="ml-auto px-4 py-1.5 rounded-full bg-white text-[#005bc4] text-[10px] font-black hover:bg-blue-50 transition-all shadow-lg shadow-black/10"
+            >
+              Privacy Policy
+            </Link>
          </div>
       </div>
 
@@ -66,10 +72,7 @@ export default function AuthPage() {
                 <p>Remembered your password? <button onClick={() => setView('login')} className="text-blue-600 hover:text-blue-800 font-semibold transition-colors">Sign in</button></p>
               ) : (
                 <p>
-                  By joining, you agree to our{' '}
-                  <Link to="/legal" className="text-slate-900 font-bold hover:text-blue-600 transition-colors">Privacy Policy</Link>
-                  {' '}and{' '}
-                  <Link to="/legal" className="text-slate-900 font-bold hover:text-blue-600 transition-colors">Terms</Link>.
+                  Secure environment protected by 256-bit encryption.
                 </p>
               )}
             </div>

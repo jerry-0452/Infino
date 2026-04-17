@@ -71,5 +71,5 @@ export const validatePasswordStrength = (password: string): void => {
 
 export const checkEmailUnique = async (email: string): Promise<void> => {
   const existing = await User.findOne({ email });
-  if (existing) throw new CustomError('Email already registered', HTTP_STATUS.BAD_REQUEST);
+  if (existing) throw new CustomError('This email address is already associated with an Infino account. Please log in or use a different email.', HTTP_STATUS.BAD_REQUEST);
 };

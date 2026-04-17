@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { Sidebar } from '../modules/dashboard/Sidebar';
 import { Navbar } from '../modules/dashboard/Navbar';
 import { useAuthStore } from '../store/authStore';
@@ -193,11 +194,21 @@ export default function SettingsPage() {
               <div className="pt-4 mt-4 border-t border-main">
                 <button 
                   onClick={logout}
-                  className="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-red-500 hover:bg-red-500/10 transition-all text-sm"
+                  className="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-red-500 hover:bg-red-500/10 transition-all text-sm mb-2"
                 >
                   <LogOut className="w-4 h-4" />
                   Log Out
                 </button>
+
+                <div className="px-4 py-2">
+                  <Link 
+                    to="/legal" 
+                    className="flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-muted hover:text-accent transition-colors"
+                  >
+                    <Shield className="w-3 h-3" />
+                    Privacy & Terms
+                  </Link>
+                </div>
               </div>
             </div>
 

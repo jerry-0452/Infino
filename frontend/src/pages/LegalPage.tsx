@@ -7,16 +7,15 @@ import {
   Cpu, 
   AlertTriangle, 
   Copyright, 
+  Globe, 
+  Database,
   ShieldCheck,
-  FileText,
   Server,
   EyeOff,
   Scale,
   MessageSquare,
   LifeBuoy,
   Cookie,
-  Globe,
-  Database,
   UserCheck,
   Zap
 } from 'lucide-react';
@@ -26,12 +25,14 @@ const LegalPage: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-[#050507] text-gray-300 font-inter selection:bg-blue-500/30">
+      {/* Dynamic Background Elements */}
       <div className="fixed inset-0 overflow-hidden pointer-events-none">
         <div className="absolute top-[-10%] right-[-10%] w-[500px] h-[500px] bg-blue-600/5 blur-[120px] rounded-full" />
         <div className="absolute bottom-[-10%] left-[-10%] w-[400px] h-[400px] bg-indigo-600/5 blur-[100px] rounded-full" />
       </div>
 
-      <div className="relative z-10 max-w-5xl mx-auto px-6 py-16 lg:py-24">
+      <div className="relative z-10 max-w-4xl mx-auto px-6 py-16 lg:py-24">
+        {/* Navigation Header */}
         <div className="flex items-center justify-between mb-16">
           <button 
             onClick={() => navigate(-1)}
@@ -46,39 +47,22 @@ const LegalPage: React.FC = () => {
           </div>
         </div>
 
+        {/* Hero Section */}
         <div className="text-center mb-24">
           <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-blue-500/5 border border-blue-500/10 text-blue-500 text-[10px] font-black uppercase tracking-[0.2em] mb-8">
             <Zap className="w-3 h-3" />
-            Trust & Transparency Report
+            Infino Protocol
           </div>
-          <h1 className="text-6xl md:text-7xl font-black text-white tracking-tighter mb-6 leading-none">
+          <h1 className="text-6xl md:text-7xl font-black text-white tracking-tighter mb-6 leading-none text-center">
             Privacy <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-500 to-indigo-400">Policy.</span>
           </h1>
           <p className="text-gray-500 text-lg max-w-2xl mx-auto font-medium leading-relaxed">
-            Everything you need to know about how Infino handles your workspace data, security protocols, and terms of service.
+            Everything you need to know about how Infino handles your workspace data and security protocols.
           </p>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-12">
-          <div className="lg:col-span-3">
-             <div className="sticky top-12 space-y-2">
-                {[
-                  { icon: FileText, label: 'Overview' },
-                  { icon: Lock, label: 'Encryption' },
-                  { icon: Database, label: 'Data Storage' },
-                  { icon: Cpu, label: 'AI Policies' },
-                  { icon: Scale, label: 'Legal Terms' },
-                  { icon: LifeBuoy, label: 'Support' }
-                ].map((item, i) => (
-                  <div key={i} className="flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-white/5 transition-colors cursor-pointer group">
-                    <item.icon className="w-4 h-4 text-gray-600 group-hover:text-blue-500 transition-colors" />
-                    <span className="text-xs font-bold text-gray-500 group-hover:text-white transition-colors uppercase tracking-widest">{item.label}</span>
-                  </div>
-                ))}
-             </div>
-          </div>
-
-          <div className="lg:col-span-9 space-y-20">
+        <div className="space-y-24">
+            {/* 01: Service Foundation */}
             <section id="overview" className="space-y-6">
                 <div className="flex items-center gap-4">
                   <div className="w-12 h-12 rounded-2xl bg-white/5 flex items-center justify-center border border-white/5">
@@ -96,6 +80,7 @@ const LegalPage: React.FC = () => {
                 </div>
             </section>
 
+            {/* 02: End-to-End Encryption */}
             <section id="encryption" className="p-8 md:p-12 rounded-[48px] bg-gradient-to-br from-blue-600/10 to-transparent border border-blue-500/20 relative overflow-hidden">
                 <div className="absolute top-0 right-0 p-12 opacity-5 pointer-events-none">
                   <Shield className="w-64 h-64 text-white" />
@@ -137,6 +122,7 @@ const LegalPage: React.FC = () => {
                 </div>
             </section>
 
+            {/* 03: Data Processing & Cookies */}
             <section id="data-storage" className="space-y-8">
                 <div className="flex items-center gap-4">
                   <div className="w-12 h-12 rounded-2xl bg-white/5 flex items-center justify-center border border-white/5 text-indigo-500">
@@ -148,7 +134,7 @@ const LegalPage: React.FC = () => {
                    <p className="leading-relaxed">
                       While your message content is encrypted, Infino stores essential metadata to enable core functionality. This includes:
                    </p>
-                   <div className="space-y-3">
+                   <div className="space-y-3 font-medium">
                       {[
                         { title: 'User Profiles', desc: 'UID, display name, and avatar URLs for identity.', icon: UserCheck },
                         { title: 'Workspace Mapping', desc: 'Organization structures, project permissions, and task statuses.', icon: Database },
@@ -174,7 +160,7 @@ const LegalPage: React.FC = () => {
                   <div className="w-12 h-12 rounded-2xl bg-white/5 flex items-center justify-center border border-white/5 text-pink-500">
                     <Cookie className="w-6 h-6" />
                   </div>
-                  <h2 className="text-3xl font-black text-white tracking-tight">02.5. External Sub-processors</h2>
+                  <h2 className="text-3xl font-black text-white tracking-tight">03. External Sub-processors</h2>
                 </div>
                 <div className="prose prose-invert max-w-none text-gray-400">
                    <p>
@@ -197,12 +183,13 @@ const LegalPage: React.FC = () => {
                 </div>
             </section>
 
+            {/* 04: AI Terms */}
             <section id="ai-policies" className="space-y-8">
                 <div className="flex items-center gap-4">
                   <div className="w-12 h-12 rounded-2xl bg-indigo-500/10 flex items-center justify-center border border-indigo-500/10 text-indigo-500">
                     <Cpu className="w-6 h-6" />
                   </div>
-                  <h2 className="text-3xl font-black text-white tracking-tight">03. AI & Automation Terms</h2>
+                  <h2 className="text-3xl font-black text-white tracking-tight">04. AI & Automation</h2>
                 </div>
                 <div className="p-8 rounded-[40px] bg-indigo-600/5 border border-indigo-500/10 space-y-6">
                    <p className="text-gray-400">
@@ -211,25 +198,26 @@ const LegalPage: React.FC = () => {
                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                       <div className="space-y-2">
                         <div className="text-xs font-black text-indigo-500 uppercase tracking-widest">Rate Limitation</div>
-                        <p className="text-sm leading-relaxed">Accounts are strictly limited to <span className="text-white font-bold">10 AI-assisted operations every 24 hours</span>. This limit ensures system equilibrium.</p>
+                        <p className="text-sm font-medium leading-relaxed">Accounts are strictly limited to <span className="text-white font-bold">10 AI-assisted operations every 24 hours</span>. This limit ensures system equilibrium.</p>
                       </div>
                       <div className="space-y-2">
                         <div className="text-xs font-black text-indigo-500 uppercase tracking-widest">Accuracy Disclaimer</div>
-                        <p className="text-sm leading-relaxed">AI-generated ticket descriptions or summaries are <span className="text-white font-bold">Heuristic in nature</span> and may contain inaccuracies. Final verification is the user's responsibility.</p>
+                        <p className="text-sm font-medium leading-relaxed">AI-generated ticket descriptions or summaries are <span className="text-white font-bold">Heuristic in nature</span>. Final verification is the user's responsibility.</p>
                       </div>
                    </div>
                 </div>
             </section>
 
+            {/* 05: Legal Protections */}
             <section id="legal-terms" className="space-y-8">
                  <div className="flex items-center gap-4">
                   <div className="w-12 h-12 rounded-2xl bg-amber-500/10 flex items-center justify-center border border-amber-500/10 text-amber-500">
                     <AlertTriangle className="w-6 h-6" />
                   </div>
-                  <h2 className="text-3xl font-black text-white tracking-tight">04. Legal Protections</h2>
+                  <h2 className="text-3xl font-black text-white tracking-tight">05. Liability Waiver</h2>
                 </div>
                 <div className="space-y-6 text-gray-400">
-                  <p>
+                  <p className="text-lg">
                     Infino is a software product owned and maintained by <span className="text-white">Abhinav Baliyan</span>. We provide this service on an "at-your-own-risk" basis.
                   </p>
                   <div className="p-8 bg-black border border-red-500/10 rounded-3xl space-y-4 shadow-2xl shadow-red-500/5">
@@ -237,7 +225,7 @@ const LegalPage: React.FC = () => {
                        <Scale className="w-4 h-4 text-red-500" />
                        Limitation of Liability
                      </h4>
-                     <p className="text-sm leading-relaxed text-gray-500">
+                     <p className="text-sm leading-relaxed text-gray-500 uppercase">
                         UNDER NO CIRCUMSTANCES SHALL INFINO OR ITS DEVELOPERS BE LIABLE FOR ANY CONSEQUENTIAL, INDIRECT, SPECIAL, OR PUNITIVE DAMAGES, INCLUDING BUT NOT LIMITED TO DATA BREACHES, SERVICE INTERRUPTIONS, OR FINANCIAL LOSSES ARISING FROM THE USE OF THE PLATFORM. YOU AGREE TO INDEMNIFY INFINO AGAINST ANY CLAIMS ARISING FROM MALICIOUS USE OF THE SERVICE.
                      </p>
                   </div>
@@ -250,27 +238,28 @@ const LegalPage: React.FC = () => {
                 </div>
             </section>
 
+            {/* 06: Support Contact */}
             <section id="support" className="p-12 rounded-[48px] bg-white/[0.02] border border-white/5 text-center space-y-6">
                 <div className="w-16 h-16 bg-blue-600/10 rounded-3xl flex items-center justify-center mx-auto mb-4">
                   <LifeBuoy className="w-8 h-8 text-blue-500" />
                 </div>
                 <h2 className="text-3xl font-black text-white mb-2 tracking-tight">Still have questions?</h2>
                 <p className="text-gray-500 max-w-lg mx-auto leading-relaxed">
-                  For inquiries regarding data deletion requests, business licensing, or security vulnerability reports, please contact our administrative team directly.
+                  For inquiries regarding data deletion requests or security reports, please contact our administrative team directly.
                 </p>
                 <div className="pt-6">
                   <a 
                     href="mailto:contact@infino.app" 
-                    className="inline-flex items-center gap-3 px-8 py-4 bg-white text-black font-black uppercase tracking-widest rounded-2xl hover:bg-blue-500 hover:text-white transition-all transform hover:scale-105 active:scale-95"
+                    className="inline-flex items-center gap-3 px-8 py-4 bg-white text-black font-black uppercase tracking-widest rounded-2xl hover:bg-blue-500 hover:text-white transition-all transform hover:scale-105 active:scale-95 shadow-xl"
                   >
                     <MessageSquare className="w-5 h-5" />
                     Connect with Abhinav
                   </a>
                 </div>
             </section>
-          </div>
         </div>
 
+        {/* Global Footer */}
         <div className="mt-32 pt-16 border-t border-white/5 text-center">
            <div className="flex flex-wrap justify-center gap-4 md:gap-10 mb-12 opacity-40 hover:opacity-100 transition-opacity">
               <div className="flex items-center gap-2">
