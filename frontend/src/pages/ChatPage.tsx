@@ -186,6 +186,8 @@ export default function ChatPage() {
     if (selectedChat?._id) {
       setIsSwitching(true);
       const timer = setTimeout(() => setIsSwitching(false), 450);
+      // Double tap read emission on chat select
+      getSocket().emit('chat:read', { chatId: selectedChat._id, userId: user?._id });
       return () => clearTimeout(timer);
     }
   }, [selectedChat?._id]);

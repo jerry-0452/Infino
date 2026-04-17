@@ -584,6 +584,7 @@ export const useChat = (chatId?: string) => {
                   lastMessageAt: uc.lastMessageAt,
                   lastMessageSenderId: uc.lastMessageSenderId,
                   lastMessageReadBy: uc.lastMessageReadBy,
+                  unreadCount: uc.unreadCount ?? 0,
                   _previewDecrypted: uc._previewDecrypted || existing._previewDecrypted,
                   updatedAt: uc.updatedAt,
                 });
@@ -603,6 +604,7 @@ export const useChat = (chatId?: string) => {
                   admin: sc.admin || existing.admin,
                   name: sc.name || existing.name,
                   avatar: sc.avatar || existing.avatar,
+                  unreadCount: sc.unreadCount ?? 0,
                 });
               }
             });
@@ -1754,16 +1756,16 @@ export const useChat = (chatId?: string) => {
     };
 
     const handleUnreadReset = (data: any) => {
+      if (!data?.chatId) return;
       // Clear unreadCount for the reader in real-time
-      setChats(prev => prev.map(c => 
-        String(c._id) === String(data.chatId) ? { ...c, unreadCount: 0 } : c
-      ));
-      
-      // Update IndexedDB as well
-      setTimeout(async () => {
-        const currentChats = useChatStore.getState().chats;
-        await chatDb.saveChats(currentChats, ownerId);
-      }, 0);
+      setChats(prev => {
+        const next = prev.map(c => 
+          String(c._id) === String(data.chatId) ? { ...c, unreadCount: 0 } : c
+        );
+        // Persist instantly to prevent stale loads on refresh
+        chatDb.saveChats(next, ownerId);
+        return next;
+      });
     };
 
     const handleUserStatus = (data: any) => {
