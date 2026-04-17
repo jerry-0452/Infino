@@ -20,6 +20,7 @@ import {
 import { useAuthStore } from '../../store/authStore';
 import api from '../../services/api';
 import { ConfirmationModal } from '../../components/common/ConfirmationModal';
+import { usePermissions } from '../../hooks/usePermissions';
 
 // Simple cn utility to replace missing module
 const cn = (...classes: (string | boolean | undefined)[]) => classes.filter(Boolean).join(' ');
@@ -33,6 +34,7 @@ interface ProjectTeamsModalProps {
 
 export const ProjectTeamsModal = ({ isOpen, onClose, projectId, projectName }: ProjectTeamsModalProps) => {
   const { user: currentUser } = useAuthStore();
+  const { isAdmin } = usePermissions();
   const [members, setMembers] = useState<any[]>([]);
   const [allOrgMembers, setAllOrgMembers] = useState<any[]>([]);
   const [activeTab, setActiveTab] = useState<'MEMBERS' | 'ADD'>('MEMBERS');
@@ -211,15 +213,6 @@ export const ProjectTeamsModal = ({ isOpen, onClose, projectId, projectName }: P
                 >
                   Project Team
                 </button>
-                <button 
-                  onClick={() => setActiveTab('ADD')}
-                  className={cn(
-                    "px-6 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all",
-                    activeTab === 'ADD' ? "bg-blue-600 text-white shadow-lg" : "text-slate-400 hover:text-white"
-                  )}
-                >
-                  Onboard
-                </button>
              </div>
              <button onClick={onClose} className="w-10 h-10 rounded-xl bg-white/5 hover:bg-red-500/20 flex items-center justify-center text-slate-400 hover:text-red-500 transition-all border border-white/5">
                 <X className="w-5 h-5" />
@@ -311,7 +304,7 @@ export const ProjectTeamsModal = ({ isOpen, onClose, projectId, projectName }: P
              {activeTab === 'MEMBERS' && selectedMember ? (
                <div className="flex-1 flex flex-col overflow-hidden">
                   {/* User Profile Sub-Header */}
-                  <div className="p-10 border-b border-white/[0.03] flex items-center justify-between shrink-0">
+                   <div className="p-10 border-b border-white/[0.03] flex items-center justify-between shrink-0">
                      <div className="flex items-center gap-6">
                         <div className="w-20 h-20 rounded-[28px] bg-gradient-to-br from-blue-600/20 to-indigo-600/20 border border-blue-500/20 flex items-center justify-center text-blue-500 text-3xl font-black shadow-2xl">
                           {selectedMember.userId.firstName?.[0]}{selectedMember.userId.lastName?.[0]}
@@ -329,22 +322,34 @@ export const ProjectTeamsModal = ({ isOpen, onClose, projectId, projectName }: P
                      </div>
 
                      <div className="flex flex-col gap-2 min-w-[200px]">
-                        <button 
-                          onClick={() => handleAllowAll(selectedUserId!)}
-                          disabled={updatingId === `${selectedUserId!}-all`}
-                          className="w-full h-11 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-[10px] font-black uppercase tracking-[0.2em] transition-all flex items-center justify-center gap-3 shadow-[0_8px_32px_rgba(16,185,129,0.2)]"
-                        >
-                          <ShieldCheck className="w-4 h-4" />
-                          Full Authorization
-                        </button>
-                        {selectedUserId !== currentUser?._id && (
-                           <button 
-                            onClick={() => handleRemoveMemberClick(selectedUserId!)}
-                            className="w-full h-11 bg-white/5 hover:bg-red-500/10 border border-white/5 text-red-400 hover:text-red-500 rounded-xl text-[10px] font-black uppercase tracking-[0.2em] transition-all flex items-center justify-center gap-3"
-                           >
-                            <Trash2 className="w-4 h-4" />
-                            Revoke Security Token
-                           </button>
+                        {isAdmin && selectedUserId !== currentUser?._id && (
+                          <>
+                            <button 
+                              onClick={() => handleAllowAll(selectedUserId!)}
+                              disabled={updatingId === `${selectedUserId!}-all`}
+                              className="w-full h-11 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-[10px] font-black uppercase tracking-[0.2em] transition-all flex items-center justify-center gap-3 shadow-[0_8px_32px_rgba(16,185,129,0.2)]"
+                            >
+                              <ShieldCheck className="w-4 h-4" />
+                              Full Authorization
+                            </button>
+                            <button 
+                              onClick={() => handleRemoveMemberClick(selectedUserId!)}
+                              className="w-full h-11 bg-white/5 hover:bg-red-500/10 border border-white/5 text-red-400 hover:text-red-500 rounded-xl text-[10px] font-black uppercase tracking-[0.2em] transition-all flex items-center justify-center gap-3"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                              Revoke Security Token
+                            </button>
+                          </>
+                        )}
+                        {!isAdmin && (
+                          <div className="px-4 py-2 bg-slate-900/50 border border-white/5 rounded-xl text-center">
+                            <p className="text-[9px] font-black text-slate-500 uppercase tracking-[0.15em]">Read-Only Access</p>
+                          </div>
+                        )}
+                        {isAdmin && selectedUserId === currentUser?._id && (
+                          <div className="px-4 py-2 bg-blue-500/10 border border-blue-500/20 rounded-xl text-center">
+                            <p className="text-[9px] font-black text-blue-400 uppercase tracking-[0.15em]">Admin (Self)</p>
+                          </div>
                         )}
                      </div>
                   </div>
@@ -367,16 +372,18 @@ export const ProjectTeamsModal = ({ isOpen, onClose, projectId, projectName }: P
                                 description="Grant access to browse all mission details and archives."
                                 icon={Eye}
                                 active={selectedMember.permissions?.canViewTickets}
-                                onClick={() => togglePermission(selectedUserId!, 'canViewTickets', selectedMember.permissions?.canViewTickets)}
+                                onClick={() => isAdmin && selectedUserId !== currentUser?._id && togglePermission(selectedUserId!, 'canViewTickets', selectedMember.permissions?.canViewTickets)}
                                 loading={updatingId === `${selectedUserId!}-canViewTickets`}
+                                disabled={!isAdmin || selectedUserId === currentUser?._id}
                               />
                               <SettingsButton 
                                 title="Metadata Command"
                                 description="Access to system configurations and operational metadata."
                                 icon={Settings2}
                                 active={selectedMember.permissions?.canManageMetadata}
-                                onClick={() => togglePermission(selectedUserId!, 'canManageMetadata', selectedMember.permissions?.canManageMetadata)}
+                                onClick={() => isAdmin && selectedUserId !== currentUser?._id && togglePermission(selectedUserId!, 'canManageMetadata', selectedMember.permissions?.canManageMetadata)}
                                 loading={updatingId === `${selectedUserId!}-canManageMetadata`}
+                                disabled={!isAdmin || selectedUserId === currentUser?._id}
                               />
                            </div>
                         </div>
@@ -394,42 +401,47 @@ export const ProjectTeamsModal = ({ isOpen, onClose, projectId, projectName }: P
                                 title="Execution Access"
                                 icon={PlusSquare}
                                 active={selectedMember.permissions?.canCreateTickets}
-                                onClick={() => togglePermission(selectedUserId!, 'canCreateTickets', selectedMember.permissions?.canCreateTickets)}
+                                onClick={() => isAdmin && selectedUserId !== currentUser?._id && togglePermission(selectedUserId!, 'canCreateTickets', selectedMember.permissions?.canCreateTickets)}
                                 loading={updatingId === `${selectedUserId!}-canCreateTickets`}
                                 size="compact"
+                                disabled={!isAdmin || selectedUserId === currentUser?._id}
                               />
                               <SettingsButton 
                                 title="Edit Authority"
                                 icon={Edit3}
                                 active={selectedMember.permissions?.canEditTickets}
-                                onClick={() => togglePermission(selectedUserId!, 'canEditTickets', selectedMember.permissions?.canEditTickets)}
+                                onClick={() => isAdmin && selectedUserId !== currentUser?._id && togglePermission(selectedUserId!, 'canEditTickets', selectedMember.permissions?.canEditTickets)}
                                 loading={updatingId === `${selectedUserId!}-canEditTickets`}
                                 size="compact"
+                                disabled={!isAdmin || selectedUserId === currentUser?._id}
                               />
                               <SettingsButton 
                                 title="Purge Level"
                                 icon={Trash2}
                                 active={selectedMember.permissions?.canDeleteTickets}
-                                onClick={() => togglePermission(selectedUserId!, 'canDeleteTickets', selectedMember.permissions?.canDeleteTickets)}
+                                onClick={() => isAdmin && selectedUserId !== currentUser?._id && togglePermission(selectedUserId!, 'canDeleteTickets', selectedMember.permissions?.canDeleteTickets)}
                                 loading={updatingId === `${selectedUserId!}-canDeleteTickets`}
                                 theme="red"
                                 size="compact"
+                                disabled={!isAdmin || selectedUserId === currentUser?._id}
                               />
                               <SettingsButton 
                                 title="Asset Assignment"
                                 icon={UserPlus}
                                 active={selectedMember.permissions?.canAssignTickets}
-                                onClick={() => togglePermission(selectedUserId!, 'canAssignTickets', selectedMember.permissions?.canAssignTickets)}
+                                onClick={() => isAdmin && selectedUserId !== currentUser?._id && togglePermission(selectedUserId!, 'canAssignTickets', selectedMember.permissions?.canAssignTickets)}
                                 loading={updatingId === `${selectedUserId!}-canAssignTickets`}
                                 size="compact"
+                                disabled={!isAdmin || selectedUserId === currentUser?._id}
                               />
                               <SettingsButton 
                                 title="External Invites"
                                 icon={MailPlus}
                                 active={selectedMember.permissions?.canInviteMembers}
-                                onClick={() => togglePermission(selectedUserId!, 'canInviteMembers', selectedMember.permissions?.canInviteMembers)}
+                                onClick={() => isAdmin && selectedUserId !== currentUser?._id && togglePermission(selectedUserId!, 'canInviteMembers', selectedMember.permissions?.canInviteMembers)}
                                 loading={updatingId === `${selectedUserId!}-canInviteMembers`}
                                 size="compact"
+                                disabled={!isAdmin || selectedUserId === currentUser?._id}
                               />
                            </div>
                         </div>
@@ -495,19 +507,21 @@ interface SettingsButtonProps {
   loading?: boolean;
   theme?: 'blue' | 'red';
   size?: 'normal' | 'compact';
+  disabled?: boolean;
 }
 
-const SettingsButton = ({ title, description, icon: Icon, active, onClick, loading, theme = 'blue', size = 'normal' }: SettingsButtonProps) => {
+const SettingsButton = ({ title, description, icon: Icon, active, onClick, loading, theme = 'blue', size = 'normal', disabled }: SettingsButtonProps) => {
   return (
     <button 
       onClick={onClick}
-      disabled={loading}
+      disabled={loading || disabled}
       className={cn(
         "relative flex flex-col items-start p-6 rounded-[24px] border transition-all duration-300",
         active 
           ? (theme === 'red' ? "bg-red-600/10 border-red-500/40 shadow-xl" : "bg-blue-600/10 border-blue-500/40 shadow-xl")
           : "bg-slate-900/40 border-white/[0.03] hover:border-white/10 hover:bg-white/[0.02]",
-        size === 'compact' ? "p-5" : "p-6"
+        size === 'compact' ? "p-5" : "p-6",
+        disabled && "opacity-60 cursor-not-allowed grayscale-[0.5]"
       )}
     >
       <div className="flex items-center justify-between w-full mb-4">

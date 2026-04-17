@@ -24,6 +24,10 @@ export const updateMemberPermissions = async (req: AuthRequest, res: Response) =
    const { error, value } = schema.validate(req.body);
    if (error) throw new CustomError(error.details[0].message, HTTP_STATUS.BAD_REQUEST);
  
+   if (value.userId === req.user!.userId) {
+     throw new CustomError('Security: You cannot edit your own project permissions.', HTTP_STATUS.BAD_REQUEST);
+   }
+ 
    const data = await updateMemberPermissionsService(
      req.params.id as string, 
      value.userId, 

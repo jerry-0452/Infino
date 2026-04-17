@@ -26,9 +26,19 @@ const memberDisplayName = (chat: any, userId: string) => {
 
 const memberAvatar = (chat: any, userId: string) => {
   const member = resolveMember(chat, userId);
-  if (member?.avatarUrl) return member.avatarUrl;
-  const seed = member?.firstName || userId || 'U';
-  return `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(seed)}`;
+  if (member && typeof member === 'object' && (member as any).avatarUrl) return (member as any).avatarUrl;
+  
+  // Robust seed generation for initials
+  let seed = 'U';
+  if (member && typeof member === 'object') {
+    seed = `${(member as any).firstName || ''} ${(member as any).lastName || ''}`.trim() || 'U';
+  } else if (userId && userId !== 'local') {
+    // If we only have userId, it might be more helpful to use it than just 'U', 
+    // but better if we had the name.
+    seed = userId;
+  }
+  
+  return `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(seed)}&backgroundColor=2563eb,3b82f6,60a5fa&fontFamily=Arial,Helvetica,sans-serif&fontWeight=700`;
 };
 
 export const FloatingCallBar = () => {
