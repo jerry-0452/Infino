@@ -884,6 +884,7 @@ export const useChat = (chatId?: string) => {
                 lastMessageAt: payload.createdAt, 
                 updatedAt: payload.createdAt, 
                 lastMessageSenderId: ownerId,
+                unreadCount: 0,
                 _previewDecrypted: true 
               } 
             : c
@@ -946,6 +947,7 @@ export const useChat = (chatId?: string) => {
         }
       });
     };
+    socket.emit('chat:read', { chatId: cid, userId: ownerId }); // Implicitly read when replying
     emitWithRetry(payload);
   }, [user, socket, ownerId, chats, getPublicKey, getGroupAESKey, updateChatMessages]);
 

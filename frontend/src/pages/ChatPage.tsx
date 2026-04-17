@@ -48,6 +48,8 @@ import { usePermissions } from '../hooks/usePermissions';
 import { useChat } from '../services/useChat';
 import { chatDb } from '../services/chatDb';
 import { useAuthStore } from '../store/authStore';
+import { useChatStore } from '../store/chatStore';
+import { getSocket } from '../services/socket';
 import { useProjectStore } from '../store/projectStore';
 import { cn } from '../utils/cn';
 import api from '../services/api';
@@ -351,6 +353,16 @@ export default function ChatPage() {
     if (chat?._id) {
       navigate(`/chats/${chat._id}`);
       setSelectedChat(chat);
+      
+      // Instantly clear unread count in local store for a snappy UI
+      const currentChats = useChatStore.getState().chats;
+      const updatedChats = currentChats.map((c: any) => 
+        String(c._id) === String(chat._id) ? { ...c, unreadCount: 0 } : c
+      );
+      useChatStore.getState().setChats(updatedChats);
+      
+      // Notify server immediately
+      getSocket().emit('chat:read', { chatId: chat._id, userId: user?._id });
     } else {
       navigate('/chats');
       setSelectedChat(null);
