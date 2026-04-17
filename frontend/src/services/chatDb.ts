@@ -1,7 +1,7 @@
 export class ChatDB {
   private db: IDBDatabase | null = null;
   private dbName = 'infino_chat_db';
-  private version = 5;
+  private version = 6;
 
   async init() {
     if (this.db) return;
