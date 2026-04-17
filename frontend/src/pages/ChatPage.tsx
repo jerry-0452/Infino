@@ -681,25 +681,29 @@ export default function ChatPage() {
           line-height: 1.6;
         }
         .rich-text-content h1 {
-          font-size: 1.4rem !important;
-          font-weight: 800 !important;
-          margin: 6px 0 4px 0 !important;
-          line-height: 1.2 !important;
+          font-size: 1.8rem !important;
+          font-weight: 900 !important;
+          margin: 10px 0 6px 0 !important;
+          line-height: 1.1 !important;
           color: inherit !important;
+          letter-spacing: -0.02em !important;
+          display: block !important;
         }
         .rich-text-content h2 {
-          font-size: 1.2rem !important;
-          font-weight: 700 !important;
-          margin: 6px 0 4px 0 !important;
+          font-size: 1.4rem !important;
+          font-weight: 800 !important;
+          margin: 8px 0 4px 0 !important;
           line-height: 1.2 !important;
           color: inherit !important;
+          display: block !important;
         }
         .rich-text-content s, .rich-text-content strike {
           text-decoration: line-through !important;
-          text-decoration-thickness: 2px !important;
+          text-decoration-thickness: 2.5px !important;
+          opacity: 0.65 !important;
         }
         .rich-text-content strong, .rich-text-content b {
-          font-weight: 800 !important;
+          font-weight: 900 !important;
           color: inherit !important;
         }
         .rich-text-content p {
@@ -710,10 +714,13 @@ export default function ChatPage() {
           color: inherit;
         }
         .rich-text-content mark {
-          background-color: #fef08a !important;
-          color: #164e63 !important;
-          padding: 0 4px !important;
+          background-color: #fbbf24 !important;
+          color: #1e293b !important;
+          padding: 1px 4px !important;
           border-radius: 4px !important;
+          font-weight: 800 !important;
+          box-decoration-break: clone;
+          -webkit-box-decoration-break: clone;
         }
       `}} />
       <MainSidebar />

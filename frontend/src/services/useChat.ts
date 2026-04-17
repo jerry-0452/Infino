@@ -796,11 +796,7 @@ export const useChat = (chatId?: string) => {
     const currentChat = chats.find(c => c._id === cid);
     let encryptedPayload: any = {};
 
-    // E2E: Encrypt text messages (prefer stripped text for DB cleanliness unless it's rich text)
-    // If original text has other tags than just <p>, keep them.
-    const messageToEncrypt = (type === 'TEXT' && text.includes('<') && (text.includes('<strong>') || text.includes('<em>') || text.includes('<u>') || text.includes('<a>')))
-      ? text
-      : processedMessage;
+    const messageToEncrypt = type === 'TEXT' ? text : processedMessage;
 
     if (type === 'TEXT' && messageToEncrypt && privateKeyRef.current && publicKeyRef.current && currentChat) {
       try {
