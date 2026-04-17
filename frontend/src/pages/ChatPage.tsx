@@ -661,6 +661,47 @@ export default function ChatPage() {
 
   return (
     <div className="flex h-screen bg-main overflow-hidden font-inter text-main">
+      <style dangerouslySetInnerHTML={{ __html: `
+        .rich-text-content {
+          font-size: 14px;
+          line-height: 1.6;
+        }
+        .rich-text-content h1 {
+          font-size: 1.4rem !important;
+          font-weight: 800 !important;
+          margin: 6px 0 4px 0 !important;
+          line-height: 1.2 !important;
+          color: inherit !important;
+        }
+        .rich-text-content h2 {
+          font-size: 1.2rem !important;
+          font-weight: 700 !important;
+          margin: 6px 0 4px 0 !important;
+          line-height: 1.2 !important;
+          color: inherit !important;
+        }
+        .rich-text-content s, .rich-text-content strike {
+          text-decoration: line-through !important;
+          text-decoration-thickness: 2px !important;
+        }
+        .rich-text-content strong, .rich-text-content b {
+          font-weight: 800 !important;
+          color: inherit !important;
+        }
+        .rich-text-content p {
+          margin: 0 !important;
+          line-height: 1.6 !important;
+        }
+        .rich-text-content span[style] {
+          color: inherit;
+        }
+        .rich-text-content mark {
+          background-color: #fef08a !important;
+          color: #164e63 !important;
+          padding: 0 4px !important;
+          border-radius: 4px !important;
+        }
+      `}} />
       <MainSidebar />
 
       <main className="flex-1 flex overflow-hidden min-w-0">
@@ -1093,7 +1134,10 @@ export default function ChatPage() {
                                     )}
                                     {m.type === 'TEXT' && (
                                       <div
-                                        className="whitespace-pre-wrap break-words rich-text-content"
+                                        className={cn(
+                                          "break-words rich-text-content",
+                                          isMe ? "[&_s]:text-white/80 [&_h1]:text-white [&_h2]:text-white" : "[&_s]:text-zinc-500 [&_h1]:text-main [&_h2]:text-main"
+                                        )}
                                         dangerouslySetInnerHTML={{
                                           __html: (m.encrypted && !m._decrypted)
                                             ? '<span class="opacity-50 italic text-[12px]">...</span>'
@@ -1413,7 +1457,7 @@ export default function ChatPage() {
                                 <img src={img.previewUrl} alt={img.file.name} className="w-16 h-16 rounded-lg object-cover border border-main" />
                                 <button
                                   onClick={() => removePendingImage(img.id)}
-                                  className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-red-500 text-white flex items-center justify-center shadow-md"
+                                  className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-red-500 text-white flex items-center justify-center shadow-[0_0_0_2px_white] dark:shadow-[0_0_0_2px_#0d0e12]"
                                   title="Remove image"
                                 >
                                   <X className="w-3 h-3" />

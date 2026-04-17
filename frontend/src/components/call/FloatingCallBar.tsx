@@ -83,7 +83,14 @@ export const FloatingCallBar = () => {
   useEffect(() => {
     const onMouseMove = (e: MouseEvent) => {
       if (isDragging && dragRef.current) {
-        setPos({ x: e.clientX - dragRef.current.startX, y: e.clientY - dragRef.current.startY });
+        const newX = e.clientX - dragRef.current.startX;
+        const newY = e.clientY - dragRef.current.startY;
+        
+        // Boundaries to keep it on screen
+        const boundedX = Math.max(10, Math.min(window.innerWidth - 330, newX));
+        const boundedY = Math.max(10, Math.min(window.innerHeight - 100, newY));
+        
+        setPos({ x: boundedX, y: boundedY });
       }
       if (pipDragging && pipDragRef.current && containerRef.current) {
         const rect = containerRef.current.getBoundingClientRect();
@@ -108,6 +115,15 @@ export const FloatingCallBar = () => {
       window.removeEventListener('mouseup', onMouseUp);
     };
   }, [isDragging, pipDragging]);
+
+  // Reset position on new call
+  useEffect(() => {
+    if (stage !== 'idle' || incoming) {
+      const defaultY = window.innerHeight - (mode === 'audio' ? 220 : 450);
+      const defaultX = (window.innerWidth / 2) - 200;
+      setPos({ x: defaultX, y: Math.max(50, defaultY) });
+    }
+  }, [stage === 'idle', !!incoming]);
 
   const activeChat = useMemo(() => chats.find((c: any) => String(c._id) === String(chatId)), [chats, chatId]);
   const title = resolveName(activeChat, user?._id);
@@ -174,8 +190,7 @@ export const FloatingCallBar = () => {
         onMouseDown={onMouseDown}
         style={{ 
           left: isMaximized ? '50%' : `${pos.x}px`, 
-          top: isMaximized ? '50%' : 'auto',
-          bottom: isMaximized ? 'auto' : '20px',
+          top: isMaximized ? '50%' : `${pos.y}px`,
           transform: isMaximized ? 'translate(-50%, -50%)' : (isDragging ? 'scale(1.02)' : 'scale(1)'),
           cursor: isDragging ? 'grabbing' : 'grab'
         }}
