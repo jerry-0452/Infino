@@ -827,14 +827,12 @@ export default function ChatPage() {
                     <div className="relative w-11 h-11 shrink-0">
                        <div className={cn(
                          "absolute inset-0 rounded-xl overflow-hidden border border-main shadow-sm transition-all duration-300",
-                         (isSwitching || !selectedChat) ? "opacity-0 scale-95" : "opacity-100 scale-100"
+                         !selectedChat ? "opacity-0 scale-95" : "opacity-100 scale-100"
                        )}>
                          <img src={getChatAvatar(selectedChat)} alt="" className="w-full h-full object-cover" />
                        </div>
-                       {(isSwitching || !selectedChat) && (
-                         <div className="absolute inset-0 rounded-xl bg-zinc-200/50 dark:bg-zinc-800/50 animate-pulse border border-main flex items-center justify-center">
-                            <span className="w-4 h-4 rounded-full border-2 border-blue-500/30 border-t-blue-500 animate-spin" />
-                         </div>
+                       {!selectedChat && (
+                         <div className="absolute inset-0 rounded-xl bg-zinc-200/30 dark:bg-zinc-800/30 animate-pulse border border-main" />
                        )}
                     </div>
 
