@@ -823,65 +823,68 @@ export default function ChatPage() {
                   <button onClick={() => selectChat(null)} className="md:hidden p-2 -ml-2 text-muted"><ChevronLeft className="w-6 h-6" /></button>
                   
                   {/* Stable Identity Section */}
-                  <div className="flex items-center gap-4 min-w-[200px]">
+                  <div className="flex items-center gap-4 min-w-[300px] h-[50px]">
                     <div className="relative w-11 h-11 shrink-0">
                        <div className={cn(
                          "absolute inset-0 rounded-xl overflow-hidden border border-main shadow-sm transition-all duration-300",
-                         isSwitching ? "opacity-0 scale-95 translate-y-1" : "opacity-100 scale-100 translate-y-0"
+                         (isSwitching || !selectedChat) ? "opacity-0 scale-95" : "opacity-100 scale-100"
                        )}>
                          <img src={getChatAvatar(selectedChat)} alt="" className="w-full h-full object-cover" />
                        </div>
-                       {isSwitching && (
-                         <div className="absolute inset-0 rounded-xl bg-zinc-200 dark:bg-zinc-800 animate-pulse border border-main" />
+                       {(isSwitching || !selectedChat) && (
+                         <div className="absolute inset-0 rounded-xl bg-zinc-200/50 dark:bg-zinc-800/50 animate-pulse border border-main flex items-center justify-center">
+                            <span className="w-4 h-4 rounded-full border-2 border-blue-500/30 border-t-blue-500 animate-spin" />
+                         </div>
                        )}
                     </div>
 
-                    <div className="flex flex-col">
-                      <div className={cn(
-                        "transition-all duration-300",
-                        isSwitching ? "opacity-0 -translate-x-2 blur-sm" : "opacity-100 translate-x-0 blur-0"
-                      )}>
-                        <h2 className="text-[16px] font-black text-main flex items-center gap-2 whitespace-nowrap">
-                          {getChatName(selectedChat)}
-                          {selectedChat?.type === 'GROUP' && (
-                            <span className="text-[9px] text-zinc-500 bg-zinc-100 dark:bg-zinc-800 px-1.5 py-0.5 rounded-md font-bold">
-                              {selectedChat?.members?.length || 0} members
-                            </span>
-                          )}
-                        </h2>
-                        <div className="h-4 mt-0.5">
-                          {typingUsers.length > 0 ? (
-                            <p className="text-[10px] text-blue-500 font-bold flex items-center gap-2">
-                              <span className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-pulse" />
-                              {selectedChat?.type === 'GROUP' ? `${typingUsers.join(', ')} typing...` : 'Typing...'}
-                            </p>
-                          ) : (
-                            <div className="text-[10px] text-muted font-bold flex items-center gap-2">
-                              {selectedChat?.type === 'GROUP' ? (
-                                <span className="opacity-60 flex items-center gap-1.5"><span className="w-1 h-1 rounded-full bg-zinc-400" /> Active Group</span>
-                              ) : (
-                                (() => {
-                                  const other = selectedChat.members?.find((m: any) => (m._id || m) !== user?._id);
-                                  const presence = onlineStatuses[other?._id || other];
-                                  return (
-                                    <span className="flex items-center gap-1.5">
-                                      <span className={cn(
-                                        "w-1.5 h-1.5 rounded-full",
-                                        presence?.isOnline ? "bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.5)]" : "bg-zinc-400"
-                                      )} />
-                                      {presence?.isOnline ? 'Online Now' : 'Offline'}
-                                    </span>
-                                  );
-                                })()
-                              )}
-                            </div>
-                          )}
+                    <div className="flex flex-col justify-center h-full">
+                      {(isSwitching || !selectedChat) ? (
+                        <div className="space-y-1.5 translate-y-[-1px]">
+                          <div className="h-4 w-32 bg-zinc-200/50 dark:bg-zinc-800/50 rounded-md animate-pulse" />
+                          <div className="h-2.5 w-20 bg-zinc-200/50 dark:bg-zinc-800/50 rounded-md animate-pulse" />
                         </div>
-                      </div>
-                      {isSwitching && (
-                        <div className="space-y-1.5">
-                          <div className="h-4 w-28 bg-zinc-200 dark:bg-zinc-800 rounded-md animate-pulse" />
-                          <div className="h-2 w-16 bg-zinc-200 dark:bg-zinc-800 rounded-md animate-pulse" />
+                      ) : (
+                        <div className={cn(
+                          "transition-all duration-300",
+                          isSwitching ? "opacity-0 -translate-x-2 blur-sm" : "opacity-100 translate-x-0 blur-0"
+                        )}>
+                          <h2 className="text-[16px] font-black text-main flex items-center gap-2 whitespace-nowrap">
+                            {getChatName(selectedChat)}
+                            {selectedChat?.type === 'GROUP' && (
+                              <span className="text-[9px] text-zinc-500 bg-zinc-100 dark:bg-zinc-800 px-1.5 py-0.5 rounded-md font-bold">
+                                {selectedChat?.members?.length || 0} members
+                              </span>
+                            )}
+                          </h2>
+                          <div className="h-4 mt-0.5">
+                            {typingUsers.length > 0 ? (
+                              <p className="text-[10px] text-blue-500 font-bold flex items-center gap-2">
+                                <span className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-pulse" />
+                                {selectedChat?.type === 'GROUP' ? `${typingUsers.join(', ')} typing...` : 'Typing...'}
+                              </p>
+                            ) : (
+                              <div className="text-[10px] text-muted font-bold flex items-center gap-2">
+                                {selectedChat?.type === 'GROUP' ? (
+                                  <span className="opacity-60 flex items-center gap-1.5"><span className="w-1 h-1 rounded-full bg-zinc-400" /> Active Group</span>
+                                ) : (
+                                  (() => {
+                                    const other = selectedChat.members?.find((m: any) => (m._id || m) !== user?._id);
+                                    const presence = onlineStatuses[other?._id || other];
+                                    return (
+                                      <span className="flex items-center gap-1.5">
+                                        <span className={cn(
+                                          "w-1.5 h-1.5 rounded-full",
+                                          presence?.isOnline ? "bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.5)]" : "bg-zinc-400"
+                                        )} />
+                                        {presence?.isOnline ? 'Online Now' : 'Offline'}
+                                      </span>
+                                    );
+                                  })()
+                                )}
+                              </div>
+                            )}
+                          </div>
                         </div>
                       )}
                     </div>
@@ -966,13 +969,11 @@ export default function ChatPage() {
                   <div className="flex-1 overflow-y-auto custom-scrollbar p-8 space-y-6 flex flex-col-reverse relative bg-main">
                     <div ref={messagesEndRef} />
                     {isSwitching && (
-                      <div className="absolute inset-0 bg-main/60 backdrop-blur-[3px] z-10 flex flex-col-reverse p-8 space-y-6 overflow-hidden">
-                        {[1, 2, 3, 4, 5].map(n => (
-                          <div key={n} className={cn("flex gap-4 items-start w-full", n % 2 === 0 ? "flex-row-reverse" : "")} style={{ opacity: 1 - (n * 0.15) }}>
-                            <div className="w-10 h-10 rounded-xl bg-zinc-300/50 dark:bg-zinc-700/50 animate-pulse shrink-0" />
-                            <div className={cn("h-16 bg-zinc-300/50 dark:bg-zinc-700/50 rounded-[22px] animate-pulse shadow-sm", n % 2 === 0 ? "w-1/2" : "w-3/4")} />
-                          </div>
-                        ))}
+                      <div className="absolute inset-0 bg-main/80 backdrop-blur-md z-10 flex items-center justify-center">
+                        <div className="flex flex-col items-center gap-4">
+                           <div className="w-12 h-12 border-4 border-blue-500/20 border-t-blue-500 rounded-full animate-spin shadow-[0_0_15px_rgba(59,130,246,0.5)]" />
+                           <p className="text-[10px] text-blue-500/80 font-black uppercase tracking-[0.2em] animate-pulse">Establishing Connection...</p>
+                        </div>
                       </div>
                     )}
                     {messages.map((m) => {
