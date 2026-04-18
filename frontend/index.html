@@ -26,20 +26,7 @@
     <meta property="twitter:description" content="Secure, fast, and powerful team collaboration. E2EE Chat & Tasks." />
     <meta property="twitter:image" content="https://getinfino.online/og-image.png" />
 
-    <script>
-      (function() {
-        const path = window.location.pathname;
-        const search = window.location.search;
-        const hash = window.location.hash;
-        
-        // If we have a pathname but no hash (except root), redirect to the hash version
-        if (path !== '/' && !hash) {
-          window.location.replace('/#' + path + search);
-        } else if (path === '/login' && !hash) {
-           window.location.replace('/login' + search);
-        }
-      })();
-    </script>
+
   </head>
   <body>
     <div id="root"></div>
