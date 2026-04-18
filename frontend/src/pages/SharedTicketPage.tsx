@@ -120,7 +120,7 @@ export default function SharedTicketPage() {
           </div>
           <h2 className="text-2xl font-bold text-slate-900 tracking-tight">Access Restricted</h2>
           <p className="text-sm text-slate-500 leading-relaxed">{error || 'This share link is no longer available or has expired.'}</p>
-          <button onClick={() => window.location.replace('/#/login')} className="w-full h-14 bg-slate-900 text-white rounded-2xl text-xs font-bold uppercase tracking-widest hover:bg-slate-800 transition-all">
+          <button onClick={() => window.location.replace('/login')} className="w-full h-14 bg-slate-900 text-white rounded-2xl text-xs font-bold uppercase tracking-widest hover:bg-slate-800 transition-all">
             Go to Login
           </button>
         </div>

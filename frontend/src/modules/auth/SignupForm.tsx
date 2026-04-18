@@ -1,5 +1,6 @@
 import { useState, useMemo } from 'react';
 import { registerUser } from '../../services/auth.service';
+import { chatAuthSync } from '../../services/chatAuthSync';
 import { isBusinessEmail, getPasswordStrength } from '../../utils/validators';
 import { Mail, Lock, User, Loader2, ArrowRight } from 'lucide-react';
 
@@ -28,7 +29,18 @@ export const SignupForm = ({ onLogin }: { onLogin: () => void }) => {
 
     setLoading(true);
     try {
-      const res: any = await registerUser({ firstName, lastName, email, password });
+      // ─── E2E: INITIALIZE CHAT KEYS ──────
+      const chatKeys = await chatAuthSync.initializeKeys(password, email);
+      
+      const { _rawPrivateKey, ...syncData } = chatKeys;
+      
+      const res: any = await registerUser({ 
+        firstName, 
+        lastName, 
+        email, 
+        password,
+        ...syncData
+      });
       if (res.success) {
         setSuccess(true);
       }
@@ -186,7 +198,7 @@ export const SignupForm = ({ onLogin }: { onLogin: () => void }) => {
            </p>
            <div className="flex justify-center">
              <a 
-               href="/#/legal" 
+               href="/legal" 
                target="_blank" 
                rel="noopener noreferrer"
                className="text-[10px] text-slate-500 hover:text-blue-600 transition-colors font-medium"

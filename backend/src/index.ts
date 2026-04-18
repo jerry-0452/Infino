@@ -27,10 +27,10 @@ const allowAllCors = process.env.CORS_ALLOW_ALL === 'true' || !isProd;
 const allowedOrigins = (
   process.env.CORS_ORIGINS ||
   [
+    'https://getinfino.online',
+    'https://www.getinfino.online',
     process.env.FRONTEND_URL,
     'https://infino.co',
-    'https://www.infino.co',
-    'https://infino-frontend.onrender.com',
     'http://localhost:5173',
     'http://localhost:3000'
   ].filter(Boolean).join(',')

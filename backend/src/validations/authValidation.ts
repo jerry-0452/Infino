@@ -19,6 +19,9 @@ export const signupSchema = Joi.object({
     'string.pattern.base': 'Password must be at least 8 characters long and include an uppercase letter, a lowercase letter, a number, and a special character.',
     'string.empty': 'Password is required',
   }),
+  publicKey: Joi.string().allow('').optional(),
+  encryptedPrivateKey: Joi.string().allow('').optional(),
+  chatKeySalt: Joi.string().allow('').optional(),
 });
 
 export const loginSchema = Joi.object({

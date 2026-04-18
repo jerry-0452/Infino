@@ -658,7 +658,7 @@ export const initSocket = (server: HttpServer) => {
             senderName,
             title: `New Message from ${senderName}`,
             message: notifMessage,
-            link: `/#/chat?chatId=${chatId}`
+            link: `/chats?chatId=${chatId}`
           });
 
         }

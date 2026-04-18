@@ -4,7 +4,28 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Infino | Execution Redefined</title>
+    
+    <!-- SEO Meta Tags -->
+    <title>Infino | Execution Redefined - Secure Chat & Collaboration</title>
+    <meta name="description" content="Infino is a secure, E2EE-enabled collaboration platform for business chat, task management, and team synchronization. Designed for performance and privacy." />
+    <meta name="keywords" content="Infino, Secure Chat, Team Collaboration, Task Management, E2EE Chat, Business Communication, Startup Tools" />
+    <meta name="author" content="Infino Team" />
+    <meta name="robots" content="index, follow" />
+
+    <!-- Open Graph / Facebook -->
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://getinfino.online/" />
+    <meta property="og:title" content="Infino | Execution Redefined" />
+    <meta property="og:description" content="The ultimate secure workspace for your team. Real-time chat with end-to-end encryption." />
+    <meta property="og:image" content="https://getinfino.online/og-image.png" />
+
+    <!-- Twitter -->
+    <meta property="twitter:card" content="summary_large_image" />
+    <meta property="twitter:url" content="https://getinfino.online/" />
+    <meta property="twitter:title" content="Infino | Execution Redefined" />
+    <meta property="twitter:description" content="Secure, fast, and powerful team collaboration. E2EE Chat & Tasks." />
+    <meta property="twitter:image" content="https://getinfino.online/og-image.png" />
+
     <script>
       (function() {
         const path = window.location.pathname;
@@ -12,11 +33,10 @@
         const hash = window.location.hash;
         
         // If we have a pathname but no hash (except root), redirect to the hash version
-        // This fixed the "white screen" issue when hitting /login directly instead of /#/login
         if (path !== '/' && !hash) {
           window.location.replace('/#' + path + search);
         } else if (path === '/login' && !hash) {
-           window.location.replace('/#/login' + search);
+           window.location.replace('/login' + search);
         }
       })();
     </script>

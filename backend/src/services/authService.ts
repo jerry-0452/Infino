@@ -42,9 +42,8 @@ const autoCreateOrgForUser = async (userId: string, email: string) => {
   // Return updated user
   return User.findById(userId);
 };
-
 export const registerUserService = async (data: any) => {
-  const { name, email, password, firstName: reqFirstName, lastName: reqLastName } = data;
+  const { name, email, password, firstName: reqFirstName, lastName: reqLastName, publicKey, encryptedPrivateKey, chatKeySalt } = data;
 
   if (!isBusinessEmail(email)) {
     throw new CustomError('Only business email addresses are allowed', HTTP_STATUS.BAD_REQUEST);
@@ -55,11 +54,9 @@ export const registerUserService = async (data: any) => {
 
   const hashed = await bcrypt.hash(password, 10);
   
-  // Extract or fallback to split
   const firstName = reqFirstName || (name ? name.split(' ')[0] : '');
   const lastName = reqLastName || (name ? name.split(' ').slice(1).join(' ') : '');
 
-  // Updated regex to support international characters (Unicode)
   const nameRegex = /^[\p{L}\s'-]+$/u;
   if (!firstName || !nameRegex.test(firstName)) {
     throw new CustomError('First name must contain only standard alphabet characters or international letters.', HTTP_STATUS.BAD_REQUEST);
@@ -68,7 +65,16 @@ export const registerUserService = async (data: any) => {
     throw new CustomError('Last name must contain only standard alphabet characters or international letters.', HTTP_STATUS.BAD_REQUEST);
   }
 
-  const user = await User.create({ firstName, lastName, email: lowerEmail, password: hashed, isVerified: false });
+  const user = await User.create({ 
+    firstName, 
+    lastName, 
+    email: lowerEmail, 
+    password: hashed, 
+    isVerified: false,
+    publicKey,
+    encryptedPrivateKey,
+    chatKeySalt
+  });
 
   // Send verification email
   const token = uuidv4();
@@ -143,18 +149,24 @@ export const loginUserService = async (data: any) => {
   const token = jwt.sign(
     { userId: user._id, memberships: user.memberships },
     process.env.JWT_SECRET || 'secret',
-    { expiresIn: '1d' }
+    { expiresIn: '2d' }
   );
 
-  return { token, user: { 
-    _id: user._id, 
-    firstName: user.firstName, 
-    lastName: user.lastName, 
-    email: user.email, 
-    memberships: user.memberships,
-    avatarUrl: user.avatarUrl,
-    preferences: user.preferences
-  } };
+  return { 
+    token, 
+    user: { 
+      _id: user._id, 
+      firstName: user.firstName, 
+      lastName: user.lastName, 
+      email: user.email, 
+      memberships: user.memberships,
+      avatarUrl: user.avatarUrl,
+      preferences: user.preferences,
+      publicKey: user.publicKey,
+      encryptedPrivateKey: user.encryptedPrivateKey,
+      chatKeySalt: user.chatKeySalt
+    } 
+  };
 };
 
 export const googleLoginService = async (googleToken: string) => {
@@ -201,7 +213,7 @@ export const googleLoginService = async (googleToken: string) => {
     const token = jwt.sign(
       { userId: user._id, memberships: user.memberships },
       process.env.JWT_SECRET || 'secret',
-      { expiresIn: '1d' }
+      { expiresIn: '2d' }
     );
 
     return { token, user: { 
@@ -211,7 +223,10 @@ export const googleLoginService = async (googleToken: string) => {
       email: user.email, 
       memberships: user.memberships,
       avatarUrl: user.avatarUrl,
-      preferences: user.preferences
+      preferences: user.preferences,
+      publicKey: user.publicKey,
+      encryptedPrivateKey: user.encryptedPrivateKey,
+      chatKeySalt: user.chatKeySalt
     } };
   } catch (error: any) {
     throw new CustomError(error.message || 'Google synchronization failed.', HTTP_STATUS.UNAUTHORIZED);

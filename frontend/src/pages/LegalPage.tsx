@@ -239,7 +239,7 @@ const LegalPage: React.FC = () => {
                 </p>
                 <div className="pt-6">
                   <a 
-                    href="mailto:abhinavbaliyan045@gmail.com" 
+                    href="mailto:support@getinfino.online" 
                     className="inline-flex items-center gap-3 px-8 py-4 bg-white text-black font-black uppercase tracking-widest rounded-2xl hover:bg-blue-500 hover:text-white transition-all transform hover:scale-105 active:scale-95 shadow-xl"
                   >
                     <MessageSquare className="w-5 h-5" />

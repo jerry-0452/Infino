@@ -53,7 +53,7 @@ export default function VerifyEmailPage() {
                 Your Infino account is now active. <br/> You can sign in to access your workspace.
               </p>
               <button 
-                onClick={() => window.location.replace('/#/login')} 
+                onClick={() => window.location.replace('/login')} 
                 className="w-full py-4 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-2xl text-sm transition-all shadow-lg shadow-blue-600/25"
               >
                 Sign In to Infino
@@ -74,7 +74,7 @@ export default function VerifyEmailPage() {
                 Please try signing up again or contact support.
               </p>
               <button 
-                onClick={() => window.location.replace('/#/login')} 
+                onClick={() => window.location.replace('/login')} 
                 className="w-full py-4 bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-700 font-semibold rounded-2xl text-sm transition-all"
               >
                 Back to Sign In

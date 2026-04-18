@@ -133,7 +133,7 @@ export const startMissedChatJob = () => {
                 <h2 style="margin: 0; color: #111827; font-size: 24px; font-weight: 800; letter-spacing: -0.5px;">Workspace Activity</h2>
               </div>
               <div style="padding: 40px 30px; background-color: #ffffff;">
-                <h3 style="margin-top: 0; color: #1f2937; font-size: 22px; font-weight: 700;">You have unread messages 📩</h3>
+                <h3 style="margin-top: 0; color: #1f2937; font-size: 22px; font-weight: 700;">${senderName} sent you a message 📩</h3>
                 <p style="color: #4b5563; font-size: 16px; line-height: 1.6; margin-top: 24px;">Hi <strong>${receiver.firstName}</strong>,</p>
                 <div style="background-color: #f8fafc; border-left: 4px solid #3b82f6; padding: 20px; border-radius: 0 8px 8px 0; margin: 24px 0;">
                   <p style="color: #334155; font-size: 16px; line-height: 1.6; margin: 0; font-style: italic;">
@@ -147,7 +147,7 @@ export const startMissedChatJob = () => {
                   Log in to Infino to see the full conversation and reply.
                 </p>
                 <div style="text-align: center; margin-top: 40px; margin-bottom: 10px;">
-                  <a href="${process.env.FRONTEND_URL || 'https://app.infino.in'}/#/chats" style="display: inline-block; background-color: #2563eb; color: #ffffff; text-decoration: none; padding: 14px 32px; border-radius: 8px; font-weight: bold; font-size: 16px; box-shadow: 0 4px 6px -1px rgba(37, 99, 235, 0.2);">
+                  <a href="${process.env.FRONTEND_URL || 'https://getinfino.online'}/chats" style="display: inline-block; background-color: #2563eb; color: #ffffff; text-decoration: none; padding: 14px 32px; border-radius: 8px; font-weight: bold; font-size: 16px; box-shadow: 0 4px 6px -1px rgba(37, 99, 235, 0.2);">
                     Open Infino & Reply
                   </a>
                 </div>

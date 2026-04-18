@@ -19,7 +19,9 @@ const UserSchema = new Schema(
       },
     ],
     avatarUrl: { type: String },
-    publicKey: { type: String },
+    publicKey: { type: String }, // RSA Public Key (synced)
+    encryptedPrivateKey: { type: String }, // RSA Private Key (encrypted with master key)
+    chatKeySalt: { type: String }, // Per-user salt for KDF
     lastActive: { type: Date, default: Date.now },
     isOnline: { type: Boolean, default: false },
     lastChatEmailsTracker: [{ type: Date }],

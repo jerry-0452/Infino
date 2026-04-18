@@ -73,7 +73,7 @@ export const shareTicketByEmailService = async (
   if (!ticket) throw new CustomError('Ticket not found', HTTP_STATUS.NOT_FOUND);
 
   const share = await createShareLinkService(ticketId, userId, { permission: data.permission });
-  const shareLink = `${process.env.FRONTEND_URL}/#/tickets/share/${share.token}`;
+  const shareLink = `${process.env.FRONTEND_URL}/tickets/share/${share.token}`;
 
   const subject = `Collaborate on Ticket: ${ticket.title} - Infino`;
   const html = `

@@ -56,7 +56,7 @@ export default function ResetPasswordPage() {
                 Your password has been successfully reset. <br/> You can now sign in with your new credentials.
               </p>
               <button 
-                onClick={() => window.location.replace('/#/login')} 
+                onClick={() => window.location.replace('/login')} 
                 className="w-full py-4 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-2xl text-sm transition-all shadow-lg shadow-blue-600/25"
               >
                 Sign In to Infino
@@ -141,7 +141,7 @@ export default function ResetPasswordPage() {
               </form>
 
               <button 
-                onClick={() => window.location.replace('/#/login')} 
+                onClick={() => window.location.replace('/login')} 
                 className="w-full mt-6 py-2 text-slate-400 hover:text-slate-700 text-xs font-medium transition-colors flex items-center justify-center gap-1.5"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />

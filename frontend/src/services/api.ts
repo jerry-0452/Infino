@@ -52,7 +52,7 @@ api.interceptors.response.use(
       // Prevent infinite redirect loops by checking both hash and pathname
       const currentPath = window.location.hash || window.location.pathname;
       if (!currentPath.includes('/login')) {
-        window.location.href = '/#/login';
+        window.location.href = '/login';
       }
       return Promise.reject(error.response?.data || error);
     }

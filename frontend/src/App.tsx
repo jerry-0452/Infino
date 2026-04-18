@@ -1,4 +1,4 @@
-import { HashRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { useAuthStore } from './store/authStore';
 import { useUIStore } from './store/uiStore';
 import { useEffect, Suspense, lazy, type ReactElement } from 'react';
@@ -149,7 +149,7 @@ export default function App() {
   if (loading) return <FallbackLoader />;
 
   return (
-    <HashRouter>
+    <BrowserRouter>
       <AppRoutes />
       {token && (
         <>
@@ -165,6 +165,6 @@ export default function App() {
           <FloatingCallBar />
         </>
       )}
-    </HashRouter>
+    </BrowserRouter>
   );
 }

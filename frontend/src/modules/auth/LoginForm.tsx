@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useAuthStore } from '../../store/authStore';
 import { loginUser } from '../../services/auth.service';
+import { chatAuthSync } from '../../services/chatAuthSync';
 import { Mail, Lock, Loader2, ArrowRight, AlertCircle, Eye, EyeOff } from 'lucide-react';
 export const LoginForm = ({ onForgot, onSignup }: { onForgot: () => void; onSignup: () => void }) => {
   const [email, setEmail] = useState('');
@@ -28,6 +29,18 @@ export const LoginForm = ({ onForgot, onSignup }: { onForgot: () => void; onSign
           _id: res.data.user.userId || res.data.user._id || res.data.user.id 
         };
         
+        // ─── E2E: SYNC CHAT KEYS ──────
+        try {
+          await chatAuthSync.syncKeysOnLogin(
+            userData._id, 
+            cleanPassword, 
+            cleanEmail, 
+            res.data.user
+          );
+        } catch (syncError) {
+          console.error('Chat decryption sync failed:', syncError);
+        }
+
         // Update store
         login(userData, res.data.token);
         
@@ -126,7 +139,7 @@ export const LoginForm = ({ onForgot, onSignup }: { onForgot: () => void; onSign
            </p>
            <div className="flex justify-center">
              <a 
-               href="/#/legal" 
+               href="/legal" 
                target="_blank" 
                rel="noopener noreferrer"
                className="text-[11px] text-slate-500 hover:text-blue-600 transition-colors font-medium"

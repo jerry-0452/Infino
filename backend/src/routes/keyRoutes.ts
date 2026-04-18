@@ -8,7 +8,25 @@ import { HTTP_STATUS } from '../constants';
 
 const router = express.Router();
 
-// ─── Store/update public key for current user ───────────────────
+// ─── Store/update E2EE sync keys for current user ────────────────
+router.put('/sync-keys', protect, asyncHandler(async (req: any, res: any) => {
+  const userId = req.user?.userId || req.user?._id;
+  const { publicKey, encryptedPrivateKey, chatKeySalt } = req.body;
+  
+  if (!publicKey || !encryptedPrivateKey || !chatKeySalt) {
+    throw new CustomError('Incomplete E2E sync data', HTTP_STATUS.BAD_REQUEST);
+  }
+
+  await User.findByIdAndUpdate(userId, { 
+    publicKey, 
+    encryptedPrivateKey, 
+    chatKeySalt 
+  });
+  
+  res.json({ success: true, message: 'E2E keys synchronized to server' });
+}));
+
+// ─── Store/update public key (legacy/fallback) ───────────────────
 router.put('/public-key', protect, asyncHandler(async (req: any, res: any) => {
   const userId = req.user?.userId || req.user?._id;
   const { publicKey } = req.body;

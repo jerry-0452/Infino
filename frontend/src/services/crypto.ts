@@ -16,7 +16,7 @@ const IV_LENGTH = 12;
 const STORAGE_SALT = 'infino_system_v1_secure_salt';
 
 // ─── HELPERS: ArrayBuffer ↔ Base64 ─────────────────────────────
-function arrayBufferToBase64(buffer: ArrayBuffer): string {
+export function arrayBufferToBase64(buffer: ArrayBuffer): string {
   const bytes = new Uint8Array(buffer);
   let binary = '';
   for (let i = 0; i < bytes.byteLength; i++) {
@@ -25,7 +25,7 @@ function arrayBufferToBase64(buffer: ArrayBuffer): string {
   return btoa(binary);
 }
 
-function base64ToArrayBuffer(base64: string): ArrayBuffer {
+export function base64ToArrayBuffer(base64: string): ArrayBuffer {
   const binary = atob(base64);
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i++) {
@@ -371,4 +371,61 @@ export async function unmaskKeyFromStorage(maskedKeyBase64: string, userId: stri
     console.error('Failed to unmask key:', err);
     return null;
   }
+}
+
+// ─── E2E: INVISIBLE CROSS-DEVICE SYNC (Password Derived) ──────
+// Uses user's login password + email + salt to derive a master key
+// that encrypts the actual RSA private key for server storage.
+
+export async function deriveMasterKey(password: string, email: string, salt: string): Promise<CryptoKey> {
+  const encoder = new TextEncoder();
+  const keyMaterial = await crypto.subtle.importKey(
+    'raw',
+    encoder.encode(password + email.toLowerCase()),
+    { name: 'PBKDF2' },
+    false,
+    ['deriveKey']
+  );
+
+  return await crypto.subtle.deriveKey(
+    {
+      name: 'PBKDF2',
+      salt: encoder.encode(salt),
+      iterations: 100000,
+      hash: 'SHA-256'
+    },
+    keyMaterial,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['encrypt', 'decrypt']
+  );
+}
+
+export async function encryptPrivateKeyForSync(privateKeyBase64: string, masterKey: CryptoKey): Promise<string> {
+  const encoder = new TextEncoder();
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const encrypted = await crypto.subtle.encrypt(
+    { name: 'AES-GCM', iv },
+    masterKey,
+    encoder.encode(privateKeyBase64)
+  );
+
+  const combined = new Uint8Array(iv.length + encrypted.byteLength);
+  combined.set(iv);
+  combined.set(new Uint8Array(encrypted), iv.length);
+  return arrayBufferToBase64(combined.buffer);
+}
+
+export async function decryptPrivateKeyFromSync(encryptedKeyBase64: string, masterKey: CryptoKey): Promise<string> {
+  const decoder = new TextDecoder();
+  const combined = new Uint8Array(base64ToArrayBuffer(encryptedKeyBase64));
+  const iv = combined.slice(0, 12);
+  const data = combined.slice(12);
+
+  const decrypted = await crypto.subtle.decrypt(
+    { name: 'AES-GCM', iv },
+    masterKey,
+    data
+  );
+  return decoder.decode(decrypted);
 }

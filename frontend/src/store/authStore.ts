@@ -47,7 +47,7 @@ export const useAuthStore = create<AuthState>()(
         set({ user: null, token: null, currentOrg: null, loading: false });
         localStorage.clear();
         // Force redirect to root with hash login to avoid Render routing issues
-        window.location.replace(window.location.origin + '/#/login');
+        window.location.replace(window.location.origin + '/login');
       },
     }),
     {

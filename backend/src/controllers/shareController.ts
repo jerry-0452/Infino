@@ -16,7 +16,7 @@ export const createShareLink = async (req: AuthRequest, res: Response) => {
   const userId = req.user!.userId;
 
   const share = await createShareLinkService(id as string, userId, config);
-  const shareUrl = `${process.env.FRONTEND_URL}/#/tickets/share/${share.token}`;
+  const shareUrl = `${process.env.FRONTEND_URL}/tickets/share/${share.token}`;
   
   sendResponse(res, HTTP_STATUS.CREATED, true, 'Share link generated', { shareUrl, share });
 };
