@@ -128,23 +128,23 @@ export const startMissedChatJob = () => {
           </head>
           <body style="margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f3f4f6;">
             <div style="max-width: 600px; margin: 40px auto; background-color: #ffffff; border-radius: 16px; overflow: hidden; box-shadow: 0 10px 25px rgba(0,0,0,0.05); border: 1px solid #e5e7eb;">
-              <div style="background-color: #ffffff; padding: 30px; text-align: center; border-bottom: 1px solid #f3f4f6;">
-                <img src="https://infino.in/wp-content/uploads/2024/07/Infino_Logo_Blue-1.png" alt="Infino Logo" style="height: 42px; width: auto; margin-bottom: 10px;">
-                <h2 style="margin: 0; color: #111827; font-size: 24px; font-weight: 800; letter-spacing: -0.5px;">Workspace Activity</h2>
+              <div style="background-color: #1c3156; padding: 40px 30px; text-align: center;">
+                <h1 style="margin: 0; color: #ffffff; font-size: 28px; font-weight: 900; letter-spacing: -1px; text-transform: uppercase;">INFINO</h1>
+                <p style="margin: 5px 0 0 0; color: #bfdbfe; font-size: 12px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; opacity: 0.8;">Workspace Notification</p>
               </div>
               <div style="padding: 40px 30px; background-color: #ffffff;">
                 <h3 style="margin-top: 0; color: #1f2937; font-size: 22px; font-weight: 700;">${senderName} sent you a message 📩</h3>
                 <p style="color: #4b5563; font-size: 16px; line-height: 1.6; margin-top: 24px;">Hi <strong>${receiver.firstName}</strong>,</p>
-                <div style="background-color: #f8fafc; border-left: 4px solid #3b82f6; padding: 20px; border-radius: 0 8px 8px 0; margin: 24px 0;">
-                  <p style="color: #334155; font-size: 16px; line-height: 1.6; margin: 0; font-style: italic;">
+                <div style="background-color: #f8fafc; border-left: 4px solid #3b82f6; padding: 20px; border-radius: 4px; margin: 24px 0;">
+                  <p style="color: #334155; font-size: 15px; line-height: 1.6; margin: 0; font-style: italic;">
                     "${latestSnippet.replace(/<[^>]*>?/gm, '').trim()}"
                   </p>
-                  <p style="color: #64748b; font-size: 12px; margin-top: 10px; font-weight: 600;">
-                    — ${senderName}
+                  <p style="color: #64748b; font-size: 11px; margin-top: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;">
+                    — SENT BY ${senderName.toUpperCase()}
                   </p>
                 </div>
-                <p style="color: #4b5563; font-size: 14px; line-height: 1.6;">
-                  Log in to Infino to see the full conversation and reply.
+                <p style="color: #6b7280; font-size: 14px; line-height: 1.6;">
+                  Log in to your Infino workspace to view the full conversation and respond.
                 </p>
                 <div style="text-align: center; margin-top: 40px; margin-bottom: 10px;">
                   <a href="${process.env.FRONTEND_URL || 'https://getinfino.online'}/chats" style="display: inline-block; background-color: #2563eb; color: #ffffff; text-decoration: none; padding: 14px 32px; border-radius: 8px; font-weight: bold; font-size: 16px; box-shadow: 0 4px 6px -1px rgba(37, 99, 235, 0.2);">

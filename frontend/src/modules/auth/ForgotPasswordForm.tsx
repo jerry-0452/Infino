@@ -39,6 +39,12 @@ export const ForgotPasswordForm = ({ onBack }: { onBack: () => void }) => {
           <ArrowLeft className="w-4 h-4 group-hover:-translate-x-1 transition-transform" />
           Back to login
         </button>
+
+        <div className="mt-6 pt-4 border-t border-slate-100 text-center w-full">
+          <p className="text-sm text-slate-500 font-medium">
+            Remembered your password? <button type="button" onClick={onBack} className="text-blue-600 hover:text-blue-800 font-bold transition-colors">Sign in</button>
+          </p>
+        </div>
       </div>
     );
   }
@@ -85,14 +91,11 @@ export const ForgotPasswordForm = ({ onBack }: { onBack: () => void }) => {
         )}
       </button>
 
-      <button 
-        type="button" 
-        onClick={onBack}
-        className="w-full mt-2 py-3.5 text-slate-500 font-medium rounded-2xl text-sm transition-all duration-300 flex items-center justify-center gap-2 group hover:text-slate-800"
-      >
-        <ArrowLeft className="w-4 h-4 group-hover:-translate-x-1 transition-transform" />
-        Wait, I remember it
-      </button>
+      <div className="mt-4 pt-4 border-t border-slate-100 text-center">
+        <p className="text-sm text-slate-500 font-medium">
+          Remembered your password? <button type="button" onClick={onBack} className="text-blue-600 hover:text-blue-800 font-bold transition-colors">Sign in</button>
+        </p>
+      </div>
     </form>
   );
 };

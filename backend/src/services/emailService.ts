@@ -74,7 +74,15 @@ export const sendResetPasswordEmail = async (email: string, token: string): Prom
   const subject = 'Reset your Infino password';
   const html = resetPasswordTemplate(link);
   
-  await addEmailJob(EmailJobType.SEND_FORGOT_PASSWORD, email, subject, html);
+  console.log(`[DEBUG] Attempting to send reset email to ${email} directly...`);
+  try {
+    await sendEmail(email, subject, html);
+    console.log(`✅ Reset password email sent directly to ${email}`);
+  } catch (error: any) {
+    console.error(`❌ Failed to send reset email directly: ${error.message}`);
+    // Queue as fallback
+    await addEmailJob(EmailJobType.SEND_FORGOT_PASSWORD, email, subject, html);
+  }
 };
 
 export const sendShareTicketEmail = async (emails: string[], ticketTitle: string, shareLink: string, message?: string): Promise<void> => {

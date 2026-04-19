@@ -63,16 +63,6 @@ export default function AuthPage() {
               {view === 'signup' && <SignupForm onLogin={() => setView('login')} />}
               {view === 'forgot' && <ForgotPasswordForm onBack={() => setView('login')} />}
             </div>
-
-            <div className="mt-8 text-center text-sm text-slate-500">
-              {view === 'forgot' ? (
-                <p>Remembered your password? <button onClick={() => setView('login')} className="text-blue-600 hover:text-blue-800 font-semibold transition-colors">Sign in</button></p>
-              ) : (
-                <p>
-                  Secure environment protected by 256-bit encryption.
-                </p>
-              )}
-            </div>
          </div>
       </div>
     </div>
