@@ -13,11 +13,13 @@ interface UIState {
   isProjectModalOpen: boolean;
   isTicketModalOpen: boolean;
   isSidebarCollapsed: boolean;
+  isMobileMenuOpen: boolean;
   toggleTheme: () => void;
   setTheme: (theme: ThemeType) => void;
   setProjectModal: (open: boolean) => void;
   setTicketModal: (open: boolean) => void;
   setSidebarCollapsed: (collapsed: boolean) => void;
+  setMobileMenuOpen: (open: boolean) => void;
   soundEnabled: boolean;
   setSoundEnabled: (enabled: boolean) => void;
 }
@@ -29,6 +31,7 @@ export const useUIStore = create<UIState>()(
       isProjectModalOpen: false,
       isTicketModalOpen: false,
       isSidebarCollapsed: false,
+      isMobileMenuOpen: false,
       toggleTheme: () => set((state) => {
         const ids = THEMES.map(t => t.id);
         const currentIdx = ids.indexOf(state.theme);
@@ -39,6 +42,7 @@ export const useUIStore = create<UIState>()(
       setProjectModal: (isProjectModalOpen) => set({ isProjectModalOpen }),
       setTicketModal: (isTicketModalOpen) => set({ isTicketModalOpen }),
       setSidebarCollapsed: (isSidebarCollapsed) => set({ isSidebarCollapsed }),
+      setMobileMenuOpen: (isMobileMenuOpen) => set({ isMobileMenuOpen }),
       soundEnabled: true,
       setSoundEnabled: (soundEnabled) => set({ soundEnabled }),
     }),

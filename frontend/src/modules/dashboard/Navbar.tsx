@@ -5,14 +5,14 @@ import { useTicketStore } from '../../store/ticketStore';
 import { useMetadataStore } from '../../store/metadataStore';
 import { NotificationList } from './NotificationList';
 import { UserSwitcher } from './UserSwitcher';
-import { Search, Plus, Palette, ChevronDown, Bell, X, LogOut, Settings, ChevronRight } from 'lucide-react';
+import { Search, Plus, Palette, ChevronDown, Bell, X, LogOut, Settings, ChevronRight, Menu } from 'lucide-react';
 import { useUIStore, THEMES } from '../../store/uiStore';
 import { useNotificationStore } from '../../store/notificationStore';
 import { cn } from '../../utils/cn';
 
 export const Navbar = ({ onNewTicket }: { onNewTicket?: () => void }) => {
   const user = useAuthStore(state => state.user);
-  const { theme, setTheme } = useUIStore();
+  const { theme, setTheme, setMobileMenuOpen } = useUIStore();
   const { unreadCount } = useNotificationStore();
   const { selectedUserId, setSelectedUserId } = useTicketStore();
   const { members: teamMembers } = useMetadataStore();
@@ -54,10 +54,17 @@ export const Navbar = ({ onNewTicket }: { onNewTicket?: () => void }) => {
   const selectedUser = teamMembers.find(m => m._id === selectedUserId);
 
   return (
-    <header className="h-14 bg-card border-b border-main flex items-center justify-between px-6 z-30 sticky top-0 font-inter transition-colors duration-300">
+    <header className="h-14 bg-card border-b border-main flex items-center justify-between px-4 md:px-6 z-30 sticky top-0 font-inter transition-colors duration-300">
       
-      {/* Left: Search & Observer Mode */}
-      <div className="flex-1 flex items-center gap-4">
+      {/* Left: Mobile Menu & Search */}
+      <div className="flex-1 flex items-center gap-2 md:gap-4">
+         <button 
+           onClick={() => setMobileMenuOpen(true)}
+           className="p-2 -ml-2 lg:hidden text-muted hover:text-accent transition-colors"
+         >
+           <Menu className="w-6 h-6" />
+         </button>
+
          {selectedUserId && (
            <div className="flex items-center gap-2 px-3 py-1 bg-blue-600/10 border border-blue-600/20 rounded-xl animate-in slide-in-from-left-2">
               <div className="w-5 h-5 rounded-md bg-blue-600 flex items-center justify-center text-[8px] font-black text-white uppercase overflow-hidden">

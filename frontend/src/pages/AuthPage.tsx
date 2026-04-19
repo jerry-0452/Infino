@@ -18,7 +18,7 @@ export default function AuthPage() {
          <div className="absolute bottom-[-20%] left-[-10%] w-[40vw] h-[40vw] rounded-full bg-blue-400/10 blur-[80px]" />
          
          <div className="relative z-10 w-32">
-            <Logo size="xl" dark={true} />
+            <Logo size="xl" dark={true} id="desktop" />
          </div>
 
          <div className="relative z-10 max-w-lg space-y-6">
@@ -42,8 +42,10 @@ export default function AuthPage() {
       {/* Right: Auth Forms */}
       <div className="w-full lg:w-1/2 flex items-center justify-center p-6 sm:p-12 relative overflow-y-auto bg-slate-50">
          {/* Mobile Logo */}
-         <div className="absolute top-8 left-8 lg:hidden">
-            <Logo size="lg" />
+         <div className="absolute top-12 left-0 right-0 flex justify-center lg:hidden">
+            <div className="bg-white/80 backdrop-blur-md px-4 py-2 rounded-2xl border border-slate-200 shadow-sm">
+               <Logo size="md" id="mobile" />
+            </div>
          </div>
 
          <div className="w-full max-w-[520px] animate-in fade-in slide-in-from-bottom-4 duration-700 mt-12 lg:mt-0">

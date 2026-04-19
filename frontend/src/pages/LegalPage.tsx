@@ -28,7 +28,7 @@ const LegalPage: React.FC = () => {
         <div className="absolute bottom-[-10%] left-[-10%] w-[400px] h-[400px] bg-indigo-600/5 blur-[100px] rounded-full" />
       </div>
 
-      <div className="relative z-10 max-w-4xl mx-auto px-6 py-16 lg:py-24">
+      <div className="relative z-10 max-w-4xl mx-auto px-5 md:px-6 py-12 md:py-16 lg:py-24">
         {/* Navigation Header */}
         <div className="flex items-center justify-end mb-16">
           <div className="flex items-center gap-2 px-4 py-2 bg-blue-500/10 border border-blue-500/20 rounded-full">
@@ -43,10 +43,10 @@ const LegalPage: React.FC = () => {
             <Zap className="w-3 h-3" />
             Infino Protocol
           </div>
-          <h1 className="text-6xl md:text-7xl font-black text-white tracking-tighter mb-6 leading-none text-center">
+          <h1 className="text-4xl sm:text-5xl md:text-7xl font-black text-white tracking-tighter mb-6 leading-tight md:leading-none text-center px-4">
             Privacy <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-500 to-indigo-400">Policy.</span>
           </h1>
-          <p className="text-gray-500 text-lg max-w-2xl mx-auto font-medium leading-relaxed">
+          <p className="text-gray-500 text-base md:text-lg max-w-2xl mx-auto font-medium leading-relaxed px-4">
             Everything you need to know about how Infino handles your workspace data and security protocols.
           </p>
         </div>
@@ -58,7 +58,7 @@ const LegalPage: React.FC = () => {
                   <div className="w-12 h-12 rounded-2xl bg-white/5 flex items-center justify-center border border-white/5">
                     <Globe className="w-6 h-6 text-white" />
                   </div>
-                  <h2 className="text-3xl font-black text-white tracking-tight">01. Service Foundation</h2>
+                  <h2 className="text-2xl md:text-3xl font-black text-white tracking-tight">01. Service Foundation</h2>
                 </div>
                 <div className="prose prose-invert max-w-none text-gray-400 leading-relaxed text-lg">
                   <p>
@@ -71,7 +71,7 @@ const LegalPage: React.FC = () => {
             </section>
 
             {/* 02: End-to-End Encryption */}
-            <section id="encryption" className="p-8 md:p-12 rounded-[48px] bg-gradient-to-br from-blue-600/10 to-transparent border border-blue-500/20 relative overflow-hidden">
+            <section id="encryption" className="p-6 sm:p-8 md:p-12 rounded-[32px] md:rounded-[48px] bg-gradient-to-br from-blue-600/10 to-transparent border border-blue-500/20 relative overflow-hidden">
                 <div className="absolute top-0 right-0 p-12 opacity-5 pointer-events-none">
                   <Shield className="w-64 h-64 text-white" />
                 </div>
@@ -118,7 +118,7 @@ const LegalPage: React.FC = () => {
                   <div className="w-12 h-12 rounded-2xl bg-white/5 flex items-center justify-center border border-white/5 text-indigo-500">
                     <Database className="w-6 h-6" />
                   </div>
-                  <h2 className="text-3xl font-black text-white tracking-tight">02. Data Processing Infrastructure</h2>
+                  <h2 className="text-2xl md:text-3xl font-black text-white tracking-tight">02. Data Processing Infrastructure</h2>
                 </div>
                 <div className="space-y-6 text-gray-400">
                    <p className="leading-relaxed">
@@ -150,7 +150,7 @@ const LegalPage: React.FC = () => {
                   <div className="w-12 h-12 rounded-2xl bg-white/5 flex items-center justify-center border border-white/5 text-pink-500">
                     <Cookie className="w-6 h-6" />
                   </div>
-                  <h2 className="text-3xl font-black text-white tracking-tight">03. External Sub-processors</h2>
+                  <h2 className="text-2xl md:text-3xl font-black text-white tracking-tight">03. External Sub-processors</h2>
                 </div>
                 <div className="prose prose-invert max-w-none text-gray-400">
                    <p>
@@ -179,9 +179,9 @@ const LegalPage: React.FC = () => {
                   <div className="w-12 h-12 rounded-2xl bg-indigo-500/10 flex items-center justify-center border border-indigo-500/10 text-indigo-500">
                     <Cpu className="w-6 h-6" />
                   </div>
-                  <h2 className="text-3xl font-black text-white tracking-tight">04. AI & Automation</h2>
+                  <h2 className="text-2xl md:text-3xl font-black text-white tracking-tight">04. AI & Automation</h2>
                 </div>
-                <div className="p-8 rounded-[40px] bg-indigo-600/5 border border-indigo-500/10 space-y-6">
+                <div className="p-6 md:p-8 rounded-[32px] md:rounded-[40px] bg-indigo-600/5 border border-indigo-500/10 space-y-6">
                    <p className="text-gray-400">
                       Infino leverages AI for ticket generation, summary analysis, and task prioritization. Users must acknowledge that:
                    </p>
@@ -204,13 +204,13 @@ const LegalPage: React.FC = () => {
                   <div className="w-12 h-12 rounded-2xl bg-amber-500/10 flex items-center justify-center border border-amber-500/10 text-amber-500">
                     <AlertTriangle className="w-6 h-6" />
                   </div>
-                  <h2 className="text-3xl font-black text-white tracking-tight">05. Liability Waiver</h2>
+                  <h2 className="text-2xl md:text-3xl font-black text-white tracking-tight">05. Liability Waiver</h2>
                 </div>
                 <div className="space-y-6 text-gray-400">
                   <p className="text-lg">
                     Infino is a software product owned and maintained by <span className="text-white">Abhinav Baliyan</span>. We provide this service on an "at-your-own-risk" basis.
                   </p>
-                  <div className="p-8 bg-black border border-red-500/10 rounded-3xl space-y-4 shadow-2xl shadow-red-500/5">
+                  <div className="p-6 md:p-8 bg-black border border-red-500/10 rounded-2xl md:rounded-3xl space-y-4 shadow-2xl shadow-red-500/5">
                      <h4 className="text-white font-black uppercase text-xs tracking-widest flex items-center gap-2">
                        <Scale className="w-4 h-4 text-red-500" />
                        Limitation of Liability
@@ -229,7 +229,7 @@ const LegalPage: React.FC = () => {
             </section>
 
             {/* 06: Support Contact */}
-            <section id="support" className="p-12 rounded-[48px] bg-white/[0.02] border border-white/5 text-center space-y-6">
+            <section id="support" className="p-8 md:p-12 rounded-[32px] md:rounded-[48px] bg-white/[0.02] border border-white/5 text-center space-y-6">
                 <div className="w-16 h-16 bg-blue-600/10 rounded-3xl flex items-center justify-center mx-auto mb-4">
                   <LifeBuoy className="w-8 h-8 text-blue-500" />
                 </div>

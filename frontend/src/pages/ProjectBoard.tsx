@@ -451,7 +451,7 @@ export default function ProjectBoard() {
           )}>
             {!isFullScreen && (
               <aside className={cn(
-                "shrink-0 bg-[#1c3156] text-white flex flex-col border-r border-white/10 transition-all duration-300",
+                "shrink-0 bg-[#1c3156] text-white hidden lg:flex flex-col border-r border-white/10 transition-all duration-300",
                 isSidePanelCollapsed ? "w-12 p-2" : "w-[250px] p-4"
               )}>
                 <div className="flex items-center justify-between mb-4">
@@ -587,6 +587,25 @@ export default function ProjectBoard() {
                       </button>
                       {showBoardMenu && (
                           <div ref={boardMenuRef} className="absolute left-0 top-full mt-2 w-48 rounded-xl border border-white/10 bg-[#2b2b31] p-2 shadow-2xl z-[200]">
+                          <div className="lg:hidden border-b border-white/5 mb-2 pb-2">
+                            <p className="text-[9px] font-black text-white/30 uppercase tracking-[0.2em] px-3 mb-2">Switch Board</p>
+                            <div className="max-h-48 overflow-y-auto custom-scrollbar">
+                              {boards.map((b) => (
+                                <button
+                                  key={b._id}
+                                  onClick={() => { setActiveBoard(b); setShowBoardMenu(false); }}
+                                  className={cn(
+                                    "w-full text-left px-3 py-2 rounded-md text-xs transition-colors flex items-center justify-between gap-3",
+                                    activeBoard?._id === b._id ? "bg-blue-500/20 text-blue-400" : "hover:bg-white/5 text-white/70"
+                                  )}
+                                >
+                                  <span className="truncate">{b.name}</span>
+                                  <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: b.color || DEFAULT_BOARD_COLOR }} />
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+
                           <button
                             onClick={() => {
                               setBoardNameDraft(activeBoard?.name || '');
@@ -671,18 +690,18 @@ export default function ProjectBoard() {
                 </div>
 
                 <div className="flex items-center gap-2">
-                  <div className="relative">
-                    <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-white/80" />
+                  <div className="relative group">
+                    <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-white/80 group-focus-within:text-blue-400 transition-colors" />
                     <input
-                      className="h-10 w-60 rounded-xl bg-white/20 border border-white/20 pl-9 pr-3 text-sm outline-none placeholder:text-white/70 text-white focus:bg-white/25 transition-all shadow-sm"
-                      placeholder="Search cards..."
+                      className="h-10 w-32 md:w-60 rounded-xl bg-white/10 border border-white/20 pl-9 pr-3 text-sm outline-none placeholder:text-white/50 text-white focus:bg-white/20 focus:border-blue-500/30 transition-all shadow-sm"
+                      placeholder="Find..."
                       value={searchQuery}
                       onChange={(event) => setSearchQuery(event.target.value)}
                     />
                   </div>
-                  <button onClick={() => setShowColumnCreator((value) => !value)} className="h-10 px-4 rounded-xl bg-white/20 border border-white/20 text-sm font-bold hover:bg-white/30 transition-all shadow-sm">
-                    <Plus className="w-4 h-4 inline mr-1" />
-                    Add list
+                  <button onClick={() => setShowColumnCreator((value) => !value)} className="h-10 w-10 md:w-auto md:px-4 rounded-xl bg-white/10 border border-white/20 flex items-center justify-center text-sm font-bold hover:bg-white/20 transition-all shadow-sm" title="Add list">
+                    <Plus className="w-4 h-4 md:mr-1" />
+                    <span className="hidden md:inline">Add list</span>
                   </button>
                   {copiedColumnIds.length > 0 && (
                     <button onClick={handlePasteColumn} className="h-10 px-4 rounded-xl bg-accent/10 text-sm font-semibold relative z-50">
@@ -697,9 +716,9 @@ export default function ProjectBoard() {
                     </button>
                   )}
                   <div ref={canvasDropdownRef} className="relative">
-                    <button onClick={() => { setShowBoardMenu(false); setShowCanvasColors((value) => !value); }} className="h-10 px-4 rounded-xl bg-white/20 border border-white/20 text-sm font-bold hover:bg-white/30 transition-all shadow-sm relative z-50">
-                      <Palette className="w-4 h-4 inline mr-1" />
-                      Canvas
+                    <button onClick={() => { setShowBoardMenu(false); setShowCanvasColors((value) => !value); }} className="h-10 w-10 md:w-auto md:px-4 rounded-xl bg-white/10 border border-white/20 flex items-center justify-center text-sm font-bold hover:bg-white/20 transition-all shadow-sm relative z-50" title="Canvas">
+                      <Palette className="w-4 h-4 md:mr-1" />
+                      <span className="hidden md:inline">Canvas</span>
                     </button>
                     {showCanvasColors && (
                       // ... (rest of the dropdown logic)
@@ -767,9 +786,9 @@ export default function ProjectBoard() {
                       </div>
                     )}
                   </div>
-                  <button onClick={() => setShowHistory((value) => !value)} className="h-10 px-4 rounded-xl bg-white/20 border border-white/20 text-sm font-bold hover:bg-white/30 transition-all shadow-sm">
-                    <PanelBottomOpen className="w-4 h-4 inline mr-1" />
-                    History
+                  <button onClick={() => setShowHistory((value) => !value)} className="h-10 w-10 md:w-auto md:px-4 rounded-xl bg-white/10 border border-white/20 flex items-center justify-center text-sm font-bold hover:bg-white/20 transition-all shadow-sm" title="History">
+                    <PanelBottomOpen className="w-4 h-4 md:mr-1" />
+                    <span className="hidden md:inline">History</span>
                   </button>
                   <button 
                     onClick={() => setIsFullScreen(!isFullScreen)} 
@@ -1004,7 +1023,7 @@ export default function ProjectBoard() {
             </section>
 
             {showHistory && (
-              <aside className="w-[300px] shrink-0 bg-[#2b2b31] border-l border-white/10 flex flex-col">
+              <aside className="hidden md:flex w-[300px] shrink-0 bg-[#2b2b31] border-l border-white/10 flex-col">
                 <div className="px-4 py-3 border-b border-white/10 flex items-center justify-between">
                   <div>
                     <h3 className="text-sm font-semibold">History</h3>

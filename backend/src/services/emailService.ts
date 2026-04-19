@@ -4,14 +4,16 @@ import { emailQueue } from '../queues/emailQueue';
 import { EmailJobType } from '../types/Queue';
 import { verificationTemplate, inviteTemplate, resetPasswordTemplate } from '../templates/emailTemplates';
 
+const emailPort = parseInt(process.env.EMAIL_PORT || '587');
 const transporter = nodemailer.createTransport({
-  host: process.env.EMAIL_HOST || 'smtp.gmail.com',
-  port: parseInt(process.env.EMAIL_PORT || '587'),
-  secure: false,
+  host: process.env.EMAIL_HOST || 'smtp.zoho.in',
+  port: emailPort,
+  secure: emailPort === 465, // Use SSL for port 465
   auth: {
     user: process.env.EMAIL_USER,
     pass: process.env.EMAIL_PASS,
   },
+  connectionTimeout: 10000, // 10 seconds
 });
 
 export const sendEmail = async (to: string | string[], subject: string, html: string) => {
@@ -20,15 +22,26 @@ export const sendEmail = async (to: string | string[], subject: string, html: st
     return;
   }
   
-  await transporter.sendMail({
-    from: process.env.EMAIL_FROM || `"Infino" <${process.env.EMAIL_USER || 'noreply@getinfino.online'}>`,
-    sender: 'Infino Engine',
-    replyTo: 'support@getinfino.online',
-    to: Array.isArray(to) ? to.join(', ') : to,
-    subject,
-    html,
-  });
-  console.log(`✅ Email sent successfully to ${to}`);
+  try {
+    const fromAddress = process.env.EMAIL_FROM || `"Infino" <${process.env.EMAIL_USER || 'noreply@getinfino.online'}>`;
+    await transporter.sendMail({
+      from: fromAddress,
+      sender: 'Infino Engine',
+      replyTo: 'support@getinfino.online',
+      to: Array.isArray(to) ? to.join(', ') : to,
+      subject,
+      html,
+    });
+    console.log(`✅ Email sent successfully to ${to}`);
+  } catch (error: any) {
+    console.error(`❌ SMTP Error sending to ${to}:`, error.message);
+    if (error.code === 'ECONNREFUSED') {
+      console.error('   Hint: Could not connect to SMTP host. Check host/port.');
+    } else if (error.code === 'EAUTH') {
+      console.error('   Hint: Authentication failed. Check EMAIL_USER/EMAIL_PASS.');
+    }
+    throw error;
+  }
 };
 
 const FRONTEND_URL = process.env.FRONTEND_URL || 'https://getinfino.online';

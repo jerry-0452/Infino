@@ -157,7 +157,7 @@ export default function DashboardOverview() {
       <main className="flex-1 flex flex-col min-w-0 overflow-hidden relative">
         <Navbar onNewTicket={() => setTicketModal(true)} />
 
-        <div className="flex-1 overflow-y-auto custom-scrollbar p-6 space-y-8">
+        <div className="flex-1 overflow-y-auto custom-scrollbar p-4 md:p-6 space-y-6 md:space-y-8">
           
           {/* Header & Selectors */}
           <section className="flex flex-col gap-6">
@@ -187,36 +187,39 @@ export default function DashboardOverview() {
                </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-4 bg-card p-4 rounded-2xl border border-main">
-               <div className="flex items-center gap-2 text-xs font-bold text-muted uppercase tracking-wider mr-2">
+            <div className="flex flex-col md:flex-row md:items-center gap-4 bg-card p-4 rounded-2xl border border-main">
+               <div className="flex items-center gap-2 text-xs font-bold text-muted uppercase tracking-wider md:mr-2">
                   <Layout className="w-4 h-4" />
                   Context:
                </div>
-               <select 
-                 className="h-10 border border-main bg-input rounded-xl px-4 text-sm font-semibold text-main focus:outline-none focus:border-blue-500 transition-all min-w-[200px]"
-                 value={selectedProjectId}
-                 onChange={(e) => setSelectedProjectId(e.target.value)}
-               >
-                 <option value="">All Projects</option>
-                 {projects.map(p => (
-                   <option key={p._id} value={p._id}>{p.name}</option>
-                 ))}
-               </select>
-
-               {selectedProjectId && (
+               <div className="flex flex-col sm:flex-row gap-3 w-full md:w-auto">
                  <select 
-                   className="h-10 border border-main bg-input rounded-xl px-4 text-sm font-semibold text-main focus:outline-none focus:border-blue-500 transition-all min-w-[200px]"
-                   value={selectedBoardId}
-                   onChange={(e) => setSelectedBoardId(e.target.value)}
+                   className="h-10 border border-main bg-input rounded-xl px-4 text-sm font-semibold text-main focus:outline-none focus:border-blue-500 transition-all w-full md:min-w-[200px]"
+                   value={selectedProjectId}
+                   onChange={(e) => setSelectedProjectId(e.target.value)}
                  >
-                   <option value="">All Boards</option>
-                   {boards.filter(b => b.projectId === selectedProjectId).map(b => (
-                     <option key={b._id} value={b._id}>{b.name}</option>
+                   <option value="">All Projects</option>
+                   {projects.map(p => (
+                     <option key={p._id} value={p._id}>{p.name}</option>
                    ))}
                  </select>
-               )}
 
-               <div className="relative flex-1 min-w-[300px]">
+                 {selectedProjectId && (
+                   <select 
+                     className="h-10 border border-main bg-input rounded-xl px-4 text-sm font-semibold text-main focus:outline-none focus:border-blue-500 transition-all w-full md:min-w-[200px]"
+                     value={selectedBoardId}
+                     onChange={(e) => setSelectedBoardId(e.target.value)}
+                   >
+                     <option value="">All Boards</option>
+                     {boards.filter(b => b.projectId === selectedProjectId).map(b => (
+                       <option key={b._id} value={b._id}>{b.name}</option>
+                     ))}
+                   </select>
+                 )}
+               </div>
+
+               <div className="relative flex-1 w-full md:min-w-[300px]">
+
                   <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-muted/50" />
                   <input
                     className="w-full pl-11 pr-4 h-11 bg-input border border-main rounded-xl text-sm text-main focus:outline-none focus:border-accent transition-all placeholder:text-muted/40"

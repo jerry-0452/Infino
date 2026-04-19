@@ -243,7 +243,7 @@ export default function TicketsPage() {
       <main className="flex-1 flex flex-col min-w-0 overflow-hidden relative">
         <Navbar onNewTicket={() => setTicketModal(true)} />
 
-        <div className="flex-1 overflow-y-auto custom-scrollbar p-6 space-y-6">
+        <div className="flex-1 overflow-y-auto custom-scrollbar p-4 md:p-6 space-y-6">
           
           {/* Header */}
           <section className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
@@ -511,57 +511,60 @@ export default function TicketsPage() {
                     ))}
                   </div>
                 ) : (
-                 <div className="bg-card border border-main rounded-3xl overflow-hidden animate-in slide-in-from-bottom-4 duration-500 shadow-xl">
-                   <table className="w-full text-left">
-                     <thead className="bg-input border-b border-main text-[11px] font-black uppercase tracking-widest text-muted">
-                       <tr>
-                         <th className="px-6 py-5">Status</th>
-                         <th className="px-6 py-5">Title</th>
-                         <th className="px-6 py-5">Priority</th>
-                         <th className="px-6 py-4">Scope</th>
-                         <th className="px-6 py-4 text-right">Action</th>
-                       </tr>
-                     </thead>
-                     <tbody className="divide-y divide-main">
-                       {enrichedTickets.map((ticket) => {
-                         const tp = getPriorityTheme(ticket.priority, priorities);
-                         return (
-                           <tr
-                             key={ticket._id}
-                             className="hover:bg-[var(--bg-hover)] cursor-pointer transition-all group"
-                             onClick={() => setSelectedTicketId({ id: ticket._id })}
-                           >
-                             <td className="px-6 py-4">
-                               <span className="text-[10px] font-black uppercase tracking-tighter px-2 py-1 bg-input border border-main text-main rounded-full">{ticket.status}</span>
-                             </td>
-                             <td className="px-6 py-4">
-                               <span className="text-sm font-bold text-main">{ticket.title}</span>
-                             </td>
-                             <td className="px-6 py-4">
-                               <div className="flex items-center gap-2">
-                                 <div className={cn("w-2 h-2 rounded-full", tp.dot)} />
-                                 <span className={cn("text-[10px] font-black uppercase", tp.text)}>{ticket.priority}</span>
-                               </div>
-                             </td>
-                             <td className="px-6 py-4">
-                               <span className="text-[10px] font-black text-muted uppercase tracking-widest">{(ticket as any).scope || 'General'}</span>
-                             </td>
-                             <td className="px-6 py-4 text-right">
-                               <button
-                                 onClick={(e) => { e.stopPropagation(); setDeleteTargetId(ticket._id); }}
-                                 className="p-2 text-muted hover:text-red-500 hover:bg-red-500/10 rounded-lg transition-all"
-                               >
-                                 <Trash2 className="w-4 h-4" />
-                               </button>
-                             </td>
-                           </tr>
-                         );
-                       })}
-                     </tbody>
-                   </table>
-                 </div>
-               )
-             ) : (
+                  <div className="bg-card border border-main rounded-3xl overflow-hidden animate-in slide-in-from-bottom-4 duration-500 shadow-xl">
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left min-w-[700px]">
+                        <thead className="bg-input border-b border-main text-[11px] font-black uppercase tracking-widest text-muted">
+                          <tr>
+                            <th className="px-6 py-5">Status</th>
+                            <th className="px-6 py-5">Title</th>
+                            <th className="px-6 py-5">Priority</th>
+                            <th className="px-6 py-4">Scope</th>
+                            <th className="px-6 py-4 text-right">Action</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-main">
+                          {enrichedTickets.map((ticket) => {
+                            const tp = getPriorityTheme(ticket.priority, priorities);
+                            return (
+                              <tr
+                                key={ticket._id}
+                                className="hover:bg-[var(--bg-hover)] cursor-pointer transition-all group"
+                                onClick={() => setSelectedTicketId({ id: ticket._id })}
+                              >
+                                <td className="px-6 py-4">
+                                  <span className="text-[10px] font-black uppercase tracking-tighter px-2 py-1 bg-input border border-main text-main rounded-full">{ticket.status}</span>
+                                </td>
+                                <td className="px-6 py-4">
+                                  <span className="text-sm font-bold text-main">{ticket.title}</span>
+                                </td>
+                                <td className="px-6 py-4">
+                                  <div className="flex items-center gap-2">
+                                    <div className={cn("w-2 h-2 rounded-full", tp.dot)} />
+                                    <span className={cn("text-[10px] font-black uppercase", tp.text)}>{ticket.priority}</span>
+                                  </div>
+                                </td>
+                                <td className="px-6 py-4">
+                                  <span className="text-[10px] font-black text-muted uppercase tracking-widest">{(ticket as any).scope || 'General'}</span>
+                                </td>
+                                <td className="px-6 py-4 text-right">
+                                  <button
+                                    onClick={(e) => { e.stopPropagation(); setDeleteTargetId(ticket._id); }}
+                                    className="p-2 text-muted hover:text-red-500 hover:bg-red-500/10 rounded-lg transition-all"
+                                  >
+                                    <Trash2 className="w-4 h-4" />
+                                  </button>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )
+              ) : (
+
                <div className="flex flex-col items-center justify-center py-20 bg-input/20 border border-dashed border-main rounded-3xl">
                  <div className="w-16 h-16 bg-muted/10 rounded-full flex items-center justify-center mb-4 text-muted">
                    <CheckSquare className="w-8 h-8 opacity-20" />

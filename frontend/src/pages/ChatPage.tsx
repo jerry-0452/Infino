@@ -880,13 +880,15 @@ export default function ChatPage() {
           {selectedChat ? (
             <>
               {/* Header */}
-              <div className="h-[76px] border-b border-main flex items-center justify-between px-8 bg-card shrink-0 z-20 shadow-sm">
-                <div className="flex items-center gap-4">
-                  <button onClick={() => selectChat(null)} className="md:hidden p-2 -ml-2 text-muted"><ChevronLeft className="w-6 h-6" /></button>
+              <div className="h-[76px] border-b border-main flex items-center justify-between px-4 md:px-8 bg-card shrink-0 z-20 shadow-sm gap-2">
+                <div className="flex items-center gap-2 md:gap-4 min-w-0">
+                  <button onClick={() => selectChat(null)} className="md:hidden p-2 -ml-2 text-muted hover:text-accent transition-colors"><ChevronLeft className="w-6 h-6" /></button>
+
                   
                   {/* Stable Identity Section */}
-                  <div className="flex items-center gap-4 min-w-[300px] h-[50px]">
-                    <div className="relative w-11 h-11 shrink-0">
+                  <div className="flex items-center gap-3 md:gap-4 min-w-0 h-[50px]">
+                    <div className="relative w-10 h-10 md:w-11 md:h-11 shrink-0">
+
                        <div className={cn(
                          "absolute inset-0 rounded-xl overflow-hidden border border-main shadow-sm transition-all duration-300",
                          !selectedChat ? "opacity-0 scale-95" : "opacity-100 scale-100"
@@ -950,7 +952,8 @@ export default function ChatPage() {
                     </div>
                   </div>
                 </div>
-                <div className="flex items-center gap-3">
+
+                <div className="flex items-center gap-1.5 md:gap-3 shrink-0">
                   <button
                     onClick={() =>
                       selectedChat?._id &&
@@ -960,9 +963,11 @@ export default function ChatPage() {
                         })
                       )
                     }
-                    className="flex items-center gap-2 px-4 h-[40px] bg-secondary hover:bg-white/5 border border-main rounded-xl text-[10px] font-black uppercase text-main transition-all active:scale-95"
+                    className="flex items-center justify-center md:gap-2 w-10 md:w-auto h-[40px] bg-secondary hover:bg-white/5 border border-main rounded-xl text-[10px] font-black uppercase text-main transition-all active:scale-95"
+                    title="Voice Call"
                   >
-                    <Phone className="w-4 h-4 text-emerald-500" /> Voice
+                    <Phone className="w-4 h-4 text-emerald-500" />
+                    <span className="hidden md:inline">Voice</span>
                   </button>
                   <button
                     onClick={() =>
@@ -973,17 +978,28 @@ export default function ChatPage() {
                         })
                       )
                     }
-                    className="flex items-center gap-2 px-4 h-[40px] bg-secondary hover:bg-white/5 border border-main rounded-xl text-[10px] font-black uppercase text-main transition-all active:scale-95"
+                    className="flex items-center justify-center md:gap-2 w-10 md:w-auto h-[40px] bg-secondary hover:bg-white/5 border border-main rounded-xl text-[10px] font-black uppercase text-main transition-all active:scale-95"
+                    title="Video Call"
                   >
-                    <Video className="w-4 h-4 text-blue-500" /> Video
+                    <Video className="w-4 h-4 text-blue-500" />
+                    <span className="hidden md:inline">Video</span>
                   </button>
                   {selectedChat?.type === 'GROUP' && (
-                    <button onClick={() => setShowGroupInfo(!showGroupInfo)} className="flex items-center gap-2 px-5 h-[40px] bg-secondary hover:bg-white/5 border border-main rounded-xl text-[10px] font-black uppercase text-main transition-all active:scale-95">
-                      <UsersIcon className="w-4 h-4 text-blue-500" /> Info
+                    <button 
+                      onClick={() => setShowGroupInfo(!showGroupInfo)} 
+                      className="flex items-center justify-center md:gap-2 w-10 md:w-auto h-[40px] bg-secondary hover:bg-white/5 border border-main rounded-xl text-[10px] font-black uppercase text-main transition-all active:scale-95"
+                      title="Group Info"
+                    >
+                      <UsersIcon className="w-4 h-4 text-blue-500" />
+                      <span className="hidden md:inline">Info</span>
                     </button>
                   )}
-                  <button onClick={() => setCreateModalOpen(true)} className="flex items-center gap-2 px-5 h-[40px] bg-blue-500 hover:bg-blue-600 border border-transparent rounded-xl text-[10px] font-black uppercase text-white transition-all active:scale-95 shadow-md shadow-blue-500/20">
-                    <Plus className="w-4 h-4 text-white" /> New
+                  <button 
+                    onClick={() => setCreateModalOpen(true)} 
+                    className="hidden sm:flex items-center gap-2 px-5 h-[40px] bg-blue-500 hover:bg-blue-600 border border-transparent rounded-xl text-[10px] font-black uppercase text-white transition-all active:scale-95 shadow-md shadow-blue-500/20"
+                  >
+                    <Plus className="w-4 h-4 text-white" />
+                    New
                   </button>
                 </div>
               </div>

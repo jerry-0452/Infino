@@ -33,6 +33,7 @@ export const Sidebar = () => {
   const derivedDomain = domain ? domain.charAt(0).toUpperCase() + domain.slice(1) : 'Workspace';
   const orgName = currentOrg?.name || derivedDomain;
   const orgInitial = orgName?.[0]?.toUpperCase() || 'O';
+  const { isMobileMenuOpen, setMobileMenuOpen } = useUIStore();
 
   const NAV_ITEMS = [
     { label: 'Dashboard', icon: LayoutDashboard, href: '/dashboard' },
@@ -52,10 +53,25 @@ export const Sidebar = () => {
   }, [currentOrg, fetchProjects]);
 
   return (
-    <aside className={`bg-sidebar flex flex-col h-screen z-40 font-inter transition-all duration-300 overflow-hidden ${isSidebarCollapsed ? 'w-[60px]' : 'w-64'}`}>
-      
-      {/* Organization Header */}
-      <div className={`pt-6 pb-6 ${isSidebarCollapsed ? 'px-2 flex flex-col items-center gap-4' : 'px-6'}`}>
+    <>
+      {/* Mobile Overlay */}
+      {isMobileMenuOpen && (
+        <div 
+          className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[90] lg:hidden transition-opacity duration-300"
+          onClick={() => setMobileMenuOpen(false)}
+        />
+      )}
+
+      <aside className={cn(
+        "bg-sidebar flex flex-col h-screen fixed lg:relative z-[100] lg:z-40 font-inter transition-all duration-300 overflow-hidden",
+        isSidebarCollapsed ? 'w-[60px]' : 'w-64',
+        // Mobile visibility
+        isMobileMenuOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
+      )}>
+        
+        {/* Organization Header */}
+        <div className={`pt-6 pb-6 ${isSidebarCollapsed ? 'px-2 flex flex-col items-center gap-4' : 'px-6'}`}>
+
         {!isSidebarCollapsed ? (
            <div className="flex items-center justify-between w-full group">
               <div className="flex items-center gap-3 min-w-0 flex-1">
@@ -343,5 +359,6 @@ export const Sidebar = () => {
         </div>
       </div>
     </aside>
+    </>
   );
 };
