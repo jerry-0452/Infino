@@ -40,11 +40,6 @@ export const ForgotPasswordForm = ({ onBack }: { onBack: () => void }) => {
           Back to login
         </button>
 
-        <div className="mt-6 pt-4 border-t border-slate-100 text-center w-full">
-          <p className="text-sm text-slate-500 font-medium">
-            Remembered your password? <button type="button" onClick={onBack} className="text-blue-600 hover:text-blue-800 font-bold transition-colors">Sign in</button>
-          </p>
-        </div>
       </div>
     );
   }
@@ -91,11 +86,6 @@ export const ForgotPasswordForm = ({ onBack }: { onBack: () => void }) => {
         )}
       </button>
 
-      <div className="mt-4 pt-4 border-t border-slate-100 text-center">
-        <p className="text-sm text-slate-500 font-medium">
-          Remembered your password? <button type="button" onClick={onBack} className="text-blue-600 hover:text-blue-800 font-bold transition-colors">Sign in</button>
-        </p>
-      </div>
     </form>
   );
 };
