@@ -39,6 +39,10 @@ export const LoginForm = ({ onForgot, onSignup }: { onForgot: () => void; onSign
           );
         } catch (syncError) {
           console.error('Chat decryption sync failed:', syncError);
+          setError(syncError instanceof Error
+            ? syncError.message
+            : 'Chat key restore failed. Please verify password or recover from your previous device before continuing.');
+          return;
         }
 
         // Update store

@@ -20,7 +20,8 @@ export const baseTemplate = (content: string) => `
 </head>
 <body>
   <div class="email-container">
-    <div class="header">
+    <div class="header" style="text-align: center;">
+      <img src="https://getinfino.online/logo.png" alt="Infino" style="width: 48px; height: 48px; margin-bottom: 8px;">
       <div class="logo-text">INFINO.</div>
     </div>
     <div class="content">

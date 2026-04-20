@@ -22,6 +22,7 @@ import {
   importAESKey,
   decryptAES
 } from './crypto';
+import { chatAuthSync } from './chatAuthSync';
 
 const MAX_WORDS = 5000;
 const TYPING_DEBOUNCE_MS = 300;
@@ -95,6 +96,7 @@ export const useChat = (chatId?: string) => {
   const publicKeyCacheRef = useRef<Map<string, string>>(new Map());
   const groupKeyCacheRef = useRef<Map<string, string>>(new Map());
   const fetchingMsgsRef = useRef<Set<string>>(new Set());
+  const syncRepairAttemptedRef = useRef(false);
 
   // Helper to update messages for a specific chat with state batching optimization
   const updateChatMessages = useCallback((cid: string, updater: (prev: any[]) => any[]) => {
@@ -149,6 +151,14 @@ export const useChat = (chatId?: string) => {
 
         const storedKey = await chatDb.getPrivateKey(ownerId);
         let privKey: string | null = null;
+        let serverPubKey: string | null = null;
+
+        try {
+          const serverPubRes: any = await api.get(`/keys/public-key/${ownerId}`);
+          serverPubKey = serverPubRes.success && serverPubRes.data?.publicKey ? serverPubRes.data.publicKey : null;
+        } catch {
+          serverPubKey = null;
+        }
         
         if (storedKey) {
           // Try to unmask with current 100k iterations
@@ -173,6 +183,12 @@ export const useChat = (chatId?: string) => {
         }
 
         if (!privKey) {
+          if (serverPubKey) {
+            setError('Encrypted history exists on another device. Restore your chat key instead of creating a new one.');
+            setE2eReady(true);
+            return;
+          }
+
           const keyPair = await generateKeyPair();
           privKey = keyPair.privateKey;
           const masked = await maskKeyForStorage(privKey, ownerId);
@@ -185,18 +201,17 @@ export const useChat = (chatId?: string) => {
           console.log('[E2E-INIT] Existing private key unmasked successfully for', ownerId);
 
           // Validate which public key actually matches this private key.
-          const res: any = await api.get(`/keys/public-key/${ownerId}`);
-          const serverPubKey = res.success && res.data?.publicKey ? res.data.publicKey : null;
+          const serverPub = serverPubKey;
           const localPubKey = await chatDb.getPublicKey(ownerId);
 
           let resolvedPubKey: string | null = null;
           const localValid = await validateKeyPair(localPubKey, privKey);
-          const serverValid = await validateKeyPair(serverPubKey, privKey);
+          const serverValid = await validateKeyPair(serverPub, privKey);
 
           if (localValid) {
             resolvedPubKey = localPubKey!;
           } else if (serverValid) {
-            resolvedPubKey = serverPubKey!;
+            resolvedPubKey = serverPub!;
           } else {
             // Private key is validly loaded, but no matching public key is available.
             // Regenerate a clean keypair so new incoming messages decrypt correctly.
@@ -211,11 +226,34 @@ export const useChat = (chatId?: string) => {
           if (resolvedPubKey) {
             publicKeyRef.current = resolvedPubKey;
             await chatDb.savePublicKey(ownerId, resolvedPubKey);
-            if (resolvedPubKey !== serverPubKey) {
+            if (resolvedPubKey !== serverPub) {
               try {
                 await api.put('/keys/public-key', { publicKey: resolvedPubKey });
               } catch (syncErr) {
                 console.warn('[E2E] Failed to sync resolved public key to server', syncErr);
+              }
+            }
+          }
+        }
+
+        const hasServerSyncData = !!((user as any)?.encryptedPrivateKey && (user as any)?.chatKeySalt);
+        if (privKey && !hasServerSyncData && user?.email && !syncRepairAttemptedRef.current) {
+          syncRepairAttemptedRef.current = true;
+          const shouldMigrate = window.confirm('Secure chat backup is missing for this account. Do you want to verify password and sync this device key now?');
+          if (shouldMigrate) {
+            const password = window.prompt('Enter your current password to back up encrypted chat key:');
+            if (password?.trim()) {
+              try {
+                await chatAuthSync.pushSyncKeysFromLocalPrivateKey({
+                  userId: ownerId,
+                  email: user.email,
+                  password: password.trim(),
+                  privateKey: privKey,
+                  publicKey: publicKeyRef.current
+                });
+              } catch (syncErr) {
+                console.warn('[E2E] Auto-migration to sync keys failed', syncErr);
+                setError('Could not back up chat key. Please verify your password again from login to restore multi-device chat sync.');
               }
             }
           }
@@ -234,7 +272,7 @@ export const useChat = (chatId?: string) => {
       }
     };
     initKeys();
-  }, [ownerId]);
+  }, [ownerId, user]);
 
   useEffect(() => {
     if (totalUnreadCount > 0) {

@@ -4,6 +4,7 @@ import { Sidebar } from '../modules/dashboard/Sidebar';
 import { Navbar } from '../modules/dashboard/Navbar';
 import { useAuthStore } from '../store/authStore';
 import { updateProfile, updatePassword, updateAvatarService } from '../services/user.service';
+import { chatAuthSync } from '../services/chatAuthSync';
 import { useMetadataStore } from '../store/metadataStore';
 import { useUIStore } from '../store/uiStore';
 import { AvatarPicker } from '../modules/profile/AvatarPicker';
@@ -93,6 +94,13 @@ export default function SettingsPage() {
     try {
       const res: any = await updatePassword({ currentPassword, newPassword });
       if (res.success) {
+        if (user?._id && user?.email) {
+          await chatAuthSync.syncLocalKeyAfterPasswordChange({
+            userId: user._id,
+            email: user.email,
+            newPassword
+          });
+        }
         setSecuritySuccess('Password updated successfully');
         setCurrentPassword('');
         setNewPassword('');
