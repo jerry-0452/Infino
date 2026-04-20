@@ -226,7 +226,7 @@ export const acceptInviteService = async (token: string, firstName: string, last
   const authToken = jwt.sign(
     { userId: refreshedUser!._id, memberships: refreshedUser!.memberships },
     process.env.JWT_SECRET || 'secret',
-    { expiresIn: '1d' }
+    { expiresIn: '48h' }
   );
 
   return {

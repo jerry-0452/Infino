@@ -192,7 +192,7 @@ export const joinThroughShareService = async (token: string, userData: any) => {
   const authToken = jwt.sign(
     { userId: user._id, memberships: user.memberships },
     process.env.JWT_SECRET || 'secret',
-    { expiresIn: '1d' }
+    { expiresIn: '48h' }
   );
 
   return { 

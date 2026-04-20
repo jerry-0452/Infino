@@ -149,7 +149,7 @@ export const loginUserService = async (data: any) => {
   const token = jwt.sign(
     { userId: user._id, memberships: user.memberships },
     process.env.JWT_SECRET || 'secret',
-    { expiresIn: '2d' }
+    { expiresIn: '48h' }
   );
 
   return { 
@@ -213,7 +213,7 @@ export const googleLoginService = async (googleToken: string) => {
     const token = jwt.sign(
       { userId: user._id, memberships: user.memberships },
       process.env.JWT_SECRET || 'secret',
-      { expiresIn: '2d' }
+      { expiresIn: '48h' }
     );
 
     return { token, user: { 

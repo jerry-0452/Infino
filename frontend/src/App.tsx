@@ -23,6 +23,7 @@ const SprintsPage = lazy(() => import('./pages/SprintsPage'));
 const SprintPlanningPage = lazy(() => import('./pages/SprintPlanningPage'));
 const ChatPage = lazy(() => import('./pages/ChatPage'));
 const LegalPage = lazy(() => import('./pages/LegalPage'));
+const LandingPage = lazy(() => import('./pages/LandingPage'));
 
 /**
  * Simple auth guard — non-logged-in users always go to /login.
@@ -44,7 +45,7 @@ const PublicRoute = ({ children }: { children: ReactElement }) => {
   const loading = useAuthStore(state => state.loading);
 
   if (loading) return <FallbackLoader />;
-  if (token) return <Navigate to="/" replace />;
+  if (token) return <Navigate to="/dashboard" replace />;
   return children;
 };
 
@@ -61,11 +62,13 @@ const AppRoutes = () => (
   <Suspense fallback={<FallbackLoader />}>
     <Routes>
       <Route path="/login" element={<PublicRoute><AuthPage /></PublicRoute>} />
+      <Route path="/signup" element={<PublicRoute><AuthPage initialView="signup" /></PublicRoute>} />
       <Route path="/verify-email" element={<PublicRoute><VerifyEmailPage /></PublicRoute>} />
       <Route path="/reset-password" element={<PublicRoute><ResetPasswordPage /></PublicRoute>} />
       <Route path="/accept-invite" element={<PublicRoute><AcceptInvitePage /></PublicRoute>} />
       <Route path="/tickets/share/:token" element={<SharedTicketPage />} />
-      <Route path="/" element={<AuthGuard><DashboardOverview /></AuthGuard>} />
+      <Route path="/" element={<LandingPage />} />
+      <Route path="/dashboard" element={<AuthGuard><DashboardOverview /></AuthGuard>} />
       <Route path="/project/:id" element={<AuthGuard><ProjectBoard /></AuthGuard>} />
       <Route path="/tickets" element={<AuthGuard><TicketsPage /></AuthGuard>} />
       <Route path="/calendar" element={<AuthGuard><CalendarPage /></AuthGuard>} />
@@ -79,7 +82,7 @@ const AppRoutes = () => (
       <Route path="/chats" element={<AuthGuard><ChatPage /></AuthGuard>} />
       <Route path="/chats/:id" element={<AuthGuard><ChatPage /></AuthGuard>} />
       <Route path="/legal" element={<LegalPage />} />
-      <Route path="*" element={<Navigate to="/" replace />} />
+      <Route path="*" element={<Navigate to="/dashboard" replace />} />
     </Routes>
   </Suspense>
 );

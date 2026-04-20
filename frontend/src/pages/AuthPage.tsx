@@ -6,8 +6,8 @@ import { Logo } from '../components/Logo';
 
 type View = 'login' | 'signup' | 'forgot';
 
-export default function AuthPage() {
-  const [view, setView] = useState<View>('login');
+export default function AuthPage({ initialView = 'login' }: { initialView?: View }) {
+  const [view, setView] = useState<View>(initialView);
 
   return (
     <div className="min-h-screen w-full flex bg-white text-slate-900 overflow-hidden selection:bg-blue-500/20">

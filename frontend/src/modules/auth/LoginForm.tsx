@@ -49,7 +49,7 @@ export const LoginForm = ({ onForgot, onSignup }: { onForgot: () => void; onSign
         login(userData, res.data.token);
         
         // Use window.location.href for a full refresh and reliable redirect
-        window.location.href = '/';
+        window.location.href = '/dashboard';
       } else {
         setError('Invalid response from server. Token missing.');
       }
