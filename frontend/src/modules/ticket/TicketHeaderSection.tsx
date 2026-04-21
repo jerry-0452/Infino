@@ -56,7 +56,7 @@ export const TicketHeaderSection: React.FC<TicketHeaderSectionProps> = ({
       <div className="flex items-center gap-6">
         <div className="flex items-center gap-2">
           <div className="flex -space-x-2.5 justify-end">
-            {(ticket.assignedUsers || []).slice(0, 3).map((u: any, i: number) => (
+            {(ticket.assignedUsers || []).filter(Boolean).slice(0, 3).map((u: any, i: number) => (
               <div 
                 key={i} 
                 className="w-7 h-7 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-700 border-2 border-card flex items-center justify-center text-[9px] font-black text-white uppercase shadow-md overflow-hidden transition-transform hover:scale-110"
@@ -107,8 +107,8 @@ export const TicketHeaderSection: React.FC<TicketHeaderSectionProps> = ({
                     <div className="px-4 py-6 flex items-center justify-center flex-col gap-2">
                       <Loader2 className="w-4 h-4 animate-spin text-blue-600" />
                     </div>
-                  ) : memberResults.map((m: any) => {
-                    const isAssigned = (ticket.assignedUsers || []).some((u: any) => (u._id || u) === m._id);
+                  ) : memberResults.filter(Boolean).map((m: any) => {
+                    const isAssigned = (ticket.assignedUsers || []).filter(Boolean).some((u: any) => (u._id || u) === m._id);
                     return (
                       <button
                         key={m._id}

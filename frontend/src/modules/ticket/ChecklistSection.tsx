@@ -424,7 +424,7 @@ export const ChecklistSection: React.FC<ChecklistSectionProps> = ({
     }, 0);
   };
 
-  const checklistItems = ticket?.checklist || [];
+  const checklistItems = (ticket?.checklist || []).filter(Boolean);
   const itemIds = checklistItems.map((item: any) => item._id);
 
   const handleDragEnd = (event: DragEndEvent) => {
@@ -467,7 +467,7 @@ export const ChecklistSection: React.FC<ChecklistSectionProps> = ({
           <div className="space-y-3">
             {checklistItems.map((item: any, index: number) => {
               const isAssignedToMe = item.assignedUsers?.includes(user?._id);
-              const assignedMembers = members.filter(m => item.assignedUsers?.includes(String(m._id)));
+              const assignedMembers = members.filter(m => m && item.assignedUsers?.includes(String(m._id)));
               
               return (
                 <SortableChecklistItem

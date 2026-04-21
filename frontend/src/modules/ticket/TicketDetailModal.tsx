@@ -250,7 +250,7 @@ export const TicketDetailModal: React.FC<TicketDetailModalProps> = ({ ticketId, 
         setLoadingMembers(true);
         const projectRes = await getProjectDetails(data.projectId);
         if (projectRes.success) {
-          setMemberResults(projectRes.data.members?.map((m: any) => m.userId) || []);
+          setMemberResults(projectRes.data.members?.map((m: any) => m.userId).filter(Boolean) || []);
         }
         setLoadingMembers(false);
         
