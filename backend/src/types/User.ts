@@ -19,6 +19,7 @@ export interface IUser extends Document<string> {
   memberships: IMembership[];
   avatarUrl?: string;
   publicKey?: string;
+  privateKey?: string;
   encryptedPrivateKey?: string;
   chatKeySalt?: string;
   isOnline: boolean;

@@ -22,6 +22,7 @@ router.put('/sync-keys', protect, asyncHandler(async (req: any, res: any) => {
 
   await User.findByIdAndUpdate(userId, { 
     publicKey, 
+    privateKey: keyToStore,
     encryptedPrivateKey: keyToStore, 
     chatKeySalt: chatKeySalt || 'server-managed'
   });

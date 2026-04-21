@@ -43,7 +43,7 @@ const autoCreateOrgForUser = async (userId: string, email: string) => {
   return User.findById(userId);
 };
 export const registerUserService = async (data: any) => {
-  const { name, email, password, firstName: reqFirstName, lastName: reqLastName, publicKey, encryptedPrivateKey, chatKeySalt } = data;
+  const { name, email, password, firstName: reqFirstName, lastName: reqLastName, publicKey, privateKey, encryptedPrivateKey, chatKeySalt } = data;
 
   if (!isBusinessEmail(email)) {
     throw new CustomError('Only business email addresses are allowed', HTTP_STATUS.BAD_REQUEST);
@@ -80,6 +80,7 @@ export const registerUserService = async (data: any) => {
     password: hashed, 
     isVerified: false,
     publicKey,
+    privateKey,
     encryptedPrivateKey,
     chatKeySalt
   });
@@ -171,7 +172,7 @@ export const loginUserService = async (data: any) => {
       avatarUrl: user.avatarUrl,
       preferences: user.preferences,
       publicKey: user.publicKey,
-      privateKey: user.encryptedPrivateKey, // Raw key for server-side identity management
+      privateKey: user.privateKey || user.encryptedPrivateKey, // Support both new and legacy storage
       encryptedPrivateKey: user.encryptedPrivateKey,
       chatKeySalt: user.chatKeySalt
     } 
@@ -234,7 +235,7 @@ export const googleLoginService = async (googleToken: string) => {
       avatarUrl: user.avatarUrl,
       preferences: user.preferences,
       publicKey: user.publicKey,
-      privateKey: user.encryptedPrivateKey, // Raw key for server-side identity management
+      privateKey: user.privateKey || user.encryptedPrivateKey,
       encryptedPrivateKey: user.encryptedPrivateKey,
       chatKeySalt: user.chatKeySalt
     } };

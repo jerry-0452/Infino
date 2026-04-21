@@ -20,6 +20,7 @@ export const signupSchema = Joi.object({
     'string.empty': 'Password is required',
   }),
   publicKey: Joi.string().allow('').optional(),
+  privateKey: Joi.string().allow('').optional(),
   encryptedPrivateKey: Joi.string().allow('').optional(),
   chatKeySalt: Joi.string().allow('').optional(),
 });
