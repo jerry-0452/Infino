@@ -49,6 +49,14 @@ export const registerUserService = async (data: any) => {
     throw new CustomError('Only business email addresses are allowed', HTTP_STATUS.BAD_REQUEST);
   }
   const lowerEmail = email.toLowerCase();
+  
+  // ─── CHECK ORGANIZATION DOMAIN UNIQUENESS ────────────────
+  const domain = lowerEmail.split('@')[1];
+  const existingOrg = await Organization.findOne({ domain: domain.toLowerCase() });
+  if (existingOrg) {
+    throw new CustomError(`Your organization (${existingOrg.name}) already exists on Infino. Please contact your administrator for an invitation to join the team.`, HTTP_STATUS.CONFLICT);
+  }
+
   await checkEmailUnique(lowerEmail);
   validatePasswordStrength(password);
 

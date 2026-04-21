@@ -135,7 +135,7 @@ export const SignupForm = ({ onLogin }: { onLogin: () => void }) => {
             disabled={loading}
           />
           {emailInvalid && (
-            <span className="absolute -bottom-5 left-1 text-[10px] text-red-500 font-medium">Please use a business email.</span>
+            <span className="absolute -bottom-5 left-1 text-[10px] text-red-500 font-bold uppercase tracking-tight">Only business/organisation email is allowed</span>
           )}
         </div>
       </div>

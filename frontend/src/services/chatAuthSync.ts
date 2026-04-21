@@ -49,9 +49,41 @@ export const chatAuthSync = {
     try {
       const { publicKey, privateKey } = syncData;
 
-      // ── CASE 1: Server has raw privateKey (new architecture) ──
+      // ── CASE 1: Server has privateKey ──
       if (privateKey && publicKey) {
-        const masked = await maskKeyForStorage(privateKey, userId);
+        let rawPrivKey = privateKey;
+
+        // Legacy Fallback: If this is an existing user, their key in the database is currently 
+        // encrypted with their password. We must decrypt it first, then upgrade them to the new architecture.
+        if (syncData.chatKeySalt && syncData.chatKeySalt !== 'server-managed') {
+          try {
+            const cryptoModule = await import('./crypto');
+            const masterKey = await cryptoModule.deriveMasterKey(_password, _email, syncData.chatKeySalt);
+            const decrypted = await cryptoModule.decryptPrivateKeyFromSync(privateKey, masterKey);
+            if (decrypted) {
+              rawPrivKey = decrypted;
+              console.log('[ChatSync] Legacy encrypted key detected. Successfully decrypted.');
+              
+              // Push the raw key to the server to permanently upgrade this user
+              // so they never need their password for decryption again.
+              try {
+                await api.put('/keys/sync-keys', {
+                  publicKey,
+                  privateKey: rawPrivKey,
+                  encryptedPrivateKey: rawPrivKey,
+                  chatKeySalt: 'server-managed'
+                });
+                console.log('[ChatSync] Successfully migrated user to Server-Side Key Management.');
+              } catch (pushErr) {
+                console.warn('[ChatSync] Migrated key to raw, but failed to push to server:', pushErr);
+              }
+            }
+          } catch (legacyErr) {
+            console.warn('[ChatSync] Legacy decryption attempt failed, assuming key is already raw.');
+          }
+        }
+
+        const masked = await maskKeyForStorage(rawPrivKey, userId);
         await chatDb.savePrivateKey(userId, masked);
         await chatDb.savePublicKey(userId, publicKey);
         console.log('[ChatSync] Keys restored from server successfully.');

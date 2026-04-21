@@ -94,7 +94,7 @@ export default function AcceptInvitePage() {
         // login(res.data.token, res.data.user);
         // setOrg(res.data.organization);
         setTimeout(() => {
-          window.location.replace('/login');
+          window.location.replace('/signup');
         }, 3000);
       } else {
         setError(res.message || 'Failed to accept invitation.');
