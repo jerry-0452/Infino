@@ -293,7 +293,7 @@ export default function ChatPage() {
     if (colorMode === 'text') {
       editor?.chain().focus().setColor(hex).run();
     } else {
-      editor?.chain().focus().toggleHighlight({ color: hex }).run();
+      editor?.chain().focus().setHighlight({ color: hex }).run();
     }
     setShowColorPicker(false);
   };
@@ -710,15 +710,12 @@ export default function ChatPage() {
           margin: 0 !important;
           line-height: 1.6 !important;
         }
-        .rich-text-content span[style] {
-          color: inherit;
-        }
         .rich-text-content mark {
-          background-color: #fbbf24 !important;
-          color: #1e293b !important;
+          background-color: var(--highlight-color, rgba(251, 191, 36, 0.45));
+          color: inherit;
           padding: 1px 4px !important;
           border-radius: 4px !important;
-          font-weight: 800 !important;
+          font-weight: 700 !important;
           box-decoration-break: clone;
           -webkit-box-decoration-break: clone;
         }

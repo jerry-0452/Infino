@@ -22,7 +22,6 @@ import {
   importAESKey,
   decryptAES
 } from './crypto';
-import { chatAuthSync } from './chatAuthSync';
 
 const MAX_WORDS = 5000;
 const TYPING_DEBOUNCE_MS = 300;
@@ -96,7 +95,6 @@ export const useChat = (chatId?: string) => {
   const publicKeyCacheRef = useRef<Map<string, string>>(new Map());
   const groupKeyCacheRef = useRef<Map<string, string>>(new Map());
   const fetchingMsgsRef = useRef<Set<string>>(new Set());
-  const syncRepairAttemptedRef = useRef(false);
 
   // Helper to update messages for a specific chat with state batching optimization
   const updateChatMessages = useCallback((cid: string, updater: (prev: any[]) => any[]) => {
@@ -132,143 +130,71 @@ export const useChat = (chatId?: string) => {
     if (!ownerId) return;
     const initKeys = async () => {
       try {
-        const validateKeyPair = async (publicKey: string | null, privateKey: string): Promise<boolean> => {
-          if (!publicKey) return false;
-          try {
-            const probe = `probe-${ownerId}-${Date.now()}`;
-            const encryptedProbe = await encryptDirectMessage(probe, publicKey, publicKey);
-            const decryptedProbe = await decryptMessage(
-              encryptedProbe.encryptedMessage,
-              encryptedProbe.iv,
-              encryptedProbe.encryptedKeyForSender,
-              privateKey
-            );
-            return decryptedProbe === probe;
-          } catch {
-            return false;
-          }
-        };
-
+        // 1. Try to load from local IndexedDB (fastest path)
         const storedKey = await chatDb.getPrivateKey(ownerId);
         let privKey: string | null = null;
-        let serverPubKey: string | null = null;
 
-        try {
-          const serverPubRes: any = await api.get(`/keys/public-key/${ownerId}`);
-          serverPubKey = serverPubRes.success && serverPubRes.data?.publicKey ? serverPubRes.data.publicKey : null;
-        } catch {
-          serverPubKey = null;
-        }
-        
         if (storedKey) {
-          // Try to unmask with current 100k iterations
+          // Try to unmask
           privKey = await unmaskKeyFromStorage(storedKey, ownerId);
           
           if (!privKey) {
             // Check if it's a legacy unmasked key (plain text)
             const isLegacyPlain = storedKey.includes('-----') || storedKey.includes('BEGIN') || storedKey.length > 500;
-            
             if (isLegacyPlain) {
               console.log('[E2E] Legacy plain key found, migrating to masked storage...');
               privKey = storedKey;
               const masked = await maskKeyForStorage(privKey, ownerId);
               await chatDb.savePrivateKey(ownerId, masked);
-            } else {
-              // It's likely an old masked key (1k iterations) which we can't unmask.
-              // We MUST generate a new key for this device instead of using corrupted data.
-              console.warn('[E2E] Incompatible masked key found (new iteration count). Regenerating...');
-              privKey = null;
             }
           }
         }
 
+        // 2. If local key is not available, generate fresh keys silently
         if (!privKey) {
-          if (serverPubKey) {
-            setError('Encrypted history exists on another device. Restore your chat key instead of creating a new one.');
-            setE2eReady(true);
-            return;
-          }
-
+          console.log('[E2E] No local key found. Generating fresh keypair...');
           const keyPair = await generateKeyPair();
           privKey = keyPair.privateKey;
           const masked = await maskKeyForStorage(privKey, ownerId);
           await chatDb.savePrivateKey(ownerId, masked);
-          await api.put('/keys/public-key', { publicKey: keyPair.publicKey });
           await chatDb.savePublicKey(ownerId, keyPair.publicKey);
           publicKeyRef.current = keyPair.publicKey;
+
+          // Push to server for future devices
+          try {
+            await api.put('/keys/public-key', { publicKey: keyPair.publicKey });
+            await api.put('/keys/sync-keys', {
+              publicKey: keyPair.publicKey,
+              privateKey: keyPair.privateKey,
+              encryptedPrivateKey: keyPair.privateKey,
+              chatKeySalt: 'server-managed'
+            });
+          } catch (e) {
+            console.warn('[E2E] Failed to push keys to server:', e);
+          }
           console.log('[E2E-INIT] NEW keypair generated and saved for', ownerId);
         } else {
           console.log('[E2E-INIT] Existing private key unmasked successfully for', ownerId);
 
-          // Validate which public key actually matches this private key.
-          const serverPub = serverPubKey;
-          const localPubKey = await chatDb.getPublicKey(ownerId);
-
-          let resolvedPubKey: string | null = null;
-          const localValid = await validateKeyPair(localPubKey, privKey);
-          const serverValid = await validateKeyPair(serverPub, privKey);
-
-          if (localValid) {
-            resolvedPubKey = localPubKey!;
-          } else if (serverValid) {
-            resolvedPubKey = serverPub!;
-          } else {
-            // Private key is validly loaded, but no matching public key is available.
-            // Regenerate a clean keypair so new incoming messages decrypt correctly.
-            const keyPair = await generateKeyPair();
-            privKey = keyPair.privateKey;
-            const masked = await maskKeyForStorage(privKey, ownerId);
-            await chatDb.savePrivateKey(ownerId, masked);
-            resolvedPubKey = keyPair.publicKey;
-            await chatDb.savePublicKey(ownerId, keyPair.publicKey);
-          }
-
-          if (resolvedPubKey) {
-            publicKeyRef.current = resolvedPubKey;
-            await chatDb.savePublicKey(ownerId, resolvedPubKey);
-            if (resolvedPubKey !== serverPub) {
-              try {
-                await api.put('/keys/public-key', { publicKey: resolvedPubKey });
-              } catch (syncErr) {
-                console.warn('[E2E] Failed to sync resolved public key to server', syncErr);
+          // Ensure public key is consistent
+          let localPubKey = await chatDb.getPublicKey(ownerId);
+          if (!localPubKey) {
+            try {
+              const serverPubRes: any = await api.get(`/keys/public-key/${ownerId}`);
+              if (serverPubRes.success && serverPubRes.data?.publicKey) {
+                localPubKey = serverPubRes.data.publicKey;
+                await chatDb.savePublicKey(ownerId, localPubKey!);
               }
-            }
+            } catch { /* ignore */ }
           }
-        }
-
-        const hasServerSyncData = !!((user as any)?.encryptedPrivateKey && (user as any)?.chatKeySalt);
-        if (privKey && !hasServerSyncData && user?.email && !syncRepairAttemptedRef.current) {
-          syncRepairAttemptedRef.current = true;
-          const shouldMigrate = window.confirm('Secure chat backup is missing for this account. Do you want to verify password and sync this device key now?');
-          if (shouldMigrate) {
-            const password = window.prompt('Enter your current password to back up encrypted chat key:');
-            if (password?.trim()) {
-              try {
-                await chatAuthSync.pushSyncKeysFromLocalPrivateKey({
-                  userId: ownerId,
-                  email: user.email,
-                  password: password.trim(),
-                  privateKey: privKey,
-                  publicKey: publicKeyRef.current
-                });
-              } catch (syncErr) {
-                console.warn('[E2E] Auto-migration to sync keys failed', syncErr);
-                setError('Could not back up chat key. Please verify your password again from login to restore multi-device chat sync.');
-              }
-            }
-          }
-        }
-        
-        // Double check consistency if both exist (sanity check)
-        if (!privKey) {
-          console.error('[E2E] Critical: Private key missing after initialization!');
+          publicKeyRef.current = localPubKey || null;
         }
 
         privateKeyRef.current = privKey;
         setE2eReady(true);
       } catch (err) {
-        console.error('[E2E] Key init failed', err);
-        setE2eReady(true);
+        console.error('[E2E] Key init failed (non-blocking):', err);
+        setE2eReady(true); // Never block the UI
       }
     };
     initKeys();

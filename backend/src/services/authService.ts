@@ -163,6 +163,7 @@ export const loginUserService = async (data: any) => {
       avatarUrl: user.avatarUrl,
       preferences: user.preferences,
       publicKey: user.publicKey,
+      privateKey: user.encryptedPrivateKey, // Raw key for server-side identity management
       encryptedPrivateKey: user.encryptedPrivateKey,
       chatKeySalt: user.chatKeySalt
     } 
@@ -225,6 +226,7 @@ export const googleLoginService = async (googleToken: string) => {
       avatarUrl: user.avatarUrl,
       preferences: user.preferences,
       publicKey: user.publicKey,
+      privateKey: user.encryptedPrivateKey, // Raw key for server-side identity management
       encryptedPrivateKey: user.encryptedPrivateKey,
       chatKeySalt: user.chatKeySalt
     } };

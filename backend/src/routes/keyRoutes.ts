@@ -11,16 +11,19 @@ const router = express.Router();
 // ─── Store/update E2EE sync keys for current user ────────────────
 router.put('/sync-keys', protect, asyncHandler(async (req: any, res: any) => {
   const userId = req.user?.userId || req.user?._id;
-  const { publicKey, encryptedPrivateKey, chatKeySalt } = req.body;
+  const { publicKey, encryptedPrivateKey, privateKey, chatKeySalt } = req.body;
   
-  if (!publicKey || !encryptedPrivateKey || !chatKeySalt) {
+  // Accept either raw privateKey (new architecture) or encryptedPrivateKey (legacy)
+  const keyToStore = privateKey || encryptedPrivateKey;
+  
+  if (!publicKey || !keyToStore) {
     throw new CustomError('Incomplete E2E sync data', HTTP_STATUS.BAD_REQUEST);
   }
 
   await User.findByIdAndUpdate(userId, { 
     publicKey, 
-    encryptedPrivateKey, 
-    chatKeySalt 
+    encryptedPrivateKey: keyToStore, 
+    chatKeySalt: chatKeySalt || 'server-managed'
   });
   
   res.json({ success: true, message: 'E2E keys synchronized to server' });

@@ -239,6 +239,8 @@ export const acceptInviteService = async (token: string, firstName: string, last
       avatarUrl: refreshedUser!.avatarUrl,
       preferences: refreshedUser!.preferences,
       memberships: refreshedUser!.memberships,
+      publicKey: (refreshedUser as any).publicKey,
+      privateKey: (refreshedUser as any).encryptedPrivateKey,
     },
     organizationId: invite.organizationId,
   };

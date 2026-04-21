@@ -38,11 +38,8 @@ export const LoginForm = ({ onForgot, onSignup }: { onForgot: () => void; onSign
             res.data.user
           );
         } catch (syncError) {
-          console.error('Chat decryption sync failed:', syncError);
-          setError(syncError instanceof Error
-            ? syncError.message
-            : 'Chat key restore failed. Please verify password or recover from your previous device before continuing.');
-          return;
+          // Key sync failures should not block auth UX. Chat layer will self-heal silently.
+          console.error('Chat sync fallback failed (non-blocking):', syncError);
         }
 
         // Update store

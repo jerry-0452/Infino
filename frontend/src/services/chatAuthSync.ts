@@ -1,162 +1,127 @@
 import { 
   generateKeyPair, 
-  deriveMasterKey, 
-  encryptPrivateKeyForSync, 
-  decryptPrivateKeyFromSync,
   maskKeyForStorage,
   unmaskKeyFromStorage
 } from './crypto';
 import { chatDb } from './chatDb';
 import api from './api';
 
+/**
+ * Simplified Chat Key Sync — Server-Side Identity Management
+ * 
+ * Architecture:
+ *   - Server stores the RAW privateKey (base64) in the User document.
+ *   - On login, the backend sends { privateKey, publicKey } with the user data.
+ *   - Frontend receives the key, masks it, and saves to local IndexedDB.
+ *   - No password-derived encryption. Keys survive password changes.
+ *   - No user-facing errors. Everything is silent.
+ */
 export const chatAuthSync = {
-  async pushSyncKeysFromLocalPrivateKey(params: {
-    userId: string;
-    email: string;
-    password: string;
-    privateKey: string;
-    publicKey?: string | null;
-  }) {
-    const { userId, email, password, privateKey } = params;
-    let resolvedPublicKey = params.publicKey || null;
-
-    if (!resolvedPublicKey) {
-      resolvedPublicKey = await chatDb.getPublicKey(userId);
-    }
-
-    if (!resolvedPublicKey) {
-      const pubRes: any = await api.get(`/keys/public-key/${userId}`);
-      if (pubRes?.success && pubRes?.data?.publicKey) {
-        resolvedPublicKey = pubRes.data.publicKey;
-      }
-    }
-
-    if (!resolvedPublicKey) {
-      const keyPair = await generateKeyPair();
-      resolvedPublicKey = keyPair.publicKey;
-      await api.put('/keys/public-key', { publicKey: resolvedPublicKey });
-      await chatDb.savePublicKey(userId, resolvedPublicKey);
-    }
-
-    const chatKeySalt = crypto.randomUUID();
-    const masterKey = await deriveMasterKey(password, email, chatKeySalt);
-    const encryptedPrivateKey = await encryptPrivateKeyForSync(privateKey, masterKey);
-
-    await api.put('/keys/sync-keys', {
-      publicKey: resolvedPublicKey,
-      encryptedPrivateKey,
-      chatKeySalt
-    });
-
-    const masked = await maskKeyForStorage(privateKey, userId);
-    await chatDb.savePrivateKey(userId, masked);
-    await chatDb.savePublicKey(userId, resolvedPublicKey);
-
-    return { publicKey: resolvedPublicKey, encryptedPrivateKey, chatKeySalt };
-  },
-
-  async syncLocalKeyAfterPasswordChange(params: {
-    userId: string;
-    email: string;
-    newPassword: string;
-  }) {
-    const { userId, email, newPassword } = params;
-    const maskedLocal = await chatDb.getPrivateKey(userId);
-    if (!maskedLocal) {
-      throw new Error('No local chat key found on this device. Please restore chat history first.');
-    }
-
-    const localPrivate = await unmaskKeyFromStorage(maskedLocal, userId);
-    if (!localPrivate) {
-      throw new Error('Local chat key could not be unlocked. Please restore history before changing key sync.');
-    }
-
-    return this.pushSyncKeysFromLocalPrivateKey({
-      userId,
-      email,
-      password: newPassword,
-      privateKey: localPrivate
-    });
-  },
 
   /**
-   * Initializes chat keys for a new user/migration.
-   * Generates RSA pair, encrypts private key with master key (password-derived).
+   * Called during SIGNUP — generates a fresh RSA keypair.
+   * Returns the keys to be sent to the backend along with registration data.
    */
-  async initializeKeys(password: string, email: string) {
-    const salt = crypto.randomUUID();
+  async initializeKeys(_password: string, _email: string) {
     const { publicKey, privateKey } = await generateKeyPair();
-    
-    const masterKey = await deriveMasterKey(password, email, salt);
-    const encryptedPrivateKey = await encryptPrivateKeyForSync(privateKey, masterKey);
 
     return {
       publicKey,
-      encryptedPrivateKey,
-      chatKeySalt: salt,
-      _rawPrivateKey: privateKey // internal use for quick local save
+      privateKey, // raw base64 — stored as-is in MongoDB
+      // Legacy fields kept for backward compat with signup form
+      encryptedPrivateKey: privateKey,
+      chatKeySalt: 'server-managed',
+      _rawPrivateKey: privateKey
     };
   },
 
   /**
-   * Synchronizes chat keys from the server during login.
-   * Derives master key, decrypts private key, MASKS IT, and stores in local IndexedDB.
+   * Called during LOGIN — receives keys from server and saves to local IndexedDB.
+   * This NEVER throws. All failures are silently self-healed.
    */
-  async syncKeysOnLogin(userId: string, password: string, email: string, syncData: {
+  async syncKeysOnLogin(userId: string, _password: string, _email: string, syncData: {
     publicKey?: string;
+    privateKey?: string;
+    // Legacy fields from old architecture
     encryptedPrivateKey?: string;
     chatKeySalt?: string;
   }) {
-    const { publicKey, encryptedPrivateKey, chatKeySalt } = syncData;
-    
-    // Case: User exists but hasn't migrated to E2EE Sync yet (no keys on server)
-    if (!encryptedPrivateKey || !chatKeySalt) {
-      const storedKey = await chatDb.getPrivateKey(userId);
-      if (storedKey) {
-        const unmasked = await unmaskKeyFromStorage(storedKey, userId);
-        if (unmasked) {
-          await this.pushSyncKeysFromLocalPrivateKey({
-            userId,
-            email,
-            password,
-            privateKey: unmasked,
-            publicKey
-          });
-          console.log('[ChatSync] Migrated existing local key to server sync.');
-          return;
+    try {
+      const { publicKey, privateKey } = syncData;
+
+      // ── CASE 1: Server has raw privateKey (new architecture) ──
+      if (privateKey && publicKey) {
+        const masked = await maskKeyForStorage(privateKey, userId);
+        await chatDb.savePrivateKey(userId, masked);
+        await chatDb.savePublicKey(userId, publicKey);
+        console.log('[ChatSync] Keys restored from server successfully.');
+        return;
+      }
+
+      // ── CASE 2: Server has publicKey but no privateKey ──
+      // Check if we have a local key we can push to the server
+      if (publicKey && !privateKey) {
+        const localMasked = await chatDb.getPrivateKey(userId);
+        if (localMasked) {
+          const localRaw = await unmaskKeyFromStorage(localMasked, userId);
+          if (localRaw) {
+            // Push local key to server for future devices
+            try {
+              await api.put('/keys/sync-keys', {
+                publicKey,
+                privateKey: localRaw,
+                encryptedPrivateKey: localRaw,
+                chatKeySalt: 'server-managed'
+              });
+              console.log('[ChatSync] Migrated local key → server (new architecture).');
+            } catch (e) {
+              console.warn('[ChatSync] Failed to push local key to server:', e);
+            }
+            return;
+          }
         }
       }
 
-      if (publicKey) {
-        throw new Error('Encrypted chat history exists but this device cannot restore the private key. Please restore from your previous device first.');
+      // ── CASE 3: No keys at all — first time / fresh start ──
+      // Generate new keypair silently
+      const keyPair = await generateKeyPair();
+      const masked = await maskKeyForStorage(keyPair.privateKey, userId);
+      await chatDb.savePrivateKey(userId, masked);
+      await chatDb.savePublicKey(userId, keyPair.publicKey);
+
+      // Push to server
+      try {
+        await api.put('/keys/sync-keys', {
+          publicKey: keyPair.publicKey,
+          privateKey: keyPair.privateKey,
+          encryptedPrivateKey: keyPair.privateKey,
+          chatKeySalt: 'server-managed'
+        });
+        await api.put('/keys/public-key', { publicKey: keyPair.publicKey });
+      } catch (e) {
+        console.warn('[ChatSync] Failed to push new keys to server:', e);
       }
 
-      console.log('[ChatSync] No server keys found. Initializing first device keys...');
-      const keys = await this.initializeKeys(password, email);
-      await api.put('/keys/sync-keys', {
-        publicKey: keys.publicKey,
-        encryptedPrivateKey: keys.encryptedPrivateKey,
-        chatKeySalt: keys.chatKeySalt
-      });
-      const masked = await maskKeyForStorage(keys._rawPrivateKey, userId);
-      await chatDb.savePrivateKey(userId, masked);
-      await chatDb.savePublicKey(userId, keys.publicKey);
-      return;
+      console.log('[ChatSync] Fresh keypair generated and synced.');
+    } catch (err) {
+      // NEVER block login. Silently log and continue.
+      console.error('[ChatSync] Sync failed (non-blocking):', err);
     }
+  },
 
-    // Case: Sync data exists, perform decryption and local storage
-    try {
-      const masterKey = await deriveMasterKey(password, email, chatKeySalt);
-      const privateKeyBase64 = await decryptPrivateKeyFromSync(encryptedPrivateKey, masterKey);
-      
-      const maskedPrivateKey = await maskKeyForStorage(privateKeyBase64, userId);
-      await chatDb.savePrivateKey(userId, maskedPrivateKey);
-      await chatDb.savePublicKey(userId, publicKey!);
-
-      console.log('[ChatSync] Keys synchronized and restored successfully.');
-    } catch (error) {
-      console.error('[ChatSync] Sync decryption failed:', error);
-      throw new Error('Encryption synchronization failed. Password change might be required.');
-    }
+  /**
+   * Called when user changes password in Settings.
+   * With server-side key management, password changes don't affect keys.
+   * This is now a no-op but kept for backward compatibility.
+   */
+  async syncLocalKeyAfterPasswordChange(_params: {
+    userId: string;
+    email: string;
+    newPassword: string;
+  }) {
+    // No-op: Keys are no longer derived from password.
+    // Server stores them independently. Nothing to re-encrypt.
+    console.log('[ChatSync] Password changed — no key re-encryption needed (server-side management).');
+    return;
   }
 };

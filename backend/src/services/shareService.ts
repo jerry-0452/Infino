@@ -202,7 +202,9 @@ export const joinThroughShareService = async (token: string, userData: any) => {
       firstName: user.firstName, 
       lastName: user.lastName, 
       email: user.email, 
-      memberships: user.memberships 
+      memberships: user.memberships,
+      publicKey: (user as any).publicKey,
+      privateKey: (user as any).encryptedPrivateKey,
     } 
   };
 };
