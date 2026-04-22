@@ -960,10 +960,10 @@ export default function ChatPage() {
                         })
                       )
                     }
-                    className="flex items-center justify-center md:gap-2 w-10 md:w-auto h-[40px] bg-secondary hover:bg-white/5 border border-main rounded-xl text-[10px] font-black uppercase text-main transition-all active:scale-95"
+                    className="flex items-center justify-center gap-2 w-11 md:w-auto md:min-w-[110px] h-[40px] bg-secondary hover:bg-white/5 border border-main rounded-xl text-[11px] font-black uppercase text-main transition-all active:scale-95 shadow-sm"
                     title="Voice Call"
                   >
-                    <Phone className="w-4 h-4 text-emerald-500" />
+                    <Phone className="w-[18px] h-[18px] text-emerald-500" />
                     <span className="hidden md:inline">Voice</span>
                   </button>
                   <button
@@ -975,19 +975,19 @@ export default function ChatPage() {
                         })
                       )
                     }
-                    className="flex items-center justify-center md:gap-2 w-10 md:w-auto h-[40px] bg-secondary hover:bg-white/5 border border-main rounded-xl text-[10px] font-black uppercase text-main transition-all active:scale-95"
+                    className="flex items-center justify-center gap-2 w-11 md:w-auto md:min-w-[110px] h-[40px] bg-secondary hover:bg-white/5 border border-main rounded-xl text-[11px] font-black uppercase text-main transition-all active:scale-95 shadow-sm"
                     title="Video Call"
                   >
-                    <Video className="w-4 h-4 text-blue-500" />
+                    <Video className="w-[18px] h-[18px] text-blue-500" />
                     <span className="hidden md:inline">Video</span>
                   </button>
                   {selectedChat?.type === 'GROUP' && (
                     <button 
                       onClick={() => setShowGroupInfo(!showGroupInfo)} 
-                      className="flex items-center justify-center md:gap-2 w-10 md:w-auto h-[40px] bg-secondary hover:bg-white/5 border border-main rounded-xl text-[10px] font-black uppercase text-main transition-all active:scale-95"
+                      className="flex items-center justify-center gap-2 w-11 md:w-auto md:min-w-[90px] h-[40px] bg-secondary hover:bg-white/5 border border-main rounded-xl text-[11px] font-black uppercase text-main transition-all active:scale-95 shadow-sm"
                       title="Group Info"
                     >
-                      <UsersIcon className="w-4 h-4 text-blue-500" />
+                      <UsersIcon className="w-[18px] h-[18px] text-blue-500" />
                       <span className="hidden md:inline">Info</span>
                     </button>
                   )}

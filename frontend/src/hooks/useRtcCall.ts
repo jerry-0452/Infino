@@ -639,22 +639,35 @@ export const useRtcCall = () => {
 
   useEffect(() => {
     if (!socket || !user?._id || !user) return;
-    const authStorage = localStorage.getItem('infino-auth-storage');
-    let token = localStorage.getItem('token') || '';
-    let orgId: string | null = null;
-    if (authStorage) {
-      try {
-        const parsed = JSON.parse(authStorage);
-        if (parsed?.state?.token) token = parsed.state.token;
-        if (parsed?.state?.currentOrg) {
-          orgId = typeof parsed.state.currentOrg === 'string' ? parsed.state.currentOrg : parsed.state.currentOrg._id;
+
+    const setupRtcUser = () => {
+      const authStorage = localStorage.getItem('infino-auth-storage');
+      let token = localStorage.getItem('token') || '';
+      let orgId: string | null = null;
+      if (authStorage) {
+        try {
+          const parsed = JSON.parse(authStorage);
+          if (parsed?.state?.token) token = parsed.state.token;
+          if (parsed?.state?.currentOrg) {
+            orgId = typeof parsed.state.currentOrg === 'string' ? parsed.state.currentOrg : parsed.state.currentOrg._id;
+          }
+        } catch {
+          // ignore
         }
-      } catch {
-        // ignore
       }
-    }
-    if (token) socket.emit('join', { userId: user._id, token });
-    if (orgId) socket.emit('join-org', orgId);
+      if (token) socket.emit('join', { userId: user._id, token });
+      if (orgId) socket.emit('join-org', orgId);
+    };
+
+    // Initial setup
+    setupRtcUser();
+
+    // Re-setup on reconnection
+    socket.on('connect', setupRtcUser);
+
+    return () => {
+      socket.off('connect', setupRtcUser);
+    };
   }, [socket, user?._id]);
 
   useEffect(() => {

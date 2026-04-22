@@ -58,15 +58,26 @@ export const useNotificationSocket = () => {
 
     const socket = getSocket();
     
-    // Join user-specific room for private notifications
-    // Join user-specific room for private notifications with JWT verification
-    socket.emit('join', { userId: user._id, token });
-    
-    // Also join organization room for org-wide sync if needed
-    const orgId = user.memberships?.[0]?.organizationId;
-    if (orgId) {
-      socket.emit('join-org', orgId);
+    const setupRooms = () => {
+      if (!token || !user) return;
+      
+      // Join user-specific room for private notifications with JWT verification
+      socket.emit('join', { userId: user._id, token });
+      
+      // Also join organization room for org-wide sync if needed
+      const orgId = user.memberships?.[0]?.organizationId;
+      if (orgId) {
+        socket.emit('join-org', orgId);
+      }
+    };
+
+    // Initial join
+    if (socket.connected) {
+      setupRooms();
     }
+
+    // FIX: Re-join on every reconnection to maintain room membership
+    socket.on('connect', setupRooms);
 
     const handleNotification = (data: any) => {
       // Double check recipient to avoid leaks if somehow received via org room
@@ -125,6 +136,7 @@ export const useNotificationSocket = () => {
     socket.on('notification', handleNotification);
 
     return () => {
+      socket.off('connect', setupRooms);
       socket.off('notification', handleNotification);
     };
   }, [token, user, addToast]);

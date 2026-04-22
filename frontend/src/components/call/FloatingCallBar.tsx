@@ -202,10 +202,10 @@ export const FloatingCallBar = () => {
         <div className={cn(
           "rounded-[28px] border border-white/20 bg-slate-900/80 backdrop-blur-3xl shadow-[0_32px_64px_rgba(0,0,0,0.5)] text-white overflow-hidden ring-1 ring-white/10 transition-all duration-500 ease-in-out",
           (mode === 'audio' && !screenSharerId) 
-            ? "w-[400px] h-auto flex flex-col" // Compact for voice ONLY IF NO SCREEN SHARE
-            : (isMaximized ? "w-[min(92vw,1100px)] h-[min(85vh,720px)] flex flex-col" : "w-max")
+            ? "w-[400px] h-auto flex flex-col" 
+            : (isMaximized ? "w-[min(94vw,1200px)] h-[min(90vh,800px)] flex flex-col" : "w-max")
         )}>
-          <div className="px-4 py-3 flex items-center gap-3 min-w-[320px]">
+          <div className="px-5 py-4 flex items-center gap-4 min-w-[320px] border-b border-white/5 bg-white/[0.02]">
             <button
               onClick={() => setMinimized(!minimized)}
               className="p-2 rounded-lg hover:bg-white/10 transition-colors"
@@ -234,7 +234,7 @@ export const FloatingCallBar = () => {
                     className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center"
                     title={isMuted ? 'Unmute' : 'Mute'}
                   >
-                    {isMuted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+                    {isMuted ? <MicOff className="w-5 h-5 text-white" /> : <Mic className="w-5 h-5 text-white" />}
                   </button>
                   {mode === 'video' && (
                     <>
@@ -243,7 +243,7 @@ export const FloatingCallBar = () => {
                         className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center transition-all"
                         title={isCameraOff ? 'Camera on' : 'Camera off'}
                       >
-                        {isCameraOff ? <VideoOff className="w-4 h-4" /> : <Video className="w-4 h-4" />}
+                        {isCameraOff ? <VideoOff className="w-5 h-5 text-white" /> : <Video className="w-5 h-5 text-white" />}
                       </button>
                     </>
                   )}
@@ -257,10 +257,10 @@ export const FloatingCallBar = () => {
                       title={isScreenSharing ? 'Stop sharing' : 'Share Screen'}
                       disabled={!!screenSharerId && !isScreenSharing}
                     >
-                      {isScreenSharing ? <MonitorOff className="w-4 h-4" /> : (
-                        <div className="w-5 h-5 flex flex-col items-center justify-center border-2 border-current rounded-md p-0.5">
-                          <div className="w-0 h-0 border-l-[4px] border-r-[4px] border-b-[5px] border-l-transparent border-r-transparent border-b-current" />
-                          <div className="w-[2px] h-[4px] bg-current" />
+                      {isScreenSharing ? <MonitorOff className="w-5 h-5" /> : (
+                        <div className="w-6 h-6 flex flex-col items-center justify-center border-2 border-current rounded-md p-0.5">
+                          <div className="w-0 h-0 border-l-[5px] border-r-[5px] border-b-[6px] border-l-transparent border-r-transparent border-b-current" />
+                          <div className="w-[3px] h-[5px] bg-current" />
                         </div>
                       )}
                     </button>
@@ -272,7 +272,7 @@ export const FloatingCallBar = () => {
                       className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center transition-all"
                       title={isMaximized ? 'Minimize' : 'Maximize'}
                     >
-                      {isMaximized ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+                      {isMaximized ? <Minimize2 className="w-5 h-5" /> : <Maximize2 className="w-5 h-5" />}
                     </button>
                   )}
                 </>
@@ -282,13 +282,13 @@ export const FloatingCallBar = () => {
                 className="w-10 h-10 rounded-full bg-red-500 hover:bg-red-600 flex items-center justify-center"
                 title="End call"
               >
-                <PhoneOff className="w-4 h-4" />
+                <PhoneOff className="w-5 h-5" />
               </button>
             </div>
           </div>
 
           {!minimized && (stage === 'active' || stage === 'outgoing') && (
-            <div className={cn("px-4 pb-4 flex-1 flex flex-col min-h-0", isMaximized && "px-6 pb-6")}>
+            <div className={cn("px-4 pb-4 flex-1 flex flex-col min-h-0", isMaximized && "px-8 pb-8")}>
               {mode === 'audio' && !screenSharerId ? (
                 /* ─── VOICE CALL SPECIALIZED UI (COMPACT) ─── */
                 <div className="flex-1 rounded-2xl bg-slate-900/40 border border-white/5 flex flex-col items-center justify-center p-8 relative overflow-hidden min-h-[300px]">
@@ -335,7 +335,10 @@ export const FloatingCallBar = () => {
                 </div>
               ) : (
                 /* ─── VIDEO CALL UI ─── */
-                <div className="relative flex-1 aspect-video rounded-2xl bg-black/60 overflow-hidden border border-white/10 shadow-2xl">
+                <div className={cn(
+                  "relative flex-1 rounded-3xl bg-black/80 overflow-hidden border border-white/10 shadow-2xl flex flex-col",
+                  !isMaximized && "aspect-video"
+                )}>
                   {/* ─── MAIN VIEW (Screen Share or Participant) ─── */}
                   {screenSharerId || sortedRemoteStreams.length > 0 ? (
                     (() => {
@@ -390,23 +393,35 @@ export const FloatingCallBar = () => {
                       );
                     })()
                   ) : (
-                    <div className="w-full h-full flex items-center justify-center bg-slate-950/50">
-                      <div className="flex flex-col items-center gap-6">
-                        <div className="relative">
-                          <div className="absolute inset-0 bg-blue-500 blur-3xl opacity-20 animate-pulse" />
-                          <img
-                            src={memberAvatar(activeChat, primaryRemoteId || '', title)}
-                            alt=""
-                            className="w-32 h-32 rounded-full border-2 border-blue-500/30 object-cover shadow-2xl p-1 bg-slate-900"
-                          />
+                    <div className="flex-1 w-full flex items-center justify-center bg-slate-950/80 min-h-[400px]">
+                      <div className="flex flex-col items-center gap-8">
+                        <div className="relative group">
+                          <div className="absolute inset-0 bg-blue-500 blur-[80px] opacity-20 group-hover:opacity-40 transition-opacity animate-pulse" />
+                          <div className="relative ring-4 ring-white/5 rounded-full p-2 bg-slate-900 shadow-2xl">
+                            <img
+                              src={memberAvatar(activeChat, primaryRemoteId || '', title)}
+                              alt=""
+                              className="w-32 h-32 md:w-48 md:h-48 rounded-full border-2 border-white/10 object-cover"
+                            />
+                          </div>
+                          {/* Pulsing signal rings */}
+                          <div className="absolute inset-0 rounded-full border border-blue-500/30 animate-ping [animation-duration:3s]" />
+                          <div className="absolute inset-0 rounded-full border border-blue-500/20 animate-ping [animation-duration:4s]" />
                         </div>
-                        <div className="text-center">
-                          <p className="text-lg font-black text-white/90 tracking-tight">
-                            {stage === 'outgoing' ? `Calling ${title}...` : (primaryRemoteId ? memberDisplayName(activeChat, primaryRemoteId) : 'Waiting for participant...')}
-                          </p>
-                          <p className="text-[10px] font-black uppercase tracking-[0.3em] text-white/30 mt-2">
-                            {stage === 'outgoing' ? 'Awaiting Connection' : 'Initializing Secure Stream'}
-                          </p>
+                        <div className="text-center z-10 px-6">
+                          <h2 className="text-2xl md:text-4xl font-black text-white tracking-tight leading-none mb-3">
+                            {stage === 'outgoing' ? `Calling ` : ''}{title}
+                          </h2>
+                          <div className="flex items-center justify-center gap-3">
+                            <div className="flex gap-1">
+                              <span className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-bounce [animation-delay:-0.3s]" />
+                              <span className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-bounce [animation-delay:-0.15s]" />
+                              <span className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-bounce" />
+                            </div>
+                            <p className="text-[10px] md:text-xs font-black uppercase tracking-[0.4em] text-white/40">
+                              {stage === 'outgoing' ? 'Encrypted Nexus Link' : 'Secure P2P Channel'}
+                            </p>
+                          </div>
                         </div>
                       </div>
                     </div>
