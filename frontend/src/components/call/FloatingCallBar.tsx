@@ -119,11 +119,19 @@ export const FloatingCallBar = () => {
   // Reset position on new call
   useEffect(() => {
     if (stage !== 'idle' || incoming) {
-      const defaultY = window.innerHeight - (mode === 'audio' ? 220 : 450);
-      const defaultX = (window.innerWidth / 2) - 200;
-      setPos({ x: defaultX, y: Math.max(50, defaultY) });
+      // Center it vertically and horizontally by default for best visibility
+      const barHeight = mode === 'audio' ? 420 : 580;
+      const barWidth = mode === 'audio' ? 400 : 600;
+      
+      const defaultY = (window.innerHeight - barHeight) / 2;
+      const defaultX = (window.innerWidth - barWidth) / 2;
+      
+      setPos({ 
+        x: Math.max(20, defaultX), 
+        y: Math.max(60, defaultY) 
+      });
     }
-  }, [stage === 'idle', !!incoming]);
+  }, [stage === 'idle', !!incoming, mode]);
 
   const activeChat = useMemo(() => chats.find((c: any) => String(c._id) === String(chatId)), [chats, chatId]);
   const title = resolveName(activeChat, user?._id);
@@ -207,11 +215,15 @@ export const FloatingCallBar = () => {
         )}>
           <div className="px-5 py-4 flex items-center gap-4 min-w-[320px] border-b border-white/5 bg-white/[0.02]">
             <button
-              onClick={() => setMinimized(!minimized)}
-              className="p-2 rounded-lg hover:bg-white/10 transition-colors"
-              title={minimized ? 'Expand' : 'Collapse'}
+              onClick={() => setSwapped(!swapped)}
+              className="p-2 rounded-lg hover:bg-white/10 transition-colors text-white/50 hover:text-white"
+              title="Swap Views"
             >
-              {minimized ? <Maximize2 className="w-4 h-4" /> : <Minimize2 className="w-4 h-4" />}
+              <div className="w-4 h-4 flex items-center justify-center">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="w-full h-full rotate-45">
+                  <path d="m16 3 4 4-4 4" /><path d="M20 7H9" /><path d="m8 21-4-4 4-4" /><path d="M4 17h11" />
+                </svg>
+              </div>
             </button>
             <div className="flex-1 min-w-0">
               <p className="text-[11px] uppercase tracking-[0.2em] font-black text-white/70">
@@ -227,6 +239,13 @@ export const FloatingCallBar = () => {
             </div>
 
             <div className="flex items-center gap-2">
+              <button
+                onClick={() => setMinimized(!minimized)}
+                className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center transition-all"
+                title={minimized ? 'Expand' : 'Collapse'}
+              >
+                {minimized ? <Maximize2 className="w-5 h-5" /> : <Minimize2 className="w-5 h-5" />}
+              </button>
               {!minimized && (
                 <>
                   <button
@@ -477,14 +496,8 @@ export const FloatingCallBar = () => {
                       );
                     })()}
                     
-                    <div className="absolute inset-0 bg-black/0 group-hover/pip:bg-black/20 transition-colors flex items-center justify-center z-30">
-                      <button 
-                        onClick={(e) => { e.stopPropagation(); setSwapped(!swapped); }}
-                        className="opacity-0 group-hover/pip:opacity-100 p-2 bg-blue-500 rounded-lg text-white shadow-lg transition-all active:scale-90"
-                        title="Swap Views"
-                      >
-                        <Maximize2 className="w-4 h-4" />
-                      </button>
+                    <div className="absolute inset-0 bg-black/0 transition-colors z-30" onClick={() => setSwapped(!swapped)}>
+                      {/* Interaction layer for swapping on click instead of hover button */}
                     </div>
 
                     <div className="absolute bottom-1.5 left-2 z-20 flex items-center gap-1.5 bg-black/40 backdrop-blur-md px-2 py-0.5 rounded-full border border-white/10">
