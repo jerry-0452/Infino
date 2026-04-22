@@ -215,9 +215,19 @@ export const FloatingCallBar = () => {
         )}>
           <div className="px-5 py-4 flex items-center gap-4 min-w-[320px] border-b border-white/5 bg-white/[0.02]">
             <button
+              onClick={() => setMinimized(!minimized)}
+              className="p-2 rounded-lg hover:bg-white/10 transition-colors text-white/50 hover:text-white shrink-0"
+              title={minimized ? 'Expand' : 'Collapse'}
+            >
+              {minimized ? <Maximize2 className="w-4 h-4" /> : <Minimize2 className="w-4 h-4" />}
+            </button>
+            <button
               onClick={() => setSwapped(!swapped)}
-              className="p-2 rounded-lg hover:bg-white/10 transition-colors text-white/50 hover:text-white"
-              title="Swap Views"
+              className={cn(
+                "p-2 rounded-lg transition-all shrink-0",
+                swapped ? "bg-blue-500 text-white shadow-lg" : "hover:bg-white/10 text-white/50 hover:text-white"
+              )}
+              title="Swap Big/Small View"
             >
               <div className="w-4 h-4 flex items-center justify-center">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="w-full h-full rotate-45">
@@ -225,6 +235,7 @@ export const FloatingCallBar = () => {
                 </svg>
               </div>
             </button>
+            
             <div className="flex-1 min-w-0">
               <p className="text-[11px] uppercase tracking-[0.2em] font-black text-white/70">
                 {stage === 'outgoing' ? 'Calling...' : stage === 'active' ? 'In call' : 'Call'}
@@ -239,18 +250,11 @@ export const FloatingCallBar = () => {
             </div>
 
             <div className="flex items-center gap-2">
-              <button
-                onClick={() => setMinimized(!minimized)}
-                className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center transition-all"
-                title={minimized ? 'Expand' : 'Collapse'}
-              >
-                {minimized ? <Maximize2 className="w-5 h-5" /> : <Minimize2 className="w-5 h-5" />}
-              </button>
               {!minimized && (
                 <>
                   <button
                     onClick={() => window.dispatchEvent(new CustomEvent('infino:toggle-mute'))}
-                    className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center"
+                    className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center transition-all"
                     title={isMuted ? 'Unmute' : 'Mute'}
                   >
                     {isMuted ? <MicOff className="w-5 h-5 text-white" /> : <Mic className="w-5 h-5 text-white" />}
@@ -284,7 +288,7 @@ export const FloatingCallBar = () => {
                       )}
                     </button>
                   )}
-                  {/* Maximize button only for video or screen share */}
+                  {/* Global Maximize button for scaling UI */}
                   {(mode === 'video' || !!screenSharerId) && (
                     <button
                       onClick={() => setIsMaximized((prev) => !prev)}
@@ -298,7 +302,7 @@ export const FloatingCallBar = () => {
               )}
               <button
                 onClick={() => window.dispatchEvent(new CustomEvent('infino:end-call'))}
-                className="w-10 h-10 rounded-full bg-red-500 hover:bg-red-600 flex items-center justify-center"
+                className="w-10 h-10 rounded-full bg-red-500 hover:bg-red-600 flex items-center justify-center shadow-lg active:scale-95 transition-all"
                 title="End call"
               >
                 <PhoneOff className="w-5 h-5" />
@@ -412,38 +416,62 @@ export const FloatingCallBar = () => {
                       );
                     })()
                   ) : (
-                    <div className="flex-1 w-full flex items-center justify-center bg-slate-950/80 min-h-[400px]">
-                      <div className="flex flex-col items-center gap-8">
-                        <div className="relative group">
-                          <div className="absolute inset-0 bg-blue-500 blur-[80px] opacity-20 group-hover:opacity-40 transition-opacity animate-pulse" />
-                          <div className="relative ring-4 ring-white/5 rounded-full p-2 bg-slate-900 shadow-2xl">
-                            <img
-                              src={memberAvatar(activeChat, primaryRemoteId || '', title)}
-                              alt=""
-                              className="w-32 h-32 md:w-48 md:h-48 rounded-full border-2 border-white/10 object-cover"
+                    (() => {
+                      // If user wants to see themselves big during outgoing
+                      if (swapped && localStream && !isCameraOff) {
+                        return (
+                          <div className="w-full h-full relative group/main">
+                             <video
+                              autoPlay
+                              playsInline
+                              muted
+                              ref={(el) => {
+                                if (el && localStream) el.srcObject = localStream;
+                              }}
+                              className="w-full h-full object-cover mirror-mode"
                             />
-                          </div>
-                          {/* Pulsing signal rings */}
-                          <div className="absolute inset-0 rounded-full border border-blue-500/30 animate-ping [animation-duration:3s]" />
-                          <div className="absolute inset-0 rounded-full border border-blue-500/20 animate-ping [animation-duration:4s]" />
-                        </div>
-                        <div className="text-center z-10 px-6">
-                          <h2 className="text-2xl md:text-4xl font-black text-white tracking-tight leading-none mb-3">
-                            {stage === 'outgoing' ? `Calling ` : ''}{title}
-                          </h2>
-                          <div className="flex items-center justify-center gap-3">
-                            <div className="flex gap-1">
-                              <span className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-bounce [animation-delay:-0.3s]" />
-                              <span className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-bounce [animation-delay:-0.15s]" />
-                              <span className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-bounce" />
+                            <div className="absolute top-4 left-4 bg-black/40 backdrop-blur-md px-3 py-1 rounded-full border border-white/20 flex items-center gap-2">
+                              <span className="text-[10px] font-black uppercase text-white tracking-widest">Your Private Preview</span>
                             </div>
-                            <p className="text-[10px] md:text-xs font-black uppercase tracking-[0.4em] text-white/40">
-                              {stage === 'outgoing' ? 'Encrypted Nexus Link' : 'Secure P2P Channel'}
-                            </p>
+                          </div>
+                        );
+                      }
+
+                      return (
+                        <div className="flex-1 w-full flex items-center justify-center bg-slate-950/80 min-h-[400px]">
+                          <div className="flex flex-col items-center gap-8">
+                            <div className="relative group">
+                              <div className="absolute inset-0 bg-blue-500 blur-[80px] opacity-20 group-hover:opacity-40 transition-opacity animate-pulse" />
+                              <div className="relative ring-4 ring-white/5 rounded-full p-2 bg-slate-900 shadow-2xl">
+                                <img
+                                  src={memberAvatar(activeChat, primaryRemoteId || '', title)}
+                                  alt=""
+                                  className="w-32 h-32 md:w-48 md:h-48 rounded-full border-2 border-white/10 object-cover"
+                                />
+                              </div>
+                              {/* Pulsing signal rings */}
+                              <div className="absolute inset-0 rounded-full border border-blue-500/30 animate-ping [animation-duration:3s]" />
+                              <div className="absolute inset-0 rounded-full border border-blue-500/20 animate-ping [animation-duration:4s]" />
+                            </div>
+                            <div className="text-center z-10 px-6">
+                              <h2 className="text-2xl md:text-4xl font-black text-white tracking-tight leading-none mb-3">
+                                {stage === 'outgoing' ? `Calling ` : ''}{title}
+                              </h2>
+                              <div className="flex items-center justify-center gap-3">
+                                <div className="flex gap-1">
+                                  <span className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-bounce [animation-delay:-0.3s]" />
+                                  <span className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-bounce [animation-delay:-0.15s]" />
+                                  <span className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-bounce" />
+                                </div>
+                                <p className="text-[10px] md:text-xs font-black uppercase tracking-[0.4em] text-white/40">
+                                  {stage === 'outgoing' ? 'Encrypted Nexus Link' : 'Secure P2P Channel'}
+                                </p>
+                              </div>
+                            </div>
                           </div>
                         </div>
-                      </div>
-                    </div>
+                      );
+                    })()
                   )}
 
                   <div
