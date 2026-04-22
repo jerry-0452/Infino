@@ -58,8 +58,7 @@ export const FloatingCallBar = () => {
     participants,
     isMuted,
     isCameraOff,
-    minimized,
-    setMinimized
+    minimized
   } = useCallStore();
 
   const [pos, setPos] = useState({ x: 90, y: 20 }); // bottom-4 left-24 approx
@@ -244,17 +243,6 @@ export const FloatingCallBar = () => {
 
             <div className="flex items-center gap-2">
               <button
-                onClick={() => setMinimized(!minimized)}
-                className={cn(
-                  "w-10 h-10 rounded-full flex items-center justify-center transition-all",
-                  minimized ? "bg-white text-slate-900" : "bg-white/10 hover:bg-white/20 text-white"
-                )}
-                title={minimized ? 'Expand' : 'Collapse'}
-              >
-                {minimized ? <Maximize2 className="w-5 h-5" /> : <Minimize2 className="w-5 h-5" />}
-              </button>
-
-              <button
                 onClick={() => window.dispatchEvent(new CustomEvent('infino:toggle-mute'))}
                 className={cn(
                   "w-10 h-10 rounded-full flex items-center justify-center transition-all",
@@ -265,7 +253,7 @@ export const FloatingCallBar = () => {
                 {isMuted ? <MicOff className="w-5 h-5" /> : <Mic className="w-5 h-5" />}
               </button>
 
-              {!minimized && mode === 'video' && (
+              {mode === 'video' && (
                 <>
                   <button
                     onClick={() => window.dispatchEvent(new CustomEvent('infino:toggle-camera'))}
@@ -274,19 +262,17 @@ export const FloatingCallBar = () => {
                   >
                     {isCameraOff ? <VideoOff className="w-5 h-5 text-white" /> : <Video className="w-5 h-5 text-white" />}
                   </button>
-
-                  {/* Global Maximize button for scaling UI */}
-                  {mode === 'video' && (
-                    <button
-                      onClick={() => setIsMaximized((prev) => !prev)}
-                      className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center transition-all"
-                      title={isMaximized ? 'Minimize' : 'Maximize'}
-                    >
-                      {isMaximized ? <Minimize2 className="w-5 h-5" /> : <Maximize2 className="w-5 h-5" />}
-                    </button>
-                  )}
+                  
+                  <button
+                    onClick={() => setIsMaximized((prev) => !prev)}
+                    className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center transition-all"
+                    title={isMaximized ? 'Minimize' : 'Maximize'}
+                  >
+                    {isMaximized ? <Minimize2 className="w-5 h-5" /> : <Maximize2 className="w-5 h-5" />}
+                  </button>
                 </>
               )}
+
               <button
                 onClick={() => window.dispatchEvent(new CustomEvent('infino:end-call'))}
                 className="w-10 h-10 rounded-full bg-red-500 hover:bg-red-600 flex items-center justify-center shadow-lg active:scale-95 transition-all"
