@@ -42,8 +42,10 @@ const autoCreateOrgForUser = async (userId: string, email: string) => {
   // Return updated user
   return User.findById(userId);
 };
+import { generateKeyPair } from '../utils/crypto';
+
 export const registerUserService = async (data: any) => {
-  const { name, email, password, firstName: reqFirstName, lastName: reqLastName, publicKey, privateKey, encryptedPrivateKey, chatKeySalt } = data;
+  const { name, email, password, firstName: reqFirstName, lastName: reqLastName } = data;
 
   if (!isBusinessEmail(email)) {
     throw new CustomError('Only business email addresses are allowed', HTTP_STATUS.BAD_REQUEST);
@@ -73,16 +75,29 @@ export const registerUserService = async (data: any) => {
     throw new CustomError('Last name must contain only standard alphabet characters or international letters.', HTTP_STATUS.BAD_REQUEST);
   }
 
+  let finalPublicKey = data.publicKey;
+  let finalPrivateKey = data.privateKey;
+  let finalEncryptedPrivateKey = data.encryptedPrivateKey;
+  let finalChatKeySalt = data.chatKeySalt;
+
+  if (!finalPublicKey || !finalPrivateKey) {
+    const keys = await generateKeyPair();
+    finalPublicKey = keys.publicKey;
+    finalPrivateKey = keys.privateKey;
+    finalEncryptedPrivateKey = keys.privateKey; // stored raw per new architecture
+    finalChatKeySalt = 'server-managed';
+  }
+
   const user = await User.create({ 
     firstName, 
     lastName, 
     email: lowerEmail, 
     password: hashed, 
     isVerified: false,
-    publicKey,
-    privateKey,
-    encryptedPrivateKey,
-    chatKeySalt
+    publicKey: finalPublicKey,
+    privateKey: finalPrivateKey,
+    encryptedPrivateKey: finalEncryptedPrivateKey,
+    chatKeySalt: finalChatKeySalt
   });
 
   // Send verification email

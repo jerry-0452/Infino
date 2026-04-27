@@ -1,14 +1,14 @@
 import { useState, useMemo } from 'react';
 import { registerUser } from '../../services/auth.service';
-import { chatAuthSync } from '../../services/chatAuthSync';
-import { isBusinessEmail, getPasswordStrength } from '../../utils/validators';
-import { Mail, Lock, User, Loader2, ArrowRight } from 'lucide-react';
+import { isBusinessEmail, getPasswordStrength, passwordRequirements } from '../../utils/validators';
+import { Mail, Lock, User, Loader2, ArrowRight, Eye, EyeOff, Check, X } from 'lucide-react';
 
 export const SignupForm = ({ onLogin }: { onLogin: () => void }) => {
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
@@ -25,21 +25,15 @@ export const SignupForm = ({ onLogin }: { onLogin: () => void }) => {
     if (!firstName.trim() || !nameRegex.test(firstName)) return setError('First name must contain only letters (no numbers or special characters).');
     if (!lastName.trim() || !nameRegex.test(lastName)) return setError('Last name must contain only letters (no numbers or special characters).');
     if (emailInvalid) return setError('Please use a business email address (e.g. you@company.com).');
-    if (strength < 5) return setError('Password is too weak. Use uppercase, lowercase, number & special character.');
+    if (strength < 3) return; // Removed setError as requested, UI handles feedback below input
 
     setLoading(true);
     try {
-      // ─── E2E: INITIALIZE CHAT KEYS ──────
-      const chatKeys = await chatAuthSync.initializeKeys(password, email);
-      
-      const { _rawPrivateKey, ...syncData } = chatKeys;
-      
       const res: any = await registerUser({ 
         firstName, 
         lastName, 
         email, 
-        password,
-        ...syncData
+        password
       });
       if (res.success) {
         setSuccess(true);
@@ -147,30 +141,51 @@ export const SignupForm = ({ onLogin }: { onLogin: () => void }) => {
             <Lock className="w-4 h-4" />
           </div>
           <input 
-            type="password" 
-            className="w-full pl-11 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 transition-all text-slate-900 placeholder-slate-400" 
+            type={showPassword ? "text" : "password"} 
+            className="w-full pl-11 pr-12 py-3 bg-slate-50 border border-slate-200 rounded-2xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 transition-all text-slate-900 placeholder-slate-400" 
             placeholder="••••••••••••" 
             value={password} 
             onChange={e => setPassword(e.target.value)} 
             required 
             disabled={loading}
           />
+          <button 
+            type="button"
+            onClick={() => setShowPassword(!showPassword)}
+            className="absolute inset-y-0 right-0 pr-4 flex items-center text-slate-400 hover:text-slate-600 transition-colors cursor-pointer"
+          >
+            {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+          </button>
         </div>
         
         {password.length > 0 && (
-          <div className="pt-2 px-1">
-            <div className="flex gap-1 h-1 w-full rounded-full overflow-hidden bg-slate-200">
-              {[1, 2, 3, 4, 5].map((idx) => (
+          <div className="pt-2 px-1 space-y-2">
+            <div className="flex flex-col gap-1.5 text-[10px] text-slate-500 font-medium">
+              <div className={`flex items-center gap-1.5 transition-colors ${passwordRequirements.length(password) ? 'text-emerald-600' : ''}`}>
+                {passwordRequirements.length(password) ? <Check className="w-3 h-3" /> : <X className="w-3 h-3 text-slate-300" />}
+                At least 8 characters
+              </div>
+              <div className={`flex items-center gap-1.5 transition-colors ${passwordRequirements.uppercase(password) ? 'text-emerald-600' : ''}`}>
+                {passwordRequirements.uppercase(password) ? <Check className="w-3 h-3" /> : <X className="w-3 h-3 text-slate-300" />}
+                At least one uppercase letter
+              </div>
+              <div className={`flex items-center gap-1.5 transition-colors ${passwordRequirements.special(password) ? 'text-emerald-600' : ''}`}>
+                {passwordRequirements.special(password) ? <Check className="w-3 h-3" /> : <X className="w-3 h-3 text-slate-300" />}
+                At least one special character
+              </div>
+            </div>
+            <div className="flex gap-1 h-1 w-full rounded-full overflow-hidden bg-slate-200 mt-2">
+              {[1, 2, 3].map((idx) => (
                 <div 
                   key={idx}
                   className={`h-full flex-1 transition-all duration-300 ${
-                    idx <= strength ? colors[strength - 1] : 'bg-transparent'
+                    idx <= strength ? colors[strength + 1] : 'bg-transparent'
                   }`}
                 />
               ))}
             </div>
-            <p className={`text-[10px] font-medium mt-1.5 transition-colors ${strength === 5 ? 'text-emerald-600' : 'text-slate-400'}`}>
-              {strength === 5 ? 'Strong password' : 'Must contain uppercase, number & special char.'}
+            <p className={`text-[10px] font-medium transition-colors ${strength === 3 ? 'text-emerald-600' : 'text-slate-400'}`}>
+              {strength === 3 ? 'Strong password' : 'Meet all requirements'}
             </p>
           </div>
         )}

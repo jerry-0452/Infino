@@ -31,3 +31,32 @@ export const decrypt = (encryptedData: { iv: string, content: string }) => {
   decrypted = Buffer.concat([decrypted, decipher.final()]);
   return decrypted.toString();
 };
+
+/**
+ * Generates an RSA key pair for E2EE chat initialization
+ */
+export const generateKeyPair = async (): Promise<{ publicKey: string; privateKey: string }> => {
+  return new Promise((resolve, reject) => {
+    crypto.generateKeyPair(
+      'rsa',
+      {
+        modulusLength: 2048,
+        publicKeyEncoding: {
+          type: 'spki',
+          format: 'der',
+        },
+        privateKeyEncoding: {
+          type: 'pkcs8',
+          format: 'der',
+        },
+      },
+      (err, publicKey, privateKey) => {
+        if (err) return reject(err);
+        resolve({
+          publicKey: publicKey.toString('base64'),
+          privateKey: privateKey.toString('base64'),
+        });
+      }
+    );
+  });
+};
