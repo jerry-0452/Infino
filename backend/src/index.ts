@@ -11,6 +11,7 @@ import { errorHandler } from './middlewares/error';
 import rateLimit from 'express-rate-limit';
 import routes from './routes';
 import { initSocket } from './socket';
+import { initMediasoupWorker } from './utils/mediasoup';
 import './workers/emailWorker';
 import { cleanupDeletedTicketsService } from './services/ticketService';
 import { startDueDateJob } from './jobs/dueDateJob';
@@ -84,6 +85,9 @@ const startServer = async () => {
     console.log("PORT from env:", process.env.PORT);
     await connectDB();
     console.log('✅ MongoDB connected');
+    
+    await initMediasoupWorker();
+    console.log('✅ Mediasoup worker initialized');
     
     startDueDateJob();
     startCleanupJobs();

@@ -9,6 +9,7 @@ export let io: Server;
 // ─── FIX #1-3: One socket per user ─────────────────────────────
 import jwt from 'jsonwebtoken';
 // ─── FIX #1-3: One socket per user ─────────────────────────────
+import { handleMediasoupEvents } from './utils/mediasoupSocket';
 // Track userId → socketId so we can disconnect old connections
 const activeUserSockets = new Map<string, string>();
 
@@ -236,6 +237,9 @@ export const initSocket = (server: HttpServer) => {
       }
       socket.join(orgId);
     });
+
+    // ─── Mediasoup Handlers (SFU integration) ───
+    handleMediasoupEvents(socket, io, () => currentUserId);
 
     // ─── Join chat room (with membership validation) ──────────
     socket.on('chat:join', async (chatId: string) => {
@@ -926,6 +930,23 @@ export const initSocket = (server: HttpServer) => {
         userName: currentUserName || 'Unknown User',
         reason: payload?.reason || 'declined'
       });
+
+      // If it's a direct call (1 invited member) and they declined, end it for the initiator immediately
+      if (call.invitedMembers.length === 1) {
+        call.ended = true;
+        call.participants.forEach(uid => userActiveCall.delete(uid));
+        userActiveCall.delete(call.initiatorId);
+
+        activeCalls.delete(callId);
+        activeCallByChat.delete(call.chatId);
+        io.to(`call:${callId}`).emit('call:ended', {
+          callId,
+          chatId: call.chatId,
+          endedBy: currentUserId
+        });
+        const liveMembers = Array.from(new Set([call.initiatorId, ...call.invitedMembers]));
+        emitCallOngoing(liveMembers, { chatId: call.chatId, callId, active: false, initiatorId: call.initiatorId });
+      }
     });
 
     socket.on('call:leave', async (payload: { callId: string }) => {

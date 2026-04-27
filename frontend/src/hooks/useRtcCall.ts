@@ -3,7 +3,15 @@ import { getSocket } from '../services/socket';
 import { useAuthStore } from '../store/authStore';
 import { useCallStore } from '../store/callStore';
 import type { CallMode } from '../store/callStore';
+import { useChatStore } from '../store/chatStore';
 import { useToastStore } from '../store/toastStore';
+import { useMediasoupCall } from './useMediasoupCall';
+
+const checkIsGroup = (targetChatId: string) => {
+  const currentChats = useChatStore.getState().chats;
+  const chat = currentChats.find((c: any) => String(c._id) === String(targetChatId));
+  return chat ? (chat.type === 'GROUP' || (chat.members && chat.members.length > 2)) : false;
+};
 
 const RTC_CONFIG: RTCConfiguration = {
   iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }]
@@ -98,6 +106,8 @@ export const useRtcCall = () => {
     clearCameraState,
     resetCall
   } = useCallStore();
+
+  const { joinGroupCall, leaveCall: leaveSfuCall } = useMediasoupCall();
 
   const peersRef = useRef<Map<string, RTCPeerConnection>>(new Map());
   const pendingCandidatesRef = useRef<Map<string, RTCIceCandidateInit[]>>(new Map());
@@ -217,6 +227,12 @@ export const useRtcCall = () => {
         mode: incoming.mode,
         participants: [user?._id].filter(Boolean) as string[]
       });
+      
+      const stream = useCallStore.getState().localStream;
+      if (checkIsGroup(incoming.chatId) && stream) {
+        joinGroupCall(incoming.callId, stream);
+      }
+      
       socket.emit('call:accept', { callId: incoming.callId });
     } catch {
       addToast({ type: 'error', title: 'Call failed', message: 'Unable to access microphone/camera.' });
@@ -245,6 +261,12 @@ export const useRtcCall = () => {
         mode: targetMode,
         participants: [user?._id].filter(Boolean) as string[]
       });
+
+      const stream = useCallStore.getState().localStream;
+      if (checkIsGroup(callPayload.chatId) && stream) {
+        joinGroupCall(callPayload.callId, stream);
+      }
+
       socket.emit('call:accept', { callId: callPayload.callId });
     } catch {
       addToast({ type: 'error', title: 'Join failed', message: 'Could not join this ongoing call.' });
@@ -254,14 +276,16 @@ export const useRtcCall = () => {
   const endCall = useCallback(() => {
     if (callId) socket.emit('call:end', { callId, chatId });
     peersRef.current.forEach((_peer, targetUserId) => cleanupPeer(targetUserId));
+    leaveSfuCall();
     resetCall();
-  }, [callId, chatId, socket, resetCall, cleanupPeer]);
+  }, [callId, chatId, socket, resetCall, cleanupPeer, leaveSfuCall]);
 
   const leaveCall = useCallback(() => {
     if (callId) socket.emit('call:leave', { callId });
     peersRef.current.forEach((_peer, targetUserId) => cleanupPeer(targetUserId));
+    leaveSfuCall();
     resetCall();
-  }, [callId, socket, resetCall, cleanupPeer]);
+  }, [callId, socket, resetCall, cleanupPeer, leaveSfuCall]);
 
   const toggleMute = useCallback(() => {
     if (!localStream) return;
@@ -416,10 +440,34 @@ export const useRtcCall = () => {
     const onParticipantJoined = async (payload: any) => {
       const joinedUserId = String(payload.userId || '');
       if (!joinedUserId || joinedUserId === user._id) return;
-      setParticipants(Array.from(new Set([...participants, joinedUserId])));
+      
+      const currentParticipants = useCallStore.getState().participants;
+      const newParticipants = Array.from(new Set([...currentParticipants, joinedUserId]));
+      setParticipants(newParticipants);
       setCameraState(joinedUserId, mode === 'video');
-      if (useCallStore.getState().stage === 'active') {
-        await sendOfferTo(joinedUserId);
+      
+      const currentStage = useCallStore.getState().stage;
+      const targetChatId = chatId || payload.chatId;
+      const targetCallId = callId || payload.callId;
+
+      if (currentStage === 'outgoing') {
+        activateCall({
+          callId: targetCallId,
+          chatId: targetChatId,
+          mode: mode || payload.mode || 'video',
+          participants: newParticipants
+        });
+        
+        if (checkIsGroup(targetChatId)) {
+          const stream = useCallStore.getState().localStream;
+          if (stream) joinGroupCall(targetCallId, stream);
+        } else {
+          await sendOfferTo(joinedUserId);
+        }
+      } else if (currentStage === 'active') {
+        if (!checkIsGroup(targetChatId!)) {
+          await sendOfferTo(joinedUserId);
+        }
       }
     };
 

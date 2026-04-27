@@ -319,7 +319,7 @@ export const FloatingCallBar = () => {
                           playsInline
                           muted={swapped}
                           ref={(el) => {
-                            if (el && activeStream) {
+                            if (el && activeStream && el.srcObject !== activeStream) {
                               el.srcObject = activeStream;
                             }
                           }}
@@ -341,7 +341,7 @@ export const FloatingCallBar = () => {
                               playsInline
                               muted
                               ref={(el) => {
-                                if (el && localStream) el.srcObject = localStream;
+                                if (el && localStream && el.srcObject !== localStream) el.srcObject = localStream;
                               }}
                               className="w-full h-full object-cover mirror-mode"
                             />
@@ -439,7 +439,7 @@ export const FloatingCallBar = () => {
                         muted={!swapped}
                         playsInline
                         ref={(el) => {
-                          if (el && pipStream) {
+                          if (el && pipStream && el.srcObject !== pipStream) {
                             el.srcObject = pipStream;
                           }
                         }}
