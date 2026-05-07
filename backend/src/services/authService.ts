@@ -260,9 +260,10 @@ export const googleLoginService = async (googleToken: string) => {
 };
 
 export const forgotPasswordService = async (email: string) => {
-  if (!isBusinessEmail(email)) throw new CustomError('Only business emails are allowed', HTTP_STATUS.BAD_REQUEST);
+  const lowerEmail = email.toLowerCase();
+  if (!isBusinessEmail(lowerEmail)) throw new CustomError('Only business emails are allowed', HTTP_STATUS.BAD_REQUEST);
 
-  const user = await User.findOne({ email });
+  const user = await User.findOne({ email: lowerEmail });
   if (!user) throw new CustomError('No account found with this email', HTTP_STATUS.NOT_FOUND);
 
   // Rate Limit check for reset (4 times in 24h)
