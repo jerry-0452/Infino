@@ -23,7 +23,7 @@ export const sendEmail = async (to: string | string[], subject: string, html: st
   }
   
   try {
-    const fromAddress = process.env.EMAIL_FROM || `"Infino" <${process.env.EMAIL_USER || 'noreply@getinfino.online'}>`;
+    const fromAddress = process.env.EMAIL_FROM || '"Infino" <noreply@getinfino.online>';
     await transporter.sendMail({
       from: fromAddress,
       sender: 'Infino Engine',
