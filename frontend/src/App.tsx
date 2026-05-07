@@ -67,7 +67,7 @@ const AppRoutes = () => (
       <Route path="/reset-password" element={<PublicRoute><ResetPasswordPage /></PublicRoute>} />
       <Route path="/accept-invite" element={<PublicRoute><AcceptInvitePage /></PublicRoute>} />
       <Route path="/tickets/share/:token" element={<SharedTicketPage />} />
-      <Route path="/" element={<LandingPage />} />
+      <Route path="/" element={<PublicRoute><LandingPage /></PublicRoute>} />
       <Route path="/dashboard" element={<AuthGuard><DashboardOverview /></AuthGuard>} />
       <Route path="/project/:id" element={<AuthGuard><ProjectBoard /></AuthGuard>} />
       <Route path="/tickets" element={<AuthGuard><TicketsPage /></AuthGuard>} />

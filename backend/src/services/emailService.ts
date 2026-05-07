@@ -59,14 +59,7 @@ export const sendVerificationEmail = async (email: string, token: string): Promi
   const subject = 'Verify your Infino email';
   const html = verificationTemplate(link);
   
-  try {
-    await sendEmail(email, subject, html);
-    console.log(`✅ Verification email sent directly to ${email}`);
-  } catch (error: any) {
-    console.error(`❌ Failed to send verification email directly: ${error.message}`);
-    // Fallback to queue if direct fails
-    await addEmailJob(EmailJobType.SEND_VERIFICATION, email, subject, html);
-  }
+  await addEmailJob(EmailJobType.SEND_VERIFICATION, email, subject, html);
 };
 
 export const sendResetPasswordEmail = async (email: string, token: string): Promise<void> => {
@@ -74,15 +67,7 @@ export const sendResetPasswordEmail = async (email: string, token: string): Prom
   const subject = 'Reset your Infino password';
   const html = resetPasswordTemplate(link);
   
-  console.log(`[DEBUG] Attempting to send reset email to ${email} directly...`);
-  try {
-    await sendEmail(email, subject, html);
-    console.log(`✅ Reset password email sent directly to ${email}`);
-  } catch (error: any) {
-    console.error(`❌ Failed to send reset email directly: ${error.message}`);
-    // Queue as fallback
-    await addEmailJob(EmailJobType.SEND_FORGOT_PASSWORD, email, subject, html);
-  }
+  await addEmailJob(EmailJobType.SEND_FORGOT_PASSWORD, email, subject, html);
 };
 
 export const sendShareTicketEmail = async (emails: string[], ticketTitle: string, shareLink: string, message?: string): Promise<void> => {

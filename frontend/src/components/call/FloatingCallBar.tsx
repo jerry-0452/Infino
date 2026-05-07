@@ -1,4 +1,4 @@
-import { Mic, MicOff, PhoneOff, Video, VideoOff, Minimize2, Maximize2 } from 'lucide-react';
+import { Mic, MicOff, PhoneOff, Phone, Video, VideoOff, Minimize2, Maximize2 } from 'lucide-react';
 import { useAuthStore } from '../../store/authStore';
 import { useChatStore } from '../../store/chatStore';
 import { useMemo, useState, useRef, useEffect } from 'react';
@@ -183,7 +183,7 @@ export const FloatingCallBar = () => {
                 className="w-16 h-16 rounded-full bg-emerald-500 hover:bg-emerald-600 text-white flex items-center justify-center transition-all active:scale-90 shadow-lg shadow-emerald-500/40"
                 title="Accept"
               >
-                {incoming.mode === 'video' ? <Video className="w-7 h-7" /> : <Mic className="w-7 h-7" />}
+                {incoming.mode === 'video' ? <Video className="w-7 h-7" /> : <Phone className="w-7 h-7" />}
               </button>
             </div>
           </div>

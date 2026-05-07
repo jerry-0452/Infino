@@ -955,6 +955,33 @@ export const initSocket = (server: HttpServer) => {
       const call = activeCalls.get(callId);
       if (!call || call.ended) return;
 
+      const isOneOnOne = call.invitedMembers.length === 1;
+      const isInitiator = call.initiatorId === currentUserId;
+
+      if (isOneOnOne || isInitiator) {
+        call.ended = true;
+        call.participants.forEach(uid => userActiveCall.delete(uid));
+        userActiveCall.delete(call.initiatorId);
+
+        activeCalls.delete(callId);
+        activeCallByChat.delete(call.chatId);
+        
+        io.to(`call:${callId}`).emit('call:ended', {
+          callId,
+          chatId: call.chatId,
+          endedBy: currentUserId
+        });
+
+        const liveMembers = Array.from(new Set([call.initiatorId, ...call.invitedMembers]));
+        emitCallOngoing(liveMembers, { chatId: call.chatId, callId, active: false, initiatorId: call.initiatorId });
+        const unansweredMembers = Array.from(call.noResponseMembers);
+        if (!call.missedLogged && unansweredMembers.length > 0) {
+          await logMissedCall(call.chatId, unansweredMembers, call.mode, call.callerName);
+          call.missedLogged = true;
+        }
+        return;
+      }
+
       call.participants.delete(currentUserId);
       userActiveCall.delete(currentUserId);
       socket.leave(`call:${callId}`);
@@ -965,15 +992,15 @@ export const initSocket = (server: HttpServer) => {
       });
 
       if (call.participants.size === 0) {
-      call.ended = true;
-      // Remove all participants from active call map
-      call.participants.forEach(uid => userActiveCall.delete(uid));
-      userActiveCall.delete(call.initiatorId); 
+        call.ended = true;
+        // Remove all participants from active call map
+        call.participants.forEach(uid => userActiveCall.delete(uid));
+        userActiveCall.delete(call.initiatorId); 
 
-      activeCalls.delete(callId);
-      activeCallByChat.delete(call.chatId);
-      const liveMembers = Array.from(new Set([call.initiatorId, ...call.invitedMembers]));
-      emitCallOngoing(liveMembers, { chatId: call.chatId, callId, active: false, initiatorId: call.initiatorId });
+        activeCalls.delete(callId);
+        activeCallByChat.delete(call.chatId);
+        const liveMembers = Array.from(new Set([call.initiatorId, ...call.invitedMembers]));
+        emitCallOngoing(liveMembers, { chatId: call.chatId, callId, active: false, initiatorId: call.initiatorId });
         const unansweredMembers = Array.from(call.noResponseMembers);
         if (!call.missedLogged && unansweredMembers.length > 0) {
           await logMissedCall(call.chatId, unansweredMembers, call.mode, call.callerName);
@@ -1070,6 +1097,32 @@ export const initSocket = (server: HttpServer) => {
       if (currentUserId) {
         for (const [callId, call] of activeCalls.entries()) {
           if (call.ended || !call.participants.has(currentUserId!)) continue;
+
+          const isOneOnOne = call.invitedMembers.length === 1;
+          const isInitiator = call.initiatorId === currentUserId;
+
+          if (isOneOnOne || isInitiator) {
+            call.ended = true;
+            call.participants.forEach(uid => userActiveCall.delete(uid));
+            userActiveCall.delete(call.initiatorId);
+
+            activeCalls.delete(callId);
+            activeCallByChat.delete(call.chatId);
+            
+            io.to(`call:${callId}`).emit('call:ended', {
+              callId,
+              chatId: call.chatId,
+              endedBy: currentUserId
+            });
+
+            const disconnectedMembers = Array.from(new Set([call.initiatorId, ...call.invitedMembers]));
+            emitCallOngoing(disconnectedMembers, { chatId: call.chatId, callId, active: false, initiatorId: call.initiatorId });
+            const unansweredMembers = Array.from(call.noResponseMembers);
+            if (!call.missedLogged && unansweredMembers.length > 0) {
+              await logMissedCall(call.chatId, unansweredMembers, call.mode, call.callerName);
+              call.missedLogged = true;
+            }
+          } else {
             call.participants.delete(currentUserId!);
             userActiveCall.delete(currentUserId!);
 
@@ -1078,6 +1131,7 @@ export const initSocket = (server: HttpServer) => {
               chatId: call.chatId,
               userId: currentUserId
             });
+
             if (call.participants.size === 0) {
               call.ended = true;
               userActiveCall.delete(call.initiatorId);
@@ -1085,10 +1139,11 @@ export const initSocket = (server: HttpServer) => {
               activeCallByChat.delete(call.chatId);
               const disconnectedMembers = Array.from(new Set([call.initiatorId, ...call.invitedMembers]));
               emitCallOngoing(disconnectedMembers, { chatId: call.chatId, callId, active: false, initiatorId: call.initiatorId });
-            const unansweredMembers = Array.from(call.noResponseMembers);
-            if (!call.missedLogged && unansweredMembers.length > 0) {
-              await logMissedCall(call.chatId, unansweredMembers, call.mode, call.callerName);
-              call.missedLogged = true;
+              const unansweredMembers = Array.from(call.noResponseMembers);
+              if (!call.missedLogged && unansweredMembers.length > 0) {
+                await logMissedCall(call.chatId, unansweredMembers, call.mode, call.callerName);
+                call.missedLogged = true;
+              }
             }
           }
         }
