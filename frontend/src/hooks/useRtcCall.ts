@@ -685,6 +685,20 @@ export const useRtcCall = () => {
     };
   }, [startCall, joinOngoingCall, acceptIncoming, declineIncoming, toggleMute, toggleCamera, leaveCall, endCall]);
 
+  // Prevent accidental refresh during an active call
+  useEffect(() => {
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (stage === 'active' || stage === 'outgoing') {
+        const message = "Your call will be disconnected if you leave or refresh. Are you sure?";
+        e.preventDefault();
+        e.returnValue = message;
+        return message;
+      }
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [stage]);
+
   return {
     stage,
     callId,

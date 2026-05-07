@@ -65,7 +65,10 @@ const initialState = {
 
 export const useCallStore = create<CallStoreState>((set, get) => ({
   ...initialState,
-  setIncoming: (incoming) => set({ incoming, stage: incoming ? 'incoming' : get().stage }),
+  setIncoming: (incoming) => set((state) => ({ 
+    incoming, 
+    stage: incoming ? 'incoming' : (state.stage === 'incoming' ? 'idle' : state.stage) 
+  })),
   startOutgoing: ({ callId, chatId, mode, participants }) =>
     set({
       stage: 'outgoing',
