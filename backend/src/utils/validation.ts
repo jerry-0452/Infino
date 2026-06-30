@@ -61,11 +61,8 @@ export const isBusinessEmail = (email: string): boolean => {
 };
 
 export const validatePasswordStrength = (password: string): void => {
-  if (password.length < 8) {
-    throw new CustomError('Password must be at least 8 characters', HTTP_STATUS.BAD_REQUEST);
-  }
-  if (!/[A-Z]/.test(password)) {
-    throw new CustomError('Password must contain at least 1 uppercase letter', HTTP_STATUS.BAD_REQUEST);
+  if (password.length < 6) {
+    throw new CustomError('Password must be at least 6 characters', HTTP_STATUS.BAD_REQUEST);
   }
   if (!/[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]/.test(password)) {
     throw new CustomError('Password must contain at least 1 special character', HTTP_STATUS.BAD_REQUEST);

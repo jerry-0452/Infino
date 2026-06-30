@@ -1,10 +1,10 @@
 export const isBusinessEmail = (email: string): boolean => {
   const restrictedDomains = [
-    'gmail.com', 'yahoo.com', 'hotmail.com', 'outlook.com', 'live.com', 
+    'gmail.com', 'yahoo.com', 'hotmail.com', 'outlook.com', 'live.com',
     'icloud.com', 'aol.com', 'mail.com', 'gmx.com', 'yandex.com',
     'protonmail.com', 'zoho.com', 'tutanota.com'
   ];
-  
+
   const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   if (!emailRegex.test(email)) return false;
 
@@ -13,15 +13,13 @@ export const isBusinessEmail = (email: string): boolean => {
 };
 
 export const passwordRequirements = {
-  length: (p: string) => p.length >= 8,
-  uppercase: (p: string) => /[A-Z]/.test(p),
+  length: (p: string) => p.length >= 6,
   special: (p: string) => /[!@#$%^&*(),.?":{}|<>]/.test(p),
 };
 
 export const getPasswordStrength = (password: string): number => {
   let score = 0;
   if (passwordRequirements.length(password)) score++;
-  if (passwordRequirements.uppercase(password)) score++;
   if (passwordRequirements.special(password)) score++;
   return score;
 };

@@ -20,10 +20,8 @@ export default function ResetPasswordPage() {
     e.preventDefault();
     setError('');
     if (token.length < 10) return setError('Invalid or expired reset link. Please request a new one from the login page.');
-    if (password.length < 8) return setError('Password must be at least 8 characters long.');
-    if (!/[A-Z]/.test(password)) return setError('Password must contain at least one uppercase letter.');
-    if (!/[0-9]/.test(password)) return setError('Password must contain at least one number.');
-    if (!/[!@#$%^&*]/.test(password)) return setError('Password must contain at least one special character (!@#$%^&*).');
+    if (password.length < 6) return setError('Password must be at least 6 characters long.');
+    if (!/[^a-zA-Z0-9\s]/.test(password)) return setError('Password must contain at least one special character.');
     if (password !== confirm) return setError('Passwords do not match. Please re-enter.');
 
     setLoading(true);
@@ -86,7 +84,7 @@ export default function ResetPasswordPage() {
                     <input 
                       type={showPass ? 'text' : 'password'} 
                       className="w-full pl-11 pr-12 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 transition-all text-slate-900 placeholder-slate-400" 
-                      placeholder="Min 8 chars, uppercase, number & special" 
+                      placeholder="Min 6 chars with at least 1 special char" 
                       value={password} 
                       onChange={e => setPassword(e.target.value)} 
                       required 

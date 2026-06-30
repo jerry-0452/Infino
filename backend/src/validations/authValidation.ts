@@ -2,7 +2,7 @@ import Joi from 'joi';
 
 const businessEmailRegex = /^[a-zA-Z0-9._%+-]+@(?!gmail\.com|yahoo\.com|outlook\.com|hotmail\.com|live\.com|aol\.com|icloud\.com|tempmail\.com)[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
 
-const passwordRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]{8,}$/;
+const passwordRegex = /^(?=.*[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]).{6,}$/;
 
 export const signupSchema = Joi.object({
   firstName: Joi.string().trim().required().messages({
@@ -16,7 +16,7 @@ export const signupSchema = Joi.object({
     'string.empty': 'Email is required',
   }),
   password: Joi.string().regex(passwordRegex).required().messages({
-    'string.pattern.base': 'Password must be at least 8 characters long and include an uppercase letter, a lowercase letter, a number, and a special character.',
+    'string.pattern.base': 'Password must be at least 6 characters long and include a special character.',
     'string.empty': 'Password is required',
   }),
   publicKey: Joi.string().allow('').optional(),
@@ -37,6 +37,6 @@ export const forgotPasswordSchema = Joi.object({
 export const resetPasswordSchema = Joi.object({
   token: Joi.string().required(),
   password: Joi.string().regex(passwordRegex).required().messages({
-    'string.pattern.base': 'New password must satisfy strength requirements.',
+    'string.pattern.base': 'New password must be at least 6 characters long and include a special character.',
   }),
 });

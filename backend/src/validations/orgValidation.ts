@@ -21,8 +21,8 @@ export const acceptInviteSchema = Joi.object({
   token: Joi.string().required(),
   firstName: Joi.string().trim().required(),
   lastName: Joi.string().trim().required(),
-  password: Joi.string().min(8).regex(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]/).required().messages({
-    'string.pattern.base': 'Password must be strong',
+  password: Joi.string().regex(/^(?=.*[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]).{6,}$/).required().messages({
+    'string.pattern.base': 'Password must be at least 6 characters long and include a special character.',
   }),
 });
 
